@@ -45,19 +45,20 @@ O **mesmo** P&L alimenta os gráficos de P&L ([graficos-de-distribuicao](grafico
 ## Regras de negócio (`computePosition`)
 
 ```
-compra:  se qty == 0 → novo ciclo (zera soldQtyCycle/soldValueCycle)
+compra:  se qty == 0 → novo ciclo (zera soldQtyCycle/soldValueCycle/realizedCycle)
          qty  += tradeQty − taxaEmBase
          cost += valorUSDT + taxaUSDT        invested += idem
 venda:   soldQty = tradeQty + taxaEmBase ;  matched = min(soldQty, qty) ;  avg = cost/qty
          proceeds = valorUSDT − taxaUSDT
          realized += proceeds × matched/soldQty − avg × matched     (só a parte com custo conhecido)
+         realizedCycle += o mesmo valor (só do ciclo atual)
          cost −= avg × matched ;  qty −= matched
          soldQtyCycle += soldQty ; soldValueCycle += proceeds
 qty < 1e-12 → qty = cost = 0
 ```
 
 - `valorUSDT = quoteQty × rateToUSDTAt(quoteAsset, time)`. A taxa em base reduz a quantidade; a taxa em outra moeda (quote, BNB) é convertida na data e entra no custo ou na receita.
-- `avgBuyPriceUSDT = cost / qty` (null se `qty = 0`). `avgSellPriceUSDT = soldValueCycle / soldQtyCycle`.
+- `avgBuyPriceUSDT = cost / qty` (null se `qty = 0`). `avgSellPriceUSDT = soldValueCycle / soldQtyCycle`. `realizedPnlCycleUSDT` = realizado só do ciclo atual (o `realizedPnlUSDT` soma todos); usado no tooltip do Saldo do gráfico de preço (resultado do ciclo e preço de empate).
 - Os valores da posição usam a **quantidade do saldo atual** (`h.qty`), não a dos trades: `costBasisUSDT = avg × qty atual`. Se parte veio de depósito, Convert ou Earn, ela "herda" o mesmo médio, e `coverage = trackedQty / qty` sinaliza isso.
 - Totais: `costBasis`, `marketValue` e `unrealized` somam só as moedas com custo conhecido. `realized` soma todas.
 

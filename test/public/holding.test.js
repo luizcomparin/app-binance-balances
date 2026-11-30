@@ -43,3 +43,18 @@ test("holdingSummary: custo no preço médio dinâmico e P&L não realizado", ()
   assert.equal(noAvg.pnlPct, null);
   assert.equal(holdingSummary(undefined, 6, "USDT", [{ order: { totalUSDT: 80 } }], 8).costUSDT, null, "sem saldo, sem custo");
 });
+
+test("holdingSummary: realizado do ciclo, resultado total e preço de empate", () => {
+  // comprou 10 por 10 e vendeu 5 por 16 (realizado +30); restam 5, preço em 6
+  const row = { qty: 5, priceUSDT: 6, freeUSDT: 30, lockedUSDT: 0 };
+  const h = holdingSummary(row, 6, "USDT", [], 10, 30);
+  close(h.pnlUSDT, -20);
+  close(h.realizedCycleUSDT, 30);
+  close(h.totalPnlUSDT, 10);
+  close(h.breakevenUSDT, 4, "(50 − 30) ÷ 5");
+  close(holdingSummary(row, 6, "USDT", [], 10, 60).breakevenUSDT, -2, "realizado maior que o custo: empate ≤ 0");
+  const noCycle = holdingSummary(row, 6, "USDT", [], 10);
+  assert.equal(noCycle.totalPnlUSDT, null);
+  assert.equal(noCycle.breakevenUSDT, null);
+  assert.equal(holdingSummary(row, 6, "USDT", [], null, 30).realizedCycleUSDT, null, "sem médio, sem ciclo");
+});

@@ -55,6 +55,14 @@ test("posição zerada: o médio recomeça e as vendas antigas saem da média de
   close(novoCiclo.realizedPnlUSDT, 100, "o realizado do ciclo anterior continua");
 });
 
+test("realizado do ciclo: só as vendas desde a compra que reabriu a posição", () => {
+  const p = run([buy(1, 100), sell(1, 200), buy(10, 10), sell(5, 16)]);
+  close(p.realizedPnlUSDT, 130, "100 do ciclo anterior + 30 deste");
+  close(p.realizedPnlCycleUSDT, 30, "5 × (16 − 10)");
+  close(p.avgBuyPriceUSDT, 10);
+  close(run([buy(1, 100)]).realizedPnlCycleUSDT, 0);
+});
+
 test("taxa paga na própria moeda reduz a quantidade", () => {
   const p = run([buy(1, 100, { commission: "0.001", commissionAsset: "X" })]);
   close(p.trackedQty, 0.999);

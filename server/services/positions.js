@@ -41,6 +41,8 @@ export async function buildPositions() {
 					? (unrealizedPnlUSDT / costBasisUSDT) * 100
 					: null,
 			realizedPnlUSDT: pos.realizedPnlUSDT,
+			// realizado só no ciclo atual (desde a compra que reabriu a posição zerada)
+			realizedPnlCycleUSDT: pos.realizedPnlCycleUSDT,
 			investedUSDT: pos.investedUSDT,
 			// quanto da quantidade atual é explicada pelos trades (depósitos/Convert/Earn não entram)
 			coverage: h.qty > 0 ? Math.min(pos.trackedQty / h.qty, 1) : 0,

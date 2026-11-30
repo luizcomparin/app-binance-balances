@@ -1694,7 +1694,8 @@ function renderInfo() {
     lastPrice,
     quote,
     view.openOrders?.buys ?? null,
-    quote === "USDT" ? avg : null
+    quote === "USDT" ? avg : null,
+    state.positions?.[view.asset]?.realizedPnlCycleUSDT ?? null
   );
   if (holding) {
     const usdt = (v) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
@@ -1707,6 +1708,16 @@ function renderInfo() {
         : [
             `No preço médio dinâmico (${big(avg)}): ${usdt(holding.costUSDT)}`,
             `P&L não realizado: ${signed(holding.pnlUSDT)} (${holding.pnlPct >= 0 ? "+" : "−"}${Math.abs(holding.pnlPct).toFixed(2).formatCurrency()}%)`,
+            // ciclo atual: desde a compra que reabriu a posição zerada
+            ...(holding.realizedCycleUSDT === null
+              ? []
+              : [
+                  `Realizado no ciclo: ${signed(holding.realizedCycleUSDT)}`,
+                  `Resultado do ciclo: ${signed(holding.totalPnlUSDT)} (realizado + não realizado)`,
+                  holding.breakevenUSDT > 0
+                    ? `Preço de empate do ciclo: ${big(holding.breakevenUSDT)} USDT (com as vendas já feitas)`
+                    : "Preço de empate do ciclo: ≤ 0 (o realizado já cobre o custo)",
+                ]),
             ...(coverage != null && coverage < 0.95
               ? [`⚠ Só ${Math.round(coverage * 100)}% da quantidade é explicada pelos trades: o custo do resto é estimado pelo médio.`]
               : []),

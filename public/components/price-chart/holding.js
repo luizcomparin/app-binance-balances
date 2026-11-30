@@ -6,16 +6,20 @@
  * lastPrice: preço atual do gráfico. quote: cotação do gráfico ("USDT" ou "BRL", no gráfico USDT/BRL).
  * buys: compras abertas da moeda ([{ order: { totalUSDT } }]) ou null se ainda não carregaram.
  * avg: preço médio dinâmico de compra em USDT (null sem P&L calculado).
+ * realizedCycle: P&L realizado no ciclo atual em USDT (realizedPnlCycleUSDT de /positions; null = desconhecido).
  *
- * Devolve { totalUSDT, freeUSDT, sellsUSDT, freeQty, sellsQty, buysUSDT, costUSDT, pnlUSDT, pnlPct }
- * ou null sem saldo nem compras abertas.
+ * Devolve { totalUSDT, freeUSDT, sellsUSDT, freeQty, sellsQty, buysUSDT, costUSDT, pnlUSDT, pnlPct,
+ * realizedCycleUSDT, totalPnlUSDT, breakevenUSDT } ou null sem saldo nem compras abertas.
  * - Livre e em ordens de venda: quantidade da carteira × preço atual (no USDT/BRL o próprio USDT vale 1).
  *   O que está bloqueado (locked) é tratado como "em ordens de venda".
  * - Em ordens de compra: USDT reservado nas compras abertas; não entra no total (ainda não é a moeda).
  * - Custo: quantidade × preço médio dinâmico (o mesmo costBasisUSDT de /positions). As vendas já estão
  *   nele: tiram quantidade pelo médio vigente, sem mudar o médio. P&L = saldo − custo (não realizado).
+ * - Resultado do ciclo: realizado do ciclo + não realizado.
+ * - Preço de empate: (custo − realizado do ciclo) ÷ quantidade, ou seja, o preço em que o resultado do
+ *   ciclo zera. Com o realizado maior que o custo fica ≤ 0: o ciclo já não tem como dar prejuízo.
  */
-export function holdingSummary(row, lastPrice, quote, buys, avg = null) {
+export function holdingSummary(row, lastPrice, quote, buys, avg = null, realizedCycle = null) {
   const qty = Number(row?.qty) || 0;
   const total = Number(row?.freeUSDT || 0) + Number(row?.lockedUSDT || 0);
   // proporção livre/bloqueada pela carteira (as duas partes usam o mesmo preço lá)
@@ -27,7 +31,11 @@ export function holdingSummary(row, lastPrice, quote, buys, avg = null) {
   if (!(qty > 0) && !(buysUSDT > 0)) return null;
   const costUSDT = avg > 0 && qty > 0 ? qty * avg : null;
   const pnlUSDT = costUSDT !== null ? qty * price - costUSDT : null;
+  const realized = costUSDT !== null && Number.isFinite(realizedCycle) ? realizedCycle : null;
   return {
+    realizedCycleUSDT: realized,
+    totalPnlUSDT: realized !== null ? realized + pnlUSDT : null,
+    breakevenUSDT: realized !== null ? (costUSDT - realized) / qty : null,
     costUSDT,
     pnlUSDT,
     pnlPct: pnlUSDT !== null ? (pnlUSDT / costUSDT) * 100 : null,

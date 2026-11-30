@@ -12,6 +12,8 @@ export function computePosition(asset, trades, { quoteAssetOf, rateAt }) {
 	// vendas do ciclo atual (desde a compra que reabriu a posição zerada) → preço médio de venda
 	let soldQtyCycle = 0;
 	let soldValueCycle = 0;
+	// lucro realizado só no ciclo atual (o realizedPnlUSDT soma todos os ciclos)
+	let realizedCycle = 0;
 
 	for (const t of trades) {
 		const quoteAsset = quoteAssetOf(t.symbol);
@@ -30,6 +32,7 @@ export function computePosition(asset, trades, { quoteAssetOf, rateAt }) {
 			if (qty === 0) {
 				soldQtyCycle = 0;
 				soldValueCycle = 0;
+				realizedCycle = 0;
 			}
 			qty += tradeQty - feeInBase;
 			cost += valueUSDT + feeUSDT;
@@ -44,7 +47,9 @@ export function computePosition(asset, trades, { quoteAssetOf, rateAt }) {
 
 			// se vendeu mais do que os trades explicam (ex.: veio de depósito), só a
 			// parte com custo conhecido entra no realizado
-			realized += proceeds * (soldQty ? matchedQty / soldQty : 0) - avg * matchedQty;
+			const saleRealized = proceeds * (soldQty ? matchedQty / soldQty : 0) - avg * matchedQty;
+			realized += saleRealized;
+			realizedCycle += saleRealized;
 			cost -= avg * matchedQty;
 			qty -= matchedQty;
 		}
@@ -61,6 +66,7 @@ export function computePosition(asset, trades, { quoteAssetOf, rateAt }) {
 		avgSellPriceUSDT: soldQtyCycle > 0 ? soldValueCycle / soldQtyCycle : null,
 		soldQtyCycle,
 		realizedPnlUSDT: realized,
+		realizedPnlCycleUSDT: realizedCycle,
 		investedUSDT: invested,
 	};
 }

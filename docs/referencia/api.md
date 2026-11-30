@@ -74,7 +74,7 @@ JSON cru de `/api/v3/account` (saldos, permissões…). Não é usada pela pági
 ```js
 { positions: { [asset]: { asset, qty, currentPriceUSDT, avgBuyPriceUSDT, avgSellPriceUSDT, soldQtyCycle,
                           costBasisUSDT, marketValueUSDT, unrealizedPnlUSDT, unrealizedPnlPct, realizedPnlUSDT,
-                          investedUSDT, coverage, tradesCount, symbols } },
+                          realizedPnlCycleUSDT, investedUSDT, coverage, tradesCount, symbols } },
   totals: { costBasisUSDT, marketValueUSDT, unrealizedPnlUSDT, unrealizedPnlPct, realizedPnlUSDT },
   errors: [{ symbol, error }], generatedAt }
 ```
