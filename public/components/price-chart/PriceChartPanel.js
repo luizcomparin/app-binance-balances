@@ -1693,13 +1693,29 @@ function renderInfo() {
     state.currentAssets.find((r) => r.asset === view.asset),
     lastPrice,
     quote,
-    view.openOrders?.buys ?? null
+    view.openOrders?.buys ?? null,
+    quote === "USDT" ? avg : null
   );
   if (holding) {
     const usdt = (v) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+    const signed = (v) => `${v >= 0 ? "+" : "−"}${usdt(Math.abs(v))}`;
+    // custo no preço médio dinâmico e P&L não realizado (as vendas já tiraram quantidade pelo médio)
+    const coverage = state.positions?.[view.asset]?.coverage;
+    const pnlLines =
+      holding.costUSDT === null
+        ? []
+        : [
+            `No preço médio dinâmico (${big(avg)}): ${usdt(holding.costUSDT)}`,
+            `P&L não realizado: ${signed(holding.pnlUSDT)} (${holding.pnlPct >= 0 ? "+" : "−"}${Math.abs(holding.pnlPct).toFixed(2).formatCurrency()}%)`,
+            ...(coverage != null && coverage < 0.95
+              ? [`⚠ Só ${Math.round(coverage * 100)}% da quantidade é explicada pelos trades: o custo do resto é estimado pelo médio.`]
+              : []),
+            "",
+          ];
     const help = [
       `Saldo de ${view.asset} pelo preço atual do gráfico.`,
       "",
+      ...pnlLines,
       `Livre: ${usdt(holding.freeUSDT)} (${formatQty(holding.freeQty)} ${view.asset})`,
       `Em ordens de venda: ${usdt(holding.sellsUSDT)} (${formatQty(holding.sellsQty)} ${view.asset})`,
       view.openOrders

@@ -5,13 +5,17 @@
  * row: linha da carteira (state.currentAssets: { qty, priceUSDT, freeUSDT, lockedUSDT }) ou undefined.
  * lastPrice: preço atual do gráfico. quote: cotação do gráfico ("USDT" ou "BRL", no gráfico USDT/BRL).
  * buys: compras abertas da moeda ([{ order: { totalUSDT } }]) ou null se ainda não carregaram.
+ * avg: preço médio dinâmico de compra em USDT (null sem P&L calculado).
  *
- * Devolve { totalUSDT, freeUSDT, sellsUSDT, freeQty, sellsQty, buysUSDT } ou null sem saldo nem compras abertas.
+ * Devolve { totalUSDT, freeUSDT, sellsUSDT, freeQty, sellsQty, buysUSDT, costUSDT, pnlUSDT, pnlPct }
+ * ou null sem saldo nem compras abertas.
  * - Livre e em ordens de venda: quantidade da carteira × preço atual (no USDT/BRL o próprio USDT vale 1).
  *   O que está bloqueado (locked) é tratado como "em ordens de venda".
  * - Em ordens de compra: USDT reservado nas compras abertas; não entra no total (ainda não é a moeda).
+ * - Custo: quantidade × preço médio dinâmico (o mesmo costBasisUSDT de /positions). As vendas já estão
+ *   nele: tiram quantidade pelo médio vigente, sem mudar o médio. P&L = saldo − custo (não realizado).
  */
-export function holdingSummary(row, lastPrice, quote, buys) {
+export function holdingSummary(row, lastPrice, quote, buys, avg = null) {
   const qty = Number(row?.qty) || 0;
   const total = Number(row?.freeUSDT || 0) + Number(row?.lockedUSDT || 0);
   // proporção livre/bloqueada pela carteira (as duas partes usam o mesmo preço lá)
@@ -21,7 +25,12 @@ export function holdingSummary(row, lastPrice, quote, buys) {
   const price = quote === "USDT" ? Number(lastPrice) || 0 : 1;
   const buysUSDT = (buys || []).reduce((acc, b) => acc + (Number(b.order?.totalUSDT) || 0), 0);
   if (!(qty > 0) && !(buysUSDT > 0)) return null;
+  const costUSDT = avg > 0 && qty > 0 ? qty * avg : null;
+  const pnlUSDT = costUSDT !== null ? qty * price - costUSDT : null;
   return {
+    costUSDT,
+    pnlUSDT,
+    pnlPct: pnlUSDT !== null ? (pnlUSDT / costUSDT) * 100 : null,
     totalUSDT: qty * price,
     freeUSDT: freeQty * price,
     sellsUSDT: sellsQty * price,

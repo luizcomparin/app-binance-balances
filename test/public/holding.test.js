@@ -30,3 +30,16 @@ test("holdingSummary: sem saldo, só com compras abertas, e sem nada", () => {
   assert.equal(holdingSummary(undefined, 6, "USDT", null), null);
   assert.equal(holdingSummary({ qty: 0, freeUSDT: 0, lockedUSDT: 0 }, 6, "USDT", []), null);
 });
+
+test("holdingSummary: custo no preço médio dinâmico e P&L não realizado", () => {
+  const row = { qty: 10, priceUSDT: 5, freeUSDT: 50, lockedUSDT: 0 };
+  const h = holdingSummary(row, 6, "USDT", [], 8);
+  close(h.costUSDT, 80);
+  close(h.pnlUSDT, -20);
+  close(h.pnlPct, -25);
+  const noAvg = holdingSummary(row, 6, "USDT", []);
+  assert.equal(noAvg.costUSDT, null);
+  assert.equal(noAvg.pnlUSDT, null);
+  assert.equal(noAvg.pnlPct, null);
+  assert.equal(holdingSummary(undefined, 6, "USDT", [{ order: { totalUSDT: 80 } }], 8).costUSDT, null, "sem saldo, sem custo");
+});
