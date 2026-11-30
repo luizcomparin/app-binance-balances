@@ -18,6 +18,7 @@ storage: [priceChartMode, priceChartScale, priceChartRange, priceChartInterval]
 - **Ajustar zoom** (`#price-chart-fit`): enquadra todo o período carregado e volta a escala de preço para automática.
 - **Arrastar para o passado:** ao chegar perto do início dos dados, a página anterior de velas é carregada.
 - O resumo no canto do gráfico mostra, por exemplo, "BTC/USDT · Diário · 1 ano".
+- **Tempo até a vela fechar:** no eixo de preço, logo abaixo da etiqueta do último preço, uma contagem regressiva (`mm:ss`, `hh:mm:ss` ou `3d 04:05:06`) até o fechamento da vela atual, na cor da etiqueta (verde/vermelho nas velas, azul na linha). Some quando o último preço sai da faixa visível.
 
 ## Server
 
@@ -61,6 +62,7 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 
 - O Lightweight Charts exibe o tempo como UTC. Velas **intradiárias** (1h/4h) são deslocadas pelo fuso local (`toChartTime`) para mostrar a hora local. Diárias e maiores seguem o dia UTC, como na Binance.
 - `fromChartTime` é o inverso (aproximado).
+- `candleCloseMs(now, interval)` dá o fechamento da vela aberta agora nas fronteiras UTC da Binance (1h/4h/D; semana na segunda 00:00 UTC; mês no dia 1º) e `formatCountdown(ms)` formata o tempo restante. Quem desenha é `updateCountdown()` em `createChart.js`: um `div.lwc-countdown` (HTML, não `priceAxisViews`, que não entram no arranjo anti-sobreposição do eixo) posicionado por `priceToCoordinate(último fechamento)` + 10 px, com a largura do eixo. Roda a cada quadro (o eixo pode ser arrastado sem evento da biblioteca), mas só mexe no DOM quando posição, cor ou texto mudam.
 - `priceFormatFor(price)` define a precisão do eixo pela grandeza do preço (BTC 2 casas, PEPE 8+). `formatAxisPrice` arredonda para evitar resíduos de ponto flutuante.
 
 ## Persistência
@@ -78,6 +80,7 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 1. Período "Tudo": a vela vira S.
 2. Escolha 1h com "Tudo": a janela encurta para cerca de 125 dias.
 3. Arraste para a esquerda: uma borda de carregamento aparece e mais velas chegam.
+4. Abaixo da etiqueta do preço atual (eixo direito), a contagem regressiva diminui a cada segundo; em 1h fica abaixo de `60:00`, em D chega a `00:00:00` na meia-noite UTC (21h em Brasília). Arraste o eixo de preço: ela acompanha a etiqueta.
 4. Em 1h, a hora do tooltip deve ser local.
 5. Com "Tudo" numa moeda que subiu muito (ex.: BTC), clique em **Log**: o começo do histórico deixa de ficar achatado embaixo e o eixo mostra níveis espaçados por %. Recarregue (continua em Log) e volte para **Linear**.
 6. Em **Log**, ligue e desligue volume, RSI, MACD, liquidações e os painéis de futuros, e troque de moeda: os painéis de baixo seguem lineares (barras de volume com alturas diferentes, RSI com 30/50/70 igualmente espaçados, liquidações acima e abaixo do zero).

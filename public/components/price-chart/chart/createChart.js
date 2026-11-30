@@ -1,7 +1,7 @@
 // Gráfico de preço com TradingView Lightweight Charts: linha ou velas, zoom/arrasto, janela de tempo
 // e histórico sob demanda. Sobreposições, legenda e tooltip ficam nos módulos vizinhos.
 import { isSimEnabled, simBox } from "../buySimulator.js";
-import { formatAxisPrice, formatChartTime, fromChartTime, INTRADAY, priceFormatFor, toChartTime } from "./axis.js";
+import { candleCloseMs, formatAxisPrice, formatChartTime, formatCountdown, fromChartTime, INTRADAY, priceFormatFor, toChartTime } from "./axis.js";
 import {
   AVG_HELP,
   buildMarkers,
@@ -160,6 +160,38 @@ export function createPriceChart(els, handlers = {}) {
   // legenda (linhas de preço médio, ordens...) na mesma barra, logo depois do resumo
   if (els.legend) topBar.append(els.legend);
   wrap.append(topBar, offBottom);
+
+  // Tempo até a vela atual fechar, no eixo de preço logo abaixo da etiqueta do último preço (como no
+  // TradingView). É um elemento HTML e não uma priceAxisView do primitive: essas não entram no arranjo que
+  // afasta as etiquetas sobrepostas (ver drawings.js). Reposicionado a cada quadro (o eixo pode ser
+  // arrastado sem evento da biblioteca); o DOM só é tocado quando algo muda.
+  const countdown = document.createElement("div");
+  countdown.className = "lwc-countdown";
+  countdown.hidden = true;
+  wrap.append(countdown);
+  let countdownKey = "";
+  function updateCountdown() {
+    requestAnimationFrame(updateCountdown);
+    const last = s.points?.at(-1);
+    const height = last && s.series ? chart.paneSize(0)?.height : 0;
+    const y = height ? s.series.priceToCoordinate(last.close) : null;
+    const closeMs = last ? candleCloseMs(Date.now(), s.interval) : null;
+    const show = y !== null && y >= 0 && y <= height && closeMs !== null;
+    const width = show ? chart.priceScale("right").width() : 0;
+    const up = s.mode !== "candle" ? null : last.close >= last.open;
+    const color = up === null ? COLORS.line : up ? COLORS.up : COLORS.down;
+    const text = show ? formatCountdown(closeMs - Date.now()) : "";
+    const key = show ? `${Math.round(y)}|${width}|${color}|${text}` : "";
+    if (key === countdownKey) return;
+    countdownKey = key;
+    countdown.hidden = !show || !width;
+    if (countdown.hidden) return;
+    countdown.textContent = text;
+    countdown.style.top = `${Math.round(y) + 10}px`;
+    countdown.style.width = `${width}px`;
+    countdown.style.background = color;
+  }
+  requestAnimationFrame(updateCountdown);
 
   const renderLegend = createLegend(els.legend, {
     onToggle(key) {
