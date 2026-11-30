@@ -26,6 +26,7 @@ storage: []
 | Realizado | `realizedPnlUSDT` | Soma, em cada venda, de (recebido − médio × quantidade), só sobre a parte com custo conhecido. |
 | Realizado no ciclo | `realizedPnlCycleUSDT` | O realizado, só das vendas do ciclo atual. |
 | Resultado do ciclo | `totalPnlUSDT` (tooltip do Saldo) | Realizado no ciclo + P&L não realizado. |
+| Dinheiro a recuperar no ciclo | `toRecoverUSDT` (tooltip do Saldo) | Custo no médio dinâmico − realizado no ciclo (= investido − recebido no ciclo, com cobertura total). Não depende do preço atual. ≤ 0: as vendas já devolveram tudo o que foi colocado. |
 | Preço de empate do ciclo | `breakevenUSDT` (tooltip do Saldo) | (Custo − realizado no ciclo) ÷ quantidade: o preço em que o resultado do ciclo zera, já contando o que as vendas trouxeram. ≤ 0 quando o realizado já cobre o custo. |
 | Investido | `investedUSDT` | Soma de todas as compras (com taxas). |
 | Cobertura | `coverage` | Fração da quantidade atual explicada pelos trades (o resto veio de depósito, Convert, Earn…). Abaixo de 95% aparece ⚠. |

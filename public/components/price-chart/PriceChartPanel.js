@@ -1724,6 +1724,10 @@ function renderInfo() {
               ? []
               : [
                   `Realizado no ciclo: ${signed(holding.realizedCycleUSDT)}`,
+                  // investido − recebido no ciclo: cai a cada venda acima do médio, não depende do preço
+                  holding.toRecoverUSDT > 0
+                    ? `Dinheiro a recuperar no ciclo: ${usdt(holding.toRecoverUSDT)}`
+                    : `Dinheiro a recuperar no ciclo: nada (as vendas já devolveram ${usdt(-holding.toRecoverUSDT)} a mais do que você colocou)`,
                   `Resultado do ciclo: ${signed(holding.totalPnlUSDT)} (realizado + não realizado)`,
                   holding.breakevenUSDT > 0
                     ? `Preço de empate do ciclo: ${big(holding.breakevenUSDT)} USDT (com as vendas já feitas)`

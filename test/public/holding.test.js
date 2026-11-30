@@ -52,6 +52,8 @@ test("holdingSummary: realizado do ciclo, resultado total e preço de empate", (
   close(h.realizedCycleUSDT, 30);
   close(h.totalPnlUSDT, 10);
   close(h.breakevenUSDT, 4, "(50 − 30) ÷ 5");
+  close(h.toRecoverUSDT, 20, "investiu 100, recebeu 80");
+  close(holdingSummary(row, 6, "USDT", [], 10, 60).toRecoverUSDT, -10, "já tirou 10 a mais do que colocou");
   close(holdingSummary(row, 6, "USDT", [], 10, 60).breakevenUSDT, -2, "realizado maior que o custo: empate ≤ 0");
   const noCycle = holdingSummary(row, 6, "USDT", [], 10);
   assert.equal(noCycle.totalPnlUSDT, null);
