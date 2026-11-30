@@ -1,7 +1,7 @@
 ---
 titulo: Integrações externas
 resumo: Endpoints da Binance spot, Binance Futures, Coinalyze e Alternative.me usados, limites, tratamento de erros e bibliotecas de CDN.
-arquivos: [server/lib/rateLimit.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, public/index.html]
+arquivos: [server/lib/rateLimit.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, public/index.html]
 rotas: []
 eventos: []
 storage: []
@@ -70,6 +70,14 @@ Fonte do **Crypto Fear & Greed Index** (painel do gráfico de preço). API **pú
 - **Limite:** eles informam 60 requisições por minuto. `lib/rateLimit.js` segura em 30; em 429, espera o `Retry-After` e tenta de novo uma vez. Na prática o app faz no máximo 1 chamada a cada 10 min (cache do serviço).
 - **Atribuição:** os termos pedem que a fonte seja citada junto do dado. O título do painel mostra "fonte: alternative.me"; mantenha.
 - Erros e respostas sem dados viram `{ available: false, reason }` na rota `/fear-greed` (ver [fear-and-greed](../funcionalidades/grafico-de-preco/fear-and-greed.md)).
+
+## mempool.space (`https://mempool.space`)
+
+Fonte do **hashrate** e da **altura dos blocos** da rede Bitcoin (camada custo de mineração do gráfico de preço). API **pública e gratuita, sem chave**. O cliente é `mempoolGet` em `server/mempool/client.js`.
+
+- `GET /api/v1/mining/hashrate/all`: todo o histórico, desde 2009 (cerca de 400 KB). `hashrates` traz um valor por dia (`timestamp` em segundos, `avgHashrate` em H/s); `difficulty` traz cada ajuste de dificuldade (`time` em segundos, `height`).
+- **Limite:** eles não publicam um limite fixo. `lib/rateLimit.js` segura em 10 requisições por minuto; em 429, espera o `Retry-After` e tenta de novo uma vez. Na prática o app faz no máximo 1 chamada a cada 6 h (cache do serviço).
+- Erros e respostas sem dados viram `{ available: false, reason }` na rota `/mining-cost` (ver [custo-de-mineracao](../funcionalidades/grafico-de-preco/custo-de-mineracao.md)).
 
 ## Bibliotecas por CDN (`public/index.html`)
 

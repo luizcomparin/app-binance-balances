@@ -445,6 +445,8 @@
 .price-chart-legend .sw-projected-sell { border-color: rgba(220, 228, 245, 0.95); }
 .price-chart-legend .sw-fixed-avg { border-color: rgba(255, 128, 191, 0.95); }
 .price-chart-legend .sw-dca { border-color: rgba(255, 214, 102, 0.95); }
+/* faixa do custo de mineração: retângulo com borda (chart/miningCost.js → MINING_COLOR / MINING_FILL) */
+.price-chart-legend .sw-mining { height: 6px; border: 1px solid rgba(176, 96, 255, 0.9); background: rgba(176, 96, 255, 0.22); }
 .price-chart-legend .sw-open-buy { border-top-style: dotted; border-color: #52ffa8; }
 .price-chart-legend .sw-open-sell { border-top-style: dotted; border-color: #ff7272; }
 

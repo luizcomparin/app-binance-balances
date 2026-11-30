@@ -26,7 +26,7 @@ import {
   mountLiqMapSettings,
   mountPaneSettings,
 } from "./paneSettings.js";
-import { fetchFearGreed, fetchFuturesData, fetchLiquidationMap, fetchLiquidations } from "../../api/binance.js";
+import { fetchFearGreed, fetchFuturesData, fetchLiquidationMap, fetchLiquidations, fetchMiningCost } from "../../api/binance.js";
 import { openSettings } from "../settings/SettingsModal.js";
 import { formatUsdShort } from "../../core/format.js";
 import { FUTURES_HELP, FUTURES_PANES, PANE_LOADING } from "./chart/futuresPanes.js";
@@ -84,6 +84,9 @@ const LIQBUBBLES_STYLE_STORAGE_KEY = "priceChartLiqBubblesStyle"; // "profile" (
 const LIQBUBBLES_TOP_STORAGE_KEY = "priceChartLiqBubblesTop"; // quantos maiores eventos (3 | 5 | 10)
 const FNG_STORAGE_KEY = "priceChartFearGreed"; // painel do Fear & Greed Index (Alternative.me)
 const FNG_CACHE_MS = 10 * 60 * 1000; // o índice sai uma vez por dia
+const MINING_STORAGE_KEY = "priceChartMiningCost"; // faixa do custo de mineração do BTC (mempool.space)
+const MINING_CACHE_MS = 60 * 60 * 1000; // o hashrate sai uma vez por dia
+const MINING_ASSET = "BTC"; // a faixa só existe para o Bitcoin
 const LIQ_HOURLY_PAGES = 3; // páginas de 1000 velas de 1h para cobrir o histórico horário da Coinalyze (~83 dias)
 const VOLUME_PANE_STORAGE_KEY = "priceChartVolumePane"; // painel de volume (ligado por padrão)
 const CVD_PANE_STORAGE_KEY = "priceChartCvdPane"; // painel de CVD/Delta
@@ -148,6 +151,9 @@ const view = {
   // painel do Fear & Greed Index: ligado? e dados (do mercado: os mesmos para todas as moedas e velas)
   showFng: readStored(FNG_STORAGE_KEY) === "1",
   fng: null, // { data, at } | { data: null (erro), at } | { loading: true, data (os anteriores, numa recarga) }
+  // faixa do custo de mineração (só BTC): ligada? e dados (os mesmos para todas as velas)
+  showMining: readStored(MINING_STORAGE_KEY) === "1",
+  mining: null, // { data, at } | { data: null (erro), at } | { loading: true, data (os anteriores, numa recarga) }
 };
 
 function clampStatsDays(n) {
@@ -345,6 +351,7 @@ function render(extra = {}) {
     futuresPanes: futPanesOn(),
     liquidations: liquidationsForChart(),
     fearGreed: fearGreedForChart(),
+    miningCost: miningCostForChart(),
     ...extra,
   });
 }
@@ -793,6 +800,62 @@ const FNG_TITLE =
   "Painel do Crypto Fear & Greed Index (fonte: alternative.me): sentimento do mercado de 0 (medo extremo) a 100 (ganância extrema), um valor por dia. É do mercado como um todo, o mesmo para qualquer moeda";
 
 // ---------------------------------------------------------------------------
+// custo de mineração do Bitcoin (faixa no gráfico; hashrate da mempool.space). Só existe para o BTC:
+// uma carga serve a todos os tamanhos de vela
+// ---------------------------------------------------------------------------
+
+const MINING_NAME = "Custo de mineração (BTC)";
+const MINING_TITLE =
+  "Faixa do custo estimado de energia para minerar 1 BTC (hashrate da mempool.space): borda de baixo com energia a US$ 0,04/kWh e de cima a US$ 0,06/kWh. Só no BTC";
+const miningReady = () => !!view.mining?.data?.available;
+
+// dados prontos ou null (desligado, outra moeda, carregando ou erro); sem dados, ou com eles vencidos, carrega
+function miningCostForChart() {
+  if (!view.showMining || view.asset !== MINING_ASSET) return null;
+  const m = view.mining;
+  if (!m || (!m.loading && Date.now() - m.at >= MINING_CACHE_MS)) loadMiningCost();
+  return miningReady() ? view.mining.data : null;
+}
+
+async function loadMiningCost() {
+  if (view.mining?.loading) return;
+  // numa recarga, a faixa que está na tela continua até os dados novos chegarem
+  const previous = miningReady() ? view.mining.data : null;
+  view.mining = { loading: true, data: previous };
+  updateMiningAvailability();
+  let data = null;
+  try {
+    data = await fetchMiningCost();
+  } catch {}
+  // a recarga falhou: fica com o que já tinha (tenta de novo quando o cache do cliente vencer)
+  if (!data?.available && previous) data = previous;
+  view.mining = { data, at: Date.now() };
+  updateMiningAvailability();
+  render();
+}
+
+// checkbox: spinner na primeira carga; aviso fora do BTC e quando a fonte não respondeu
+function updateMiningAvailability() {
+  const label = document.getElementById("price-chart-mining-label");
+  const text = document.getElementById("price-chart-mining-text");
+  if (!label || !text) return;
+  const m = view.mining;
+  const otherAsset = !!view.asset && view.asset !== MINING_ASSET;
+  const loading = view.showMining && !otherAsset && !!m?.loading && !miningReady();
+  const unavailable = view.showMining && !otherAsset && !!m && !m.loading && !miningReady();
+  label.classList.toggle("is-loading", loading);
+  label.classList.toggle("disabled", otherAsset || unavailable);
+  text.textContent = loading
+    ? "Carregando custo de mineração..."
+    : otherAsset
+      ? "Custo de mineração: só no BTC"
+      : unavailable
+        ? "Custo de mineração: indisponível"
+        : MINING_NAME;
+  label.title = unavailable && m.data?.message ? m.data.message : MINING_TITLE;
+}
+
+// ---------------------------------------------------------------------------
 // mapa de liquidação estimado (futuros: open interest + long/short)
 // ---------------------------------------------------------------------------
 
@@ -1193,6 +1256,17 @@ export function initPriceChartPanel() {
     render();
   });
 
+  // custo de mineração: se a última carga falhou, ligar de novo tenta outra vez
+  const miningInput = document.getElementById("price-chart-mining");
+  if (miningInput) miningInput.checked = view.showMining;
+  miningInput?.addEventListener("change", () => {
+    view.showMining = miningInput.checked;
+    writeStored(MINING_STORAGE_KEY, view.showMining ? "1" : "0");
+    if (view.showMining && view.mining && !view.mining.loading && !miningReady()) view.mining = null;
+    updateMiningAvailability();
+    render();
+  });
+
   // bolhas das liquidações reais: mesmos dados (e mesma chave da Coinalyze) do painel
   const bubblesInput = document.getElementById("price-chart-liqbubbles");
   const bubblesSource = document.getElementById("price-chart-liqbubbles-source");
@@ -1429,6 +1503,7 @@ export function openPriceChart(asset) {
   if (info) info.innerHTML = "";
   updateSimAvailability();
   updateProjectedAvailability();
+  updateMiningAvailability(); // a faixa do custo de mineração só existe no BTC
   renderOrdersTable();
   setHistoryAsset(asset, ordersTab === "history");
   setTradesAsset(asset, ordersTab === "trades");
@@ -1489,6 +1564,9 @@ function refreshLayers(asset) {
   // Fear & Greed (do mercado, não da moeda): ligado, recarrega mantendo o que está na tela
   if (view.showFng) tasks.push(loadFearGreed());
   else view.fng = null;
+  // custo de mineração (só BTC): ligado e no BTC, recarrega mantendo a faixa na tela
+  if (view.showMining && asset === MINING_ASSET) tasks.push(loadMiningCost());
+  else if (!view.showMining) view.mining = null;
   return tasks;
 }
 

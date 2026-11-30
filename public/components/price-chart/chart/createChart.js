@@ -14,6 +14,7 @@ import {
 import { createLegend } from "./legend.js";
 import { maColor, maLabel, movingAverage } from "./movingAverage.js";
 import { BandFill, bollinger } from "./bollinger.js";
+import { alignMiningCost, MINING_COLOR, MINING_FILL } from "./miningCost.js";
 import { LiquidationOverlay } from "./liquidationOverlay.js";
 import { LiquidationBubbles } from "./liquidationBubbles.js";
 import { createFuturesPanes } from "./futuresPanes.js";
@@ -44,7 +45,8 @@ const DEFAULT_MARGINS = { top: 0.2, bottom: 0.1 };
  *                        futures: resposta de /futures-data | null (painéis de OI, long/short e funding),
  *                        futuresPanes: painéis de futuros ligados (["oi", "ls", "funding"] ou parte),
  *                        liquidations: resposta de /liquidations | null (painel de liquidações reais),
- *                        fearGreed: resposta de /fear-greed | PANE_LOADING | null (painel do Fear & Greed Index) }
+ *                        fearGreed: resposta de /fear-greed | PANE_LOADING | null (painel do Fear & Greed Index),
+ *                        miningCost: resposta de /mining-cost | null (faixa do custo de mineração do BTC) }
  *   window: { fromMs, toMs } → mostra essa janela de tempo (novo período/moeda/vela); null → tudo
  *   prepended: n → n velas antigas foram adicionadas no início (mantém a posição da tela)
  */
@@ -66,6 +68,7 @@ export function createPriceChart(els, handlers = {}) {
     hidden: { myBuys: false, mySells: false, openBuys: false, openSells: false },
     priceFormat: null, // formato do eixo (as médias móveis usam o mesmo)
     inds: new Map(), // indicadores: id -> { series: [...], fill?, points, key, times, values }
+    mining: null, // faixa do custo de mineração: { series: [baixa, alta], fill, points, data }
   };
 
   const chart = LWC.createChart(container, {
@@ -420,6 +423,38 @@ export function createPriceChart(els, handlers = {}) {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // custo de mineração do BTC: duas linhas (energia barata e cara) + preenchimento entre elas
+  // ---------------------------------------------------------------------------
+
+  function removeMiningCost() {
+    if (!s.mining) return;
+    s.mining.series[0].detachPrimitive(s.mining.fill);
+    for (const series of s.mining.series) chart.removeSeries(series);
+    s.mining = null;
+  }
+
+  function drawMiningCost() {
+    const data = s.opts.miningCost;
+    if (!data?.rows?.length) return removeMiningCost();
+    if (!s.mining) {
+      // fora da escala automática: a faixa pode estar longe do preço (ex.: 7 dias) e achataria as velas
+      const opts = { ...lineOptions, lineWidth: 1, color: MINING_COLOR, autoscaleInfoProvider: () => null };
+      s.mining = { series: [chart.addSeries(LWC.LineSeries, opts), chart.addSeries(LWC.LineSeries, opts)], fill: new BandFill() };
+      s.mining.series[0].attachPrimitive(s.mining.fill);
+    }
+    const m = s.mining;
+    if (s.priceFormat) for (const series of m.series) series.applyOptions({ priceFormat: s.priceFormat });
+    if (m.points === s.points && m.data === data) return;
+    m.points = s.points;
+    m.data = data;
+    const times = s.points.map((p) => toChartTime(p.time, s.interval));
+    const { low, high } = alignMiningCost(s.points, data.rows);
+    m.series[0].setData(lineData(times, low));
+    m.series[1].setData(lineData(times, high));
+    m.fill.setData(times, high, low, MINING_FILL);
+  }
+
   // linhas de preço, marcadores e legenda (tudo que depende de opts/hidden)
   function drawOverlays() {
     s.priceLines = drawPriceLines(s.series, s.priceLines, s.opts, s.hidden);
@@ -578,6 +613,7 @@ export function createPriceChart(els, handlers = {}) {
 
       drawOverlays();
       drawIndicators();
+      drawMiningCost();
       summary.textContent = opts.summary || "";
       summary.hidden = !opts.summary;
       liquidation.setData(opts.liquidation || null, opts.liquidationSettings);
@@ -623,6 +659,7 @@ export function createPriceChart(els, handlers = {}) {
         s.series.setData([]);
       }
       removeIndicators();
+      removeMiningCost();
       liquidation.setData(null);
       bubbles.setData(null);
       measure.clear();

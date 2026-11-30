@@ -1,6 +1,7 @@
 // Legenda acima do gráfico: valores do preço médio e liga/desliga das ordens realizadas e ordens abertas.
 import { formatPrice } from "../../../core/format.js";
 import { AVG_HELP } from "./overlays.js";
+import { miningCostHelp } from "./miningCost.js";
 
 /**
  * Liga a legenda ao elemento. handlers = { onToggle(key), onFit() }
@@ -13,7 +14,7 @@ export function createLegend(el, { onToggle, onFit }) {
     if (key) onToggle(key);
   });
 
-  return function render({ avg, avgSell, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, orders, openOrders }, hidden) {
+  return function render({ avg, avgSell, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, orders, openOrders, miningCost }, hidden) {
     if (!el) return;
     // help = texto explicativo mostrado no hover (itens sem liga/desliga)
     const item = (swatch, text, key, help) => {
@@ -32,6 +33,8 @@ export function createLegend(el, { onToggle, onFit }) {
     if (projectedSellAvg) items.push(item("sw-projected-sell", `Médio após vendas abertas: ${formatPrice(projectedSellAvg)}`, null, "Preço médio de venda após as ordens de venda abertas serem realizadas."));
     if (fixedAvg) items.push(item("sw-fixed-avg", `${AVG_HELP.fixedAvg.title}: ${formatPrice(fixedAvg)}`, null, AVG_HELP.fixedAvg.text));
     if (dcaAvg) items.push(item("sw-dca", `Médio mensal fixo: ${formatPrice(dcaAvg)}`, null, "Preço médio que você teria se o mesmo total investido nas suas compras fosse dividido em parcelas mensais iguais, entre a sua primeira e a sua última compra."));
+    const mc = miningCost?.rows?.at(-1);
+    if (mc) items.push(item("sw-mining", `Custo de mineração: ${formatPrice(mc.low)} – ${formatPrice(mc.high)}`, null, miningCostHelp(miningCost.assumptions)));
     if (orders.buys.length) items.push(item("sw-buy", `Compras realizadas (${orders.buys.length})`, "myBuys"));
     if (orders.sells.length) items.push(item("sw-sell", `Vendas realizadas (${orders.sells.length})`, "mySells"));
     if (orders.buys.length + orders.sells.length >= 4) {

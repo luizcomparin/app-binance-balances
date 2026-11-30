@@ -76,6 +76,7 @@ API (só neste computador):
    • ${base}/liquidation-map/:asset      mapa de liquidação estimado
    • ${base}/liquidations/:asset         liquidações reais via Coinalyze (?interval=...)
    • ${base}/fear-greed                  Fear & Greed Index do mercado (Alternative.me)
+   • ${base}/mining-cost                 custo de mineração do BTC (energia; hashrate da mempool.space)
    • ${base}/settings/api-key            status da chave da Binance (POST troca)
    • ${base}/settings/coinalyze-key      status da chave da Coinalyze (POST troca)
    • ${base}/raw  ·  /avg-buy-prices     dados crus da conta / compatibilidade

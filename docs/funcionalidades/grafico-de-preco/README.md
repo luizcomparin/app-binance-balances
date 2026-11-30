@@ -2,7 +2,7 @@
 titulo: Gráfico de preço — visão geral do módulo
 resumo: Aba principal do app, um gráfico estilo TradingView (Lightweight Charts) da moeda em USDT com camadas de análise, painéis de futuros, desenhos, watchlist e abas de ordens; mapa dos ~25 arquivos.
 arquivos: [public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/chart.css, public/components/price-chart/loadError.js]
-rotas: [GET /price-chart/:asset, GET /orders/:asset, GET /executed-orders, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed]
+rotas: [GET /price-chart/:asset, GET /orders/:asset, GET /executed-orders, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost]
 eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED]
 storage: [priceChartAsset, priceChartMode, priceChartScale, priceChartRange, priceChartInterval]
 ---
@@ -50,6 +50,7 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 | `chart/rsi.js` | Cálculo do RSI e limites das configurações | [rsi](rsi.md) |
 | `chart/macd.js` | Cálculo do MACD, tons do histograma e limites das configurações | [macd](macd.md) |
 | `chart/fearGreed.js` | Zonas (nome e cor) do Fear & Greed Index e encaixe do valor diário nas velas | [fear-and-greed](fear-and-greed.md) |
+| `chart/miningCost.js` | Faixa do custo de mineração do BTC: cores, texto de ajuda e encaixe do valor diário nas velas | [custo-de-mineracao](custo-de-mineracao.md) |
 | `signals/signals.js`, `signals/signalHistory.js`, `signals/signalsPanel.js`, `signals/signals.css` | Sinais de compra e venda no diário e no semanal: núcleo de cálculo puro (sinais e placar por famílias), histórico de cada sinal ("o que aconteceu depois"), e o campo "Sinais" do cabeçalho com a janela de detalhes | [sinais](../../sinais/README.md) |
 | `watchlist.js`, `assetPicker.js` | Lista lateral e seletor do título | [watchlist-e-seletor](watchlist-e-seletor.md) |
 | `chartQuote.js` | Cotação do gráfico: USDT em USDT/BRL, demais em USDT (`quoteOf`, `pairLabel`, preço das ordens na cotação do gráfico) | [watchlist-e-seletor](watchlist-e-seletor.md) |
@@ -72,6 +73,7 @@ Fica em `PriceChartPanel.js`, no nível do módulo.
 | `vol`, `dca`, `liq` | Dados das camadas: `undefined` = carregando, `null` = não carregado ou erro |
 | `fut`, `liqReal` | `{ key, data }` ou `{ key, loading: true }`, com chave `asset\|período` / `asset\|vela` |
 | `fng` | `{ data, at }` ou `{ loading: true, data }` do Fear & Greed Index: um só para todas as moedas e velas |
+| `showMining`, `mining` | Camada do custo de mineração (só BTC): ligada? e `{ data, at }` ou `{ loading: true, data }`, um só para todas as velas |
 
 ## Ciclo de vida
 
@@ -97,12 +99,12 @@ Fica em `PriceChartPanel.js`, no nível do módulo.
    - descarta o cache do cliente da moeda aberta (`invalidateAssetCache`);
    - busca de novo as ordens abertas, as executadas e a aba de histórico visível;
    - `loadSignals(asset)`: recalcula os sinais;
-   - `refreshLayers(asset)`: recarrega as camadas ligadas (vol, DCA, mapa, futuros, liquidações, Fear & Greed) e zera as desligadas;
+   - `refreshLayers(asset)`: recarrega as camadas ligadas (vol, DCA, mapa, futuros, liquidações, Fear & Greed, custo de mineração) e zera as desligadas;
    - com a aba na tela, chama `loadChart({ keepWindow: true })`.
 5. **`loadChart({ keepWindow })`**: carrega as velas que cobrem a janela (ver [velas-e-timeframe](velas-e-timeframe.md)) e depois chama `render({ window })` e `renderInfo()`.
 6. **`render(extra)`**: monta **todas** as opções e chama `chart.update(opts)`. É chamado sempre que algo muda (dados, camada, posição, ordens). O `createChart` decide o que redesenhar: só recria a série ao trocar Linha/Velas, e só refaz os dados quando `points` muda.
 
-`chart.update(opts)` recebe: `asset, points, interval, mode, logScale, avg, avgSell, orders, openOrders, projectedAvg, projectedSellAvg, statBand, fixedAvg, dcaAvg, indicators, volume, volumeAverages, cvd, rsi, macd, summary, liquidation, futures, futuresPanes, liquidations, fearGreed` e, opcionalmente, `window` / `prepended`.
+`chart.update(opts)` recebe: `asset, points, interval, mode, logScale, avg, avgSell, orders, openOrders, projectedAvg, projectedSellAvg, statBand, fixedAvg, dcaAvg, indicators, volume, volumeAverages, cvd, rsi, macd, summary, liquidation, futures, futuresPanes, liquidations, fearGreed, miningCost` e, opcionalmente, `window` / `prepended`.
 
 ## Cabeçalho de informações (`renderInfo`)
 

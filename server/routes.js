@@ -13,6 +13,7 @@ import { apiKeyStatus, changeApiKey } from "./services/apiKeySettings.js";
 import { buildLiquidations, LIQUIDATION_INTERVALS } from "./services/liquidations.js";
 import { changeCoinalyzeKey, coinalyzeKeyStatus } from "./services/coinalyzeKeySettings.js";
 import { buildFearGreed } from "./services/fearGreed.js";
+import { buildMiningCost } from "./services/miningCost.js";
 import { PORT } from "./config.js";
 import express from "express";
 
@@ -143,6 +144,9 @@ export function registerRoutes(app) {
 
 	// Crypto Fear & Greed Index (Alternative.me): histórico diário do mercado, o mesmo para todas as moedas
 	app.get("/fear-greed", handle(() => buildFearGreed()));
+
+	// Custo de mineração do Bitcoin (energia por BTC; hashrate da mempool.space): faixa diária com dois cenários
+	app.get("/mining-cost", handle(() => buildMiningCost()));
 
 	// Ordens executadas (agrupadas a partir dos trades)
 	app.get("/executed-orders", handle(() => buildExecutedOrders()));

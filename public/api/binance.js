@@ -110,6 +110,12 @@ export async function fetchFearGreed() {
   return getJson("/fear-greed");
 }
 
+// Custo de mineração do Bitcoin (só energia), por dia, com energia barata (low) e cara (high):
+// { available, rows: [{ t, low, high }], assumptions } ou { available: false, reason }
+export async function fetchMiningCost() {
+  return getJson("/mining-cost");
+}
+
 // Histórico de trades (execuções) de uma moeda: { trades, errors }
 export async function fetchAssetTrades(asset) {
   return getJson(`/trade-history/${encodeURIComponent(asset)}`);
