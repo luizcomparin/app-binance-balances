@@ -398,14 +398,12 @@ tbody tr:hover {
   vertical-align: 1px;
 }
 
-.help-tip:hover::after {
-  content: attr(data-tip);
-  position: absolute;
-  z-index: 40;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 360px;
-  max-width: 70vw;
+/* balão das dicas (core/tooltip.js): um só elemento no <body>, acima de tudo; posição calculada no JS */
+.app-tooltip {
+  position: fixed;
+  z-index: 1000;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
   padding: 10px 12px;
   background: rgba(17, 23, 46, 0.98);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -415,9 +413,13 @@ tbody tr:hover {
   font-size: 12px;
   font-weight: 400;
   line-height: 1.5;
-  text-decoration: none;
+  text-align: left;
   white-space: pre-line; /* quebras de linha da dica */
   pointer-events: none;
+}
+
+.app-tooltip[hidden] {
+  display: none;
 }
 
 /* spinner pequeno ao lado de um texto de carregamento */

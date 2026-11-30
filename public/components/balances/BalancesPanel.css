@@ -55,18 +55,6 @@
   display: none;
 }
 
-/* dicas das últimas colunas abrem para a esquerda (não saem da tabela) */
-#balances-table th .help-tip.end:hover::after {
-  left: auto;
-  right: 0;
-}
-
-/* texto da dica sem o estilo do cabeçalho (negrito, sem quebra) */
-#balances-table th .help-tip:hover::after {
-  white-space: pre-line;
-  text-align: left;
-}
-
 .coverage-warn {
   color: #f5c26b;
   cursor: help;

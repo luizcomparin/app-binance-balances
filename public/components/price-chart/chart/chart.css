@@ -200,13 +200,6 @@
   display: none;
 }
 
-/* nos painéis de futuros (parte de baixo do gráfico) a dica abre para cima */
-.fp-title .help-tip:hover::after,
-.help-tip.up:hover::after {
-  top: auto;
-  bottom: calc(100% + 6px);
-}
-
 /* legenda com liga/desliga */
 /* linha acima do gráfico: tipo, vela e período à esquerda; "Ajustar zoom" e lista de moedas à direita
    (acima do gráfico na sobreposição: o menu "Personalizado" abre por cima dele) */
@@ -468,31 +461,11 @@
   background: #ff7272;
 }
 
-/* item da legenda com explicação no hover */
+/* item da legenda com explicação no hover (o balão é o tooltip do app, core/tooltip.js) */
 .price-chart-legend .lg-item[data-tip] {
-  position: relative;
   cursor: help;
   text-decoration: underline dotted rgba(155, 176, 214, 0.5);
   text-underline-offset: 3px;
-}
-
-.price-chart-legend .lg-item[data-tip]:hover::after {
-  content: attr(data-tip);
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 340px;
-  padding: 10px 12px;
-  background: rgba(17, 23, 46, 0.98);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  color: #e5ecff;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.5;
-  white-space: normal;
-  pointer-events: none;
 }
 
 .price-chart-legend .lg-note {

@@ -1,5 +1,6 @@
 ﻿import "./core/format.js";
 import { showLoading, hideLoading } from "./core/dom.js";
+import { initTooltip } from "./core/tooltip.js";
 import { initAppShell } from "./components/app/AppShell.js";
 import { initTabs } from "./components/tabs/Tabs.js";
 import { initTopbar } from "./components/topbar/Topbar.js";
@@ -21,6 +22,7 @@ import { initSettings } from "./components/settings/SettingsModal.js";
 
 async function boot() {
   showLoading();
+  initTooltip();
   await initAppShell();
 
   window.loadOrders = loadOrders;

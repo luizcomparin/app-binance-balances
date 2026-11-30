@@ -1,7 +1,7 @@
 ---
 titulo: Arquitetura do front (página web)
 resumo: Página única montada pelo AppShell a partir de componentes html/css/js, comunicação por eventos e state, chamadas em api/binance.js.
-arquivos: [public/index.html, public/index.js, public/index.css, public/api/binance.js, public/core/dom.js, public/components/app/AppShell.html, public/components/app/AppShell.js, public/components/app/AppShell.css]
+arquivos: [public/index.html, public/index.js, public/index.css, public/api/binance.js, public/core/dom.js, public/core/tooltip.js, public/components/app/AppShell.html, public/components/app/AppShell.js, public/components/app/AppShell.css]
 rotas: []
 eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED]
 storage: []
@@ -71,13 +71,14 @@ O mapa função → rota está em [api](../referencia/api.md).
 | `dom.js` | `showLoading`, `hideLoading`, `setText`, `setHtml` (ignoram id inexistente). |
 | `sort.js` | `toggleSort(state, key)` (mesma coluna inverte; coluna nova começa decrescente) e `compareValues`. |
 | `pairCombo.js` | Campo de busca de par com lista (teclado ↑ ↓ Enter Esc), usado em Ordens Abertas e Executadas. |
+| `tooltip.js` | Tooltip único do app: `initTooltip()` (chamado no boot) cria um balão `.app-tooltip` no `<body>` (`position: fixed`, `z-index` 1000) e mostra o `data-tip` de qualquer elemento no hover, por delegação no `document`. `placeTooltip()` (pura, testada) abre abaixo do elemento, ou em cima se não couber, e empurra o balão para dentro da janela. |
 | `positions.js` | `loadPositions()`: carga única compartilhada de `/positions` → `state` + `POSITIONS_UPDATED`. |
 | `base.css` | Variáveis de cor (`--bg`, `--card`, `--text`, `--muted`, `--accent`…), layout, tabelas, botões (`.pc-btn`, `.pc-chip`), `.filter-bar`, `.pair-combo`, `.pnl-pos/.pnl-neg`. |
 
-Classes usadas em todo o app ficam em `core/base.css`: `.help-tip` (dica no hover via `data-tip`), `.mini-spinner`, `.asset-link` e a animação `spin`. As variações de contexto (dica que abre para cima nos painéis do gráfico, tamanho do spinner em cada caixa) ficam no CSS do componente, com seletores mais específicos.
+Classes usadas em todo o app ficam em `core/base.css`: `.help-tip` (texto sublinhado com "?"; `.no-icon` tira o "?"), `.app-tooltip` (o balão), `.mini-spinner`, `.asset-link` e a animação `spin`. As variações de contexto (tamanho do spinner em cada caixa) ficam no CSS do componente, com seletores mais específicos.
 
 ## Estilo visual
 
 - Tema escuro único (`--bg #0b1021`), fonte Manrope (Google Fonts, importada em `base.css`).
 - As cores dos gráficos estão **fixas no JS** (Chart.js e Lightweight Charts não leem variáveis CSS): `charts/chartUtils.js`, `price-chart/chart/overlays.js` (`COLORS`) e `chart/futuresPanes.js` (`COLORS`).
-- Dicas de ajuda: `<span class="help-tip" data-tip="texto&#10;com quebra">`.
+- Dicas de ajuda: `<span class="help-tip" data-tip="texto&#10;com quebra">`. Qualquer elemento com `data-tip` usa o mesmo balão (`core/tooltip.js`), sem CSS próprio de posição: não crie balões com `::after`, que ficam presos ao `z-index` do pai.

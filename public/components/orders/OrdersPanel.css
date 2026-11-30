@@ -139,18 +139,6 @@
   content: none;
 }
 
-/* texto da dica sem o estilo do cabeçalho (negrito, sem quebra) */
-th .help-tip:hover::after {
-  white-space: pre-line;
-  text-align: left;
-}
-
-/* dicas das últimas colunas abrem para a esquerda (não saem da tabela) */
-th .help-tip.end:hover::after {
-  left: auto;
-  right: 0;
-}
-
 /* data das ordens numa linha só */
 #table-body-orders td.nowrap {
   white-space: nowrap;
