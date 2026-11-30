@@ -1,7 +1,7 @@
 ---
 titulo: Gráfico de preço — visão geral do módulo
 resumo: Aba principal do app, um gráfico estilo TradingView (Lightweight Charts) da moeda em USDT com camadas de análise, painéis de futuros, desenhos, watchlist e abas de ordens; mapa dos ~25 arquivos.
-arquivos: [public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/chart.css, public/components/price-chart/loadError.js]
+arquivos: [public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/chart.css, public/components/price-chart/loadError.js, public/components/price-chart/holding.js]
 rotas: [GET /price-chart/:asset, GET /orders/:asset, GET /executed-orders, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost]
 eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED]
 storage: [priceChartAsset, priceChartMode, priceChartScale, priceChartRange, priceChartInterval]
@@ -17,7 +17,7 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 
 ```
 ┌ cabeçalho ───────────────────────────────────────────────────────────────┐
-│ [XRP / USDT ▾] (seletor)   #price-chart-info: preço atual · médio · vs. médio   [Sinais ▾] │
+│ [XRP / USDT ▾] (seletor)   #price-chart-info: saldo · preço · médio · vs. médio [Sinais ▾] │
 │ #price-chart-mas: indicadores (+ Adicionar)                               │
 │ Linha|Velas · Linear|Log · 1h 4h D S M · 7d 30d 90d 6m 1a 2a Tudo Personalizado · ⚙ camadas │
 │                                                  [Ajustar zoom] [☰ lista]   │
@@ -54,6 +54,7 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 | `signals/signals.js`, `signals/signalHistory.js`, `signals/signalsPanel.js`, `signals/signals.css` | Sinais de compra e venda no diário e no semanal: núcleo de cálculo puro (sinais e placar por famílias), histórico de cada sinal ("o que aconteceu depois"), e o campo "Sinais" do cabeçalho com a janela de detalhes | [sinais](../../sinais/README.md) |
 | `watchlist.js`, `assetPicker.js` | Lista lateral e seletor do título | [watchlist-e-seletor](watchlist-e-seletor.md) |
 | `chartQuote.js` | Cotação do gráfico: USDT em USDT/BRL, demais em USDT (`quoteOf`, `pairLabel`, preço das ordens na cotação do gráfico) | [watchlist-e-seletor](watchlist-e-seletor.md) |
+| `holding.js` | Saldo da moeda em USDT pelo preço atual (`holdingSummary`: livre, em ordens de venda e USDT reservado em compras) | este doc, [Cabeçalho de informações](#cabeçalho-de-informações-renderinfo) |
 | `openOrdersTable.js`, `orderHistoryTable.js`, `tradeHistoryTable.js`, `periodFilter.js`, `loadError.js` | Abas abaixo do gráfico | [abas-de-ordens](abas-de-ordens.md) |
 | `PriceChartPanel.css`, `chart/chart.css` | Estilos do painel e do que é desenhado por cima do canvas (tooltip, títulos dos painéis, barra de desenho…) | — |
 
@@ -108,7 +109,9 @@ Fica em `PriceChartPanel.js`, no nível do módulo.
 
 ## Cabeçalho de informações (`renderInfo`)
 
-Mostra o preço atual, o **preço médio dinâmico de compra**, "Vs. preço médio" (dois valores: a % acima ou abaixo do médio e a % que o preço precisa andar para voltar ao médio) e o **preço médio dinâmico de venda**. Os textos de ajuda estão em `INFO_HELP`.
+Mostra o **saldo** da moeda, o preço atual, o **preço médio dinâmico de compra**, "Vs. preço médio" (dois valores: a % acima ou abaixo do médio e a % que o preço precisa andar para voltar ao médio) e o **preço médio dinâmico de venda**. Os textos de ajuda estão em `INFO_HELP`.
+
+O **Saldo** (primeiro bloco, logo depois do par) é a quantidade da carteira (`state.currentAssets`) × o preço atual do gráfico, em USDT (no USDT/BRL, o próprio USDT vale 1). O tooltip (no rótulo e no valor) separa o valor **livre**, o **em ordens de venda** (o `locked` da carteira) e o USDT **reservado em ordens de compra** abertas da moeda (`view.openOrders.buys`, soma de `totalUSDT`), que não entra no saldo. Quem calcula é `holdingSummary()` em `holding.js` (testada em `test/public/holding.test.js`). Some sem saldo e sem compras abertas. É redesenhado quando chegam os saldos (`BALANCES_UPDATED`) e as ordens abertas.
 
 ## Como adicionar uma camada
 
@@ -131,3 +134,4 @@ Mostra o preço atual, o **preço médio dinâmico de compra**, "Vs. preço méd
 1. Abra `/site/grafico-de-preco`.
 2. Troque a moeda (pelo seletor e pela watchlist), alterne Linha/Velas, troque a vela e o período, arraste para o passado (o histórico antigo carrega) e ligue cada camada em ⚙.
 3. Recarregue a página: as escolhas persistem.
+4. Numa moeda com saldo, o bloco **Saldo** aparece à direita do par; passe o mouse para ver livre, em ordens de venda e em ordens de compra. A soma de livre + vendas é o saldo.

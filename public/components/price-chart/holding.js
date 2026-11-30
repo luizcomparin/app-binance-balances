@@ -1,0 +1,32 @@
+// Saldo da moeda aberta no gráfico de preço, em USDT pelo preço atual do gráfico (bloco "Saldo" no topo).
+// Funções puras: a linha da carteira, o preço e as ordens abertas vêm por parâmetro.
+
+/**
+ * row: linha da carteira (state.currentAssets: { qty, priceUSDT, freeUSDT, lockedUSDT }) ou undefined.
+ * lastPrice: preço atual do gráfico. quote: cotação do gráfico ("USDT" ou "BRL", no gráfico USDT/BRL).
+ * buys: compras abertas da moeda ([{ order: { totalUSDT } }]) ou null se ainda não carregaram.
+ *
+ * Devolve { totalUSDT, freeUSDT, sellsUSDT, freeQty, sellsQty, buysUSDT } ou null sem saldo nem compras abertas.
+ * - Livre e em ordens de venda: quantidade da carteira × preço atual (no USDT/BRL o próprio USDT vale 1).
+ *   O que está bloqueado (locked) é tratado como "em ordens de venda".
+ * - Em ordens de compra: USDT reservado nas compras abertas; não entra no total (ainda não é a moeda).
+ */
+export function holdingSummary(row, lastPrice, quote, buys) {
+  const qty = Number(row?.qty) || 0;
+  const total = Number(row?.freeUSDT || 0) + Number(row?.lockedUSDT || 0);
+  // proporção livre/bloqueada pela carteira (as duas partes usam o mesmo preço lá)
+  const freeShare = total > 0 ? Number(row.freeUSDT || 0) / total : 1;
+  const freeQty = qty * freeShare;
+  const sellsQty = qty - freeQty;
+  const price = quote === "USDT" ? Number(lastPrice) || 0 : 1;
+  const buysUSDT = (buys || []).reduce((acc, b) => acc + (Number(b.order?.totalUSDT) || 0), 0);
+  if (!(qty > 0) && !(buysUSDT > 0)) return null;
+  return {
+    totalUSDT: qty * price,
+    freeUSDT: freeQty * price,
+    sellsUSDT: sellsQty * price,
+    freeQty,
+    sellsQty,
+    buysUSDT,
+  };
+}

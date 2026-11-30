@@ -4,7 +4,7 @@
 //   - tamanho da vela (1h · 4h · D · S · M): redesenha mantendo a janela de tempo que está na tela;
 //   - período (7d, 30d, ..., Tudo, customizado): mostra essa janela e escolhe a vela recomendada.
 import { state } from "../../core/state.js";
-import { formatPrice } from "../../core/format.js";
+import { formatPrice, formatQty } from "../../core/format.js";
 import { BALANCES_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, TAB_CHANGED } from "../../core/events.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
 import { getKlines, KLINES_PAGE, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache } from "./chartData.js";
@@ -15,6 +15,7 @@ import { initWatchlist } from "./watchlist.js";
 import { initSignalsPanel, loadSignals } from "./signals/signalsPanel.js";
 import { buysOf, dcaComparison } from "./dca.js";
 import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQuote.js";
+import { holdingSummary } from "./holding.js";
 import { initOpenOrdersTable, renderOpenOrdersTable } from "./openOrdersTable.js";
 import { getIndicators, getVolumeAverages, initIndicatorControls } from "./indicatorControls.js";
 import {
@@ -1150,6 +1151,7 @@ export function initPriceChartPanel() {
   watchlist = initWatchlist({ getCurrent: () => view.asset, onSelect: openPriceChart });
   on(BALANCES_UPDATED, () => {
     watchlist.refresh();
+    if (view.points && isOpen()) renderInfo(); // saldo da moeda
     // aba aberta esperando os saldos para escolher a moeda inicial
     if (!view.asset && isTabActive(PANEL_TAB)) openInitialAsset(true);
   });
@@ -1582,7 +1584,10 @@ function reloadOpenOrders(asset) {
     updateProjectedAvailability();
     renderOrdersTable();
     renderStats(); // o médio projetado depende das ordens abertas
-    if (view.points && isOpen()) render();
+    if (view.points && isOpen()) {
+      render();
+      renderInfo(); // saldo: valor em ordens de compra
+    }
   });
 }
 
@@ -1682,7 +1687,30 @@ function renderInfo() {
   const avgSell = state.positions?.[view.asset]?.avgSellPriceUSDT ?? null;
   const avgLabel = tip("Preço médio dinâmico de compra", INFO_HELP.avg);
   const quote = quoteOf(view.asset);
-  const blocks = [stat("Preço atual", `${big(lastPrice)} <small>${quote}</small>`)];
+  const blocks = [];
+  // saldo da moeda a preço atual (logo depois do par); o detalhe (livre, em vendas, em compras) fica no tooltip
+  const holding = holdingSummary(
+    state.currentAssets.find((r) => r.asset === view.asset),
+    lastPrice,
+    quote,
+    view.openOrders?.buys ?? null
+  );
+  if (holding) {
+    const usdt = (v) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+    const help = [
+      `Saldo de ${view.asset} pelo preço atual do gráfico.`,
+      "",
+      `Livre: ${usdt(holding.freeUSDT)} (${formatQty(holding.freeQty)} ${view.asset})`,
+      `Em ordens de venda: ${usdt(holding.sellsUSDT)} (${formatQty(holding.sellsQty)} ${view.asset})`,
+      view.openOrders
+        ? `Em ordens de compra: ${usdt(holding.buysUSDT)} reservados (não somados ao saldo)`
+        : "Em ordens de compra: carregando...",
+    ].join("\n");
+    blocks.push(
+      stat(tip("Saldo", help), `<span data-tip="${help}">${big(holding.totalUSDT)}</span> <small>USDT</small>`)
+    );
+  }
+  blocks.push(stat("Preço atual", `${big(lastPrice)} <small>${quote}</small>`));
   if (avg !== null) {
     const diff = ((lastPrice - avg) / avg) * 100;
     blocks.push(stat(avgLabel, `${big(avg)} <small>${quote}</small>`));
