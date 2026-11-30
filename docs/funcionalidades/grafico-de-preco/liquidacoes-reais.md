@@ -1,10 +1,10 @@
 ---
 titulo: Liquidações reais (Coinalyze)
 resumo: Painel abaixo do gráfico e camada sobre ele (perfil por preço, bolhas ou maiores eventos, posicionados pelas velas de 1h) com as liquidações que de fato aconteceram nos perpétuos USDT da moeda (Binance + Bybit + OKX, ou só Binance); exige chave gratuita da Coinalyze. Também calibra o mapa de liquidação estimado.
-arquivos: [server/services/liquidations.js, server/coinalyze/client.js, server/config.js, public/components/price-chart/chart/futuresPanes.js, public/components/price-chart/chart/liquidationBubbles.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css]
+arquivos: [server/services/liquidations.js, server/coinalyze/client.js, server/config.js, public/components/price-chart/chart/futuresPanes.js, public/components/price-chart/chart/liquidationBubbles.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/paneSettings.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css]
 rotas: [GET /liquidations/:asset, GET /price-chart/:asset]
 eventos: [COINALYZE_KEY_CHANGED]
-storage: [priceChartRealLiquidations, priceChartLiqBubbles, priceChartLiqBubblesStyle, priceChartLiqBubblesSource, priceChartLiqBubblesMin, priceChartLiqBubblesTop]
+storage: [priceChartRealLiquidations, priceChartLiqBubbles, priceChartLiqBubblesStyle, priceChartLiqBubblesSource, priceChartLiqBubblesMin, priceChartLiqBubblesTop, priceChartLiqPane]
 ---
 
 # Liquidações reais
@@ -13,13 +13,26 @@ storage: [priceChartRealLiquidations, priceChartLiqBubbles, priceChartLiqBubbles
 
 O checkbox `#price-chart-liqreal` ("Liquidações") adiciona um painel abaixo do gráfico, depois do volume, do CVD, do RSI e do MACD e antes do Fear & Greed e dos de futuros (a ordem dos checkboxes):
 
-- barras **vermelhas para cima**: longs liquidados (vendas forçadas);
-- barras **verdes para baixo**: shorts liquidados (compras forçadas);
+- barras **verdes para cima**: longs liquidados (vendas forçadas);
+- barras **vermelhas para baixo**: shorts liquidados (compras forçadas);
 - no título: Longs, Shorts e a divisão por corretora na vela sob a mira.
+
+### Engrenagem do painel
+
+O título do painel tem uma engrenagem, como os de volume, CVD, RSI e MACD (`SETTINGS_PANES` em `futuresPanes.js`, formulário `mountLiqPane` em `paneSettings.js`). As escolhas ficam em `priceChartLiqPane` e valem para todas as moedas:
+
+- **Mostrar**: longs e shorts (padrão), só longs ou só shorts. O título mostra só os lados escolhidos.
+- **Corretoras**: Binance + Bybit + OKX (padrão) ou só Binance (`liqSideValue`; o título avisa "só Binance"). É independente das Corretoras da camada sobre o gráfico.
+- **Destacar acima de**: limite por vela e por lado, digitado como no campo das bolhas (`5M`, `500K`, `1,5M` ou `20%`, via `parseBubblesLimit`). Em %, o corte é o das N% maiores barras de todo o histórico carregado, dos lados mostrados (`liqPaneCutoff` → `topShareCutoff`). Com limite, uma linha tracejada marca o valor no painel. Vazio ou 0: sem limite. Texto inválido volta ao valor anterior.
+- **Abaixo do limite**: apagadas (padrão, ¼ da opacidade) ou escondidas (`liqPaneBars`).
+- **Cor dos longs** (padrão `#52ffa8`, verde) e **cor dos shorts** (padrão `#ff7272`, vermelho). Valem também para as liquidações sobre o gráfico.
+- **Opacidade** das barras (padrão 85%).
+
+Padrões e limites em `LIQ_PANE_DEFAULT` e `normalizeLiqPaneSettings` (`chart/liquidationBubbles.js`). `createChart` passa as configurações a `futures.setLiquidationSettings()` antes do `update`, porque trocar as Corretoras muda a soma por vela.
 
 ### Liquidações reais no gráfico
 
-O checkbox `#price-chart-liqbubbles` ("Liquidações reais no gráfico", no grupo das camadas sobre o gráfico, logo depois do mapa de liquidação) desenha as liquidações sobre o preço. As cores são as do painel: **vermelho** para longs liquidados e **verde** para shorts. O **Estilo** é escolhido na engrenagem:
+O checkbox `#price-chart-liqbubbles` ("Liquidações reais no gráfico", no grupo das camadas sobre o gráfico, logo depois do mapa de liquidação) desenha as liquidações sobre o preço. As cores são as do painel (escolhidas na engrenagem dele): por padrão, **verde** para longs liquidados e **vermelho** para shorts (`opts.colors`). O **Estilo** é escolhido na engrenagem:
 
 | Estilo | O que mostra |
 |---|---|
@@ -74,7 +87,8 @@ Cache de 5 min por `asset:interval`.
 - `futuresPanes`:
   - `alignLiquidations()` soma as linhas por vela (`sum`);
   - dentro do período coberto, vela sem linha vale 0 (a Coinalyze omite períodos zerados);
-  - a série dos shorts é desenhada com valor negativo.
+  - a série dos shorts é desenhada com valor negativo;
+  - cores, lados, corretoras e limite vêm da engrenagem (`setLiquidationSettings`; as barras saem de `liqPaneBars`).
 
 ## Casos de borda
 
@@ -86,7 +100,13 @@ Cache de 5 min por `asset:interval`.
 1. Sem chave, ligue a camada: as Configurações abrem.
 2. Salve a chave: o painel aparece.
 3. Troque a vela entre 4h e D.
-4. Ligue "Liquidações reais no gráfico": aparece o perfil por preço na borda esquerda (vermelho = longs, verde = shorts). Arraste o gráfico: o perfil muda com as velas visíveis.
+4. Ligue "Liquidações reais no gráfico": aparece o perfil por preço na borda esquerda (verde = longs, vermelho = shorts). Arraste o gráfico: o perfil muda com as velas visíveis.
 5. Na engrenagem (a camada continua ligada), troque o Estilo para Bolhas e depois para Maiores eventos. Em Bolhas, troque Corretoras para "Só Binance": as bolhas encolhem. As escolhas continuam depois de recarregar a página.
 6. Em Bolhas ou Maiores eventos, digite `20M` em "Acima de (US$)": ficam só as grandes. Digite `20%`: ficam só as 20% maiores de todo o histórico carregado, e o conjunto não muda ao dar zoom ou arrastar; o `20%` continua no campo depois de recarregar a página. No Perfil o campo fica desabilitado.
 7. Em vela 4h ou D, nos últimos ~80 dias, as bolhas ficam no meio da vela (onde a maior parte aconteceu, pelas velas de 1h), e não sempre na mínima ou máxima. Antes disso, voltam ao extremo da vela.
+8. Com o painel "Liquidações" ligado: longs em verde (para cima) e shorts em vermelho (para baixo). Abra a engrenagem do título do painel:
+   - troque Mostrar para "Só longs": somem as barras e o valor dos shorts no título;
+   - digite `5M` em "Destacar acima de": as barras menores ficam apagadas e aparece a linha tracejada em 5M; troque para "Escondidas" e elas somem; digite `10%` e o corte passa a ser o das 10% maiores;
+   - mude a cor dos longs: o painel e as liquidações sobre o gráfico mudam juntos;
+   - troque Corretoras para "Só Binance": as barras encolhem e o título avisa "(só Binance)";
+   - recarregue a página: as escolhas continuam.

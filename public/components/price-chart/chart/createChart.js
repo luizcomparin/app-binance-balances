@@ -41,7 +41,8 @@ const DEFAULT_MARGINS = { top: 0.2, bottom: 0.1 };
  *                        macd: configurações do painel do MACD (chart/macd.js) | null,
  *                        liquidation: resposta de /liquidation-map | null,
  *                        liquidationSettings: opções do mapa (chart/liquidationOverlay.js → LIQ_MAP_DEFAULT),
- *                        liquidationBubbles: { events, style, minUsd, pct, top } das liquidações reais (chart/liquidationBubbles.js) | null,
+ *                        liquidationBubbles: { events, style, minUsd, pct, top, colors } das liquidações reais (chart/liquidationBubbles.js) | null,
+ *                        liquidationPane: configurações do painel de liquidações (LIQ_PANE_DEFAULT; cores, lados, corretoras, limite),
  *                        futures: resposta de /futures-data | null (painéis de OI, long/short e funding),
  *                        futuresPanes: painéis de futuros ligados (["oi", "ls", "funding"] ou parte),
  *                        liquidations: resposta de /liquidations | null (painel de liquidações reais),
@@ -662,6 +663,7 @@ export function createPriceChart(els, handlers = {}) {
         "--sub-panes",
         s.points?.length ? (volume ? 1 : 0) + (cvd ? 1 : 0) + (rsi ? 1.5 : 0) + (macd ? 1.3 : 0) + futPanes.length + (opts.liquidations ? 1 : 0) + (opts.fearGreed ? 1.5 : 0) : 0
       );
+      futures.setLiquidationSettings(opts.liquidationPane || null); // antes do update: as Corretoras mudam a soma por vela
       futures.update(s.points, s.interval, opts.futures || null, opts.liquidations || null, futPanes, volume);
       futures.setVolumeAverages(volume ? (opts.volumeAverages || []).filter((m) => m.visible) : []);
       futures.setCvd(cvd);

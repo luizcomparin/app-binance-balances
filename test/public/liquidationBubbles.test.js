@@ -6,7 +6,14 @@ import {
   bubbleRadius,
   bubbleScale,
   bubblesAbove,
+  formatLiqLimit,
+  hexToRgba,
+  LIQ_PANE_DEFAULT,
+  liqPaneBars,
+  liqPaneCutoff,
+  liqSideValue,
   liquidationEvents,
+  normalizeLiqPaneSettings,
   parseBubblesLimit,
   parseUsdAmount,
   priceProfile,
@@ -203,4 +210,64 @@ test("topShareCutoff: corte das pct% maiores de todas as bolhas", () => {
   assert.equal(topShareCutoff(bubbles, 100), 0);
   assert.equal(topShareCutoff([], 20), 0);
   assert.equal(topShareCutoff(null, 20), 0);
+});
+
+// ---- painel de liquidações (engrenagem) ----
+
+test("normalizeLiqPaneSettings: padrão com longs verdes e shorts vermelhos; campos inválidos voltam ao padrão", () => {
+  assert.deepEqual(normalizeLiqPaneSettings(null), LIQ_PANE_DEFAULT);
+  assert.equal(LIQ_PANE_DEFAULT.longColor, "#52ffa8");
+  assert.equal(LIQ_PANE_DEFAULT.shortColor, "#ff7272");
+  const m = normalizeLiqPaneSettings({ longColor: "verde", sides: "x", source: "okx", opacity: 3, min: -5, below: "?" });
+  assert.equal(m.longColor, LIQ_PANE_DEFAULT.longColor);
+  assert.equal(m.sides, "both");
+  assert.equal(m.source, "all");
+  assert.equal(m.opacity, 1);
+  assert.equal(m.min, 0);
+  assert.equal(m.below, "dim");
+});
+
+test("normalizeLiqPaneSettings: limite em % zera o limite em US$; % acima de 100 é descartada", () => {
+  assert.deepEqual([normalizeLiqPaneSettings({ min: 5e6, pct: 20 }).min, normalizeLiqPaneSettings({ min: 5e6, pct: 20 }).pct], [0, 20]);
+  const m = normalizeLiqPaneSettings({ min: 5e6, pct: 150 });
+  assert.equal(m.min, 5e6);
+  assert.equal(m.pct, 0);
+});
+
+test("hexToRgba", () => {
+  assert.equal(hexToRgba("#52ffa8", 0.5), "rgba(82, 255, 168, 0.5)");
+});
+
+test("liqSideValue: soma das 3 corretoras ou só a Binance (sem Binance na linha = 0)", () => {
+  const row = { long: 10, short: 4, by: { Binance: { long: 6, short: 1 } } };
+  assert.equal(liqSideValue(row, "long"), 10);
+  assert.equal(liqSideValue(row, "short", "binance"), 1);
+  assert.equal(liqSideValue({ long: 3, short: 2, by: {} }, "long", "binance"), 0);
+});
+
+test("liqPaneCutoff: limite em US$ ou corte das N% maiores dos lados mostrados", () => {
+  const m = { ...LIQ_PANE_DEFAULT };
+  assert.equal(liqPaneCutoff([1, 2], [3], m), 0);
+  assert.equal(liqPaneCutoff([1, 2], [3], { ...m, min: 5 }), 5);
+  // 50% de [10, 8, 6, 4] (longs e shorts juntos, sem nulos/zeros) → as 2 maiores: corte 8
+  assert.equal(liqPaneCutoff([10, null, 4, 0], [8, 6], { ...m, pct: 50 }), 8);
+  // só shorts: 50% de [8, 6] → 8
+  assert.equal(liqPaneCutoff([10, 4], [8, 6], { ...m, pct: 50, sides: "short" }), 8);
+});
+
+test("liqPaneBars: abaixo do limite fica apagada ou escondida; sinal para os shorts", () => {
+  const m = { ...LIQ_PANE_DEFAULT, opacity: 0.8 };
+  const bars = liqPaneBars([null, 2, 10], 5, "#ff7272", m, -1);
+  assert.equal(bars[0], null);
+  assert.deepEqual(bars[1], { value: -2, color: "rgba(255, 114, 114, 0.2)" });
+  assert.deepEqual(bars[2], { value: -10, color: "rgba(255, 114, 114, 0.8)" });
+  assert.equal(liqPaneBars([2], 5, "#ff7272", { ...m, below: "hide" })[0], null);
+  assert.equal(liqPaneBars([2], 0, "#ff7272", m)[0].color, "rgba(255, 114, 114, 0.8)");
+});
+
+test("formatLiqLimit", () => {
+  const fmt = (v) => `${v / 1e6}M`;
+  assert.equal(formatLiqLimit({ min: 0, pct: 12.5 }, fmt), "12,5%");
+  assert.equal(formatLiqLimit({ min: 5e6, pct: 0 }, fmt), "5M");
+  assert.equal(formatLiqLimit({ min: 0, pct: 0 }, fmt), "");
 });

@@ -21,6 +21,7 @@ import { getIndicators, getVolumeAverages, initIndicatorControls } from "./indic
 import {
   getCvdSettings,
   getLiqMapSettings,
+  getLiqPaneSettings,
   getMacdSettings,
   getRsiSettings,
   legacyCvdOn,
@@ -358,6 +359,7 @@ function render(extra = {}) {
     summary: chartSummary(),
     liquidation: view.showLiq && view.liq?.available ? view.liq : null,
     liquidationSettings: getLiqMapSettings(),
+    liquidationPane: getLiqPaneSettings(),
     liquidationBubbles: liquidationBubblesForChart(),
     futures: futuresForChart(),
     futuresPanes: futPanesOn(),
@@ -653,6 +655,7 @@ function liquidationBubblesForChart() {
     minUsd: view.liqBubblesMin,
     pct: view.liqBubblesPct,
     top: view.liqBubblesTop,
+    colors: { long: getLiqPaneSettings().longColor, short: getLiqPaneSettings().shortColor }, // as do painel (engrenagem dele)
   };
 }
 
@@ -1174,7 +1177,7 @@ export function initPriceChartPanel() {
       { container, wrap, legend: document.getElementById("price-chart-legend") },
       {
         onNeedOlder: loadOlder,
-        // engrenagem nos títulos dos painéis de volume, CVD, RSI e MACD
+        // engrenagem nos títulos dos painéis de volume, CVD, RSI, MACD e liquidações
         mountPaneSettings: (key, el) =>
           mountPaneSettings(key, el, () => {
             render();

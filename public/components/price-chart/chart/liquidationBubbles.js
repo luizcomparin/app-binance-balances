@@ -3,7 +3,8 @@
 //   - "profile" (padrão): perfil por preço na borda esquerda — o valor liquidado de cada período é
 //     espalhado na faixa de preço que ele percorreu (longs entre a abertura e a mínima, shorts entre a
 //     abertura e a máxima) e somado por faixa de preço, só com as velas visíveis;
-//   - "bubbles": uma bolha por vela e por lado, do tamanho do valor (longs em vermelho, shorts em verde);
+//   - "bubbles": uma bolha por vela e por lado, do tamanho do valor (cores do painel de liquidações:
+//     longs em verde e shorts em vermelho, por padrão);
 //   - "top": só as N maiores liquidações visíveis, com uma linha até a borda direita e o valor e o preço.
 // A Coinalyze não diz o preço de cada liquidação, só quanto foi liquidado no período. Para chegar mais
 // perto, cada HORA é posicionada pela vela de 1h dela (mínima para longs, máxima para shorts) e a bolha
@@ -15,10 +16,88 @@ export const BUBBLE_SOURCES = ["all", "binance"]; // 3 corretoras somadas | só 
 export const LIQ_STYLES = ["profile", "bubbles", "top"];
 export const TOP_COUNTS = [3, 5, 10];
 const BINANCE = "Binance";
-const COLORS = {
-  long: [255, 114, 114], // mesmas cores do painel de liquidações (futuresPanes.COLORS.liqLong / liqShort)
-  short: [82, 255, 168],
+
+// ---- Painel de liquidações (engrenagem no título do painel; paneSettings.js) ----
+// As cores também valem para as liquidações sobre o gráfico (LiquidationBubbles, opts.colors).
+export const LIQ_PANE_DEFAULT = {
+  longColor: "#52ffa8", // longs liquidados: verde
+  shortColor: "#ff7272", // shorts liquidados: vermelho
+  opacity: 0.85,
+  sides: "both", // "both" | "long" | "short"
+  source: "all", // "all" (Binance + Bybit + OKX) | "binance"
+  min: 0, // destacar barras a partir deste valor (US$; 0 = sem limite)
+  pct: 0, // ou só as pct% maiores do histórico carregado (0 = desligado)
+  below: "dim", // barras abaixo do limite: "dim" (apagadas) | "hide" (escondidas)
 };
+const LIQ_PANE_SIDES = ["both", "long", "short"];
+const LIQ_PANE_BELOW = ["dim", "hide"];
+const DIM_FACTOR = 0.25; // opacidade das barras abaixo do limite, relativa à do painel
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Configurações do painel de liquidações dentro dos limites (campos inválidos voltam ao padrão) */
+export function normalizeLiqPaneSettings(s) {
+  const d = LIQ_PANE_DEFAULT;
+  const opacity = Number(s?.opacity);
+  const min = Number(s?.min);
+  const pct = Number(s?.pct);
+  return {
+    longColor: HEX.test(s?.longColor) ? s.longColor : d.longColor,
+    shortColor: HEX.test(s?.shortColor) ? s.shortColor : d.shortColor,
+    opacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0.05, opacity)) : d.opacity,
+    sides: LIQ_PANE_SIDES.includes(s?.sides) ? s.sides : d.sides,
+    source: BUBBLE_SOURCES.includes(s?.source) ? s.source : d.source,
+    min: pct > 0 && pct <= 100 ? 0 : min > 0 ? min : 0,
+    pct: pct > 0 && pct <= 100 ? pct : 0,
+    below: LIQ_PANE_BELOW.includes(s?.below) ? s.below : d.below,
+  };
+}
+
+/** "#rrggbb" → "rgba(r, g, b, a)" */
+export function hexToRgba(hex, a) {
+  const n = parseInt(String(hex).slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+/** liquidações de um lado (side: "long" | "short") numa linha de /liquidations, na fonte escolhida */
+export function liqSideValue(row, side, source = "all") {
+  const v = valueOf(row, source);
+  return Number(v?.[side]) || 0;
+}
+
+/**
+ * Valor de corte (US$) do painel: m.min, ou o das m.pct% maiores barras (dos lados mostrados, longs e
+ * shorts juntos, de todo o histórico carregado; topShareCutoff). 0 = sem limite.
+ */
+export function liqPaneCutoff(long, short, m) {
+  if (!(m.pct > 0)) return m.min > 0 ? m.min : 0;
+  const bars = [];
+  if (m.sides !== "short") for (const v of long) if (v > 0) bars.push({ usd: v });
+  if (m.sides !== "long") for (const v of short) if (v > 0) bars.push({ usd: v });
+  return topShareCutoff(bars, m.pct);
+}
+
+/**
+ * Barras de um lado do painel: [{ value, color } | null] (null = vela sem dado ou escondida pelo limite).
+ * Abaixo do corte: apagadas (opacidade × DIM_FACTOR) ou escondidas (m.below). sign = -1 desenha para baixo.
+ */
+export function liqPaneBars(values, cutoff, hex, m, sign = 1) {
+  const strong = hexToRgba(hex, m.opacity);
+  const weak = hexToRgba(hex, Math.round(m.opacity * DIM_FACTOR * 1000) / 1000);
+  return values.map((v) => {
+    if (v == null) return null;
+    const below = cutoff > 0 && v < cutoff;
+    if (below && m.below === "hide") return null;
+    return { value: sign * v, color: below ? weak : strong };
+  });
+}
+
+/** Texto do limite para o campo "Destacar acima de": "20%", "5,0M" ou vazio */
+export function formatLiqLimit(m, formatUsd) {
+  if (m.pct > 0) return `${String(m.pct).replace(".", ",")}%`;
+  return m.min > 0 ? formatUsd(m.min) : "";
+}
+
+const DEFAULT_COLORS = { long: LIQ_PANE_DEFAULT.longColor, short: LIQ_PANE_DEFAULT.shortColor };
 const MIN_RADIUS = 2.5; // px (CSS)
 const MAX_RADIUS = 18;
 const MIN_SHARE = 0.03; // bolhas menores que 3% da escala não são desenhadas (poluem sem informar)
@@ -215,7 +294,6 @@ export function bubbleRadius(usd, scale) {
   return MIN_RADIUS + (MAX_RADIUS - MIN_RADIUS) * Math.sqrt(share);
 }
 
-const rgba = (side, a) => `rgba(${COLORS[side].join(", ")}, ${a})`;
 
 export class LiquidationBubbles {
   constructor() {
@@ -238,7 +316,7 @@ export class LiquidationBubbles {
   }
 
   /**
-   * opts = { events (liquidationEvents), style: "profile" | "bubbles" | "top", minUsd, pct, top } ou null
+   * opts = { events (liquidationEvents), style: "profile" | "bubbles" | "top", minUsd, pct, top, colors: { long, short } } ou null
    * para esconder. minUsd (US$) ou pct (só as pct% maiores de todo o histórico carregado; o corte é
    * calculado aqui, uma vez por dado) valem para as bolhas e os maiores eventos; o perfil usa tudo.
    */
@@ -253,6 +331,11 @@ export class LiquidationBubbles {
       this._opts = { ...opts, minUsd, bubbles, shown: list, scale };
     }
     this._requestUpdate?.();
+  }
+
+  // cor do lado ("long" | "short") com opacidade a (cores do painel de liquidações, opts.colors)
+  _rgba(side, a) {
+    return hexToRgba(this._opts?.colors?.[side] || DEFAULT_COLORS[side], a);
   }
 
   updateAllViews() {}
@@ -308,17 +391,17 @@ export class LiquidationBubbles {
     for (const b of visible) {
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fillStyle = rgba(b.side, 0.28);
+      ctx.fillStyle = this._rgba(b.side, 0.28);
       ctx.fill();
       ctx.lineWidth = Math.max(1, hr);
-      ctx.strokeStyle = rgba(b.side, 0.85);
+      ctx.strokeStyle = this._rgba(b.side, 0.85);
       ctx.stroke();
     }
     for (const b of visible.slice(0, LABELS)) {
       const text = formatUsdShort(b.usd);
       const tw = ctx.measureText(text).width;
       const x = Math.min(b.x + b.r + 4 * hr, bitmapSize.width - tw - 8 * hr);
-      this._label(ctx, text, x, b.y, rgba(b.side, 1), { hr, vr });
+      this._label(ctx, text, x, b.y, this._rgba(b.side, 1), { hr, vr });
     }
   }
 
@@ -332,7 +415,7 @@ export class LiquidationBubbles {
       if (x === null || yc === null) continue;
       const px = x * hr;
       const y = yc * vr;
-      ctx.strokeStyle = rgba(b.side, 0.75);
+      ctx.strokeStyle = this._rgba(b.side, 0.75);
       ctx.lineWidth = Math.max(1, hr);
       ctx.setLineDash([5 * hr, 4 * hr]);
       ctx.beginPath();
@@ -342,13 +425,13 @@ export class LiquidationBubbles {
       ctx.setLineDash([]);
       ctx.beginPath();
       ctx.arc(px, y, 4 * hr, 0, Math.PI * 2);
-      ctx.fillStyle = rgba(b.side, 0.95);
+      ctx.fillStyle = this._rgba(b.side, 0.95);
       ctx.fill();
       let ly = y - 9 * vr; // rótulo logo acima da linha, encostado na direita
       while (used.some((u) => Math.abs(u - ly) < 16 * vr)) ly -= 16 * vr;
       used.push(ly);
       const text = `${b.side === "long" ? "Longs" : "Shorts"} ${formatUsdShort(b.usd)} · ${formatPrice(Number(b.price.toPrecision(5)))}`;
-      this._label(ctx, text, width - 6 * hr, ly, rgba(b.side, 1), { hr, vr }, "right");
+      this._label(ctx, text, width - 6 * hr, ly, this._rgba(b.side, 1), { hr, vr }, "right");
     }
   }
 
@@ -375,9 +458,9 @@ export class LiquidationBubbles {
       const h = Math.max(1, Math.abs(y2 - y1) * vr - 1);
       const wLong = (r.long / max) * maxW;
       const wShort = (r.short / max) * maxW;
-      ctx.fillStyle = rgba("long", 0.55);
+      ctx.fillStyle = this._rgba("long", 0.55);
       ctx.fillRect(0, y, wLong, h);
-      ctx.fillStyle = rgba("short", 0.55);
+      ctx.fillStyle = this._rgba("short", 0.55);
       ctx.fillRect(wLong, y, wShort, h);
       placed.push({ total, y: y + h / 2, w: wLong + wShort, side: r.long >= r.short ? "long" : "short" });
     }
@@ -389,7 +472,7 @@ export class LiquidationBubbles {
       if (used.some((u) => Math.abs(u - p.y) < 18 * vr)) continue;
       used.push(p.y);
       count++;
-      this._label(ctx, formatUsdShort(p.total), p.w + 6 * hr, p.y, rgba(p.side, 1), { hr, vr });
+      this._label(ctx, formatUsdShort(p.total), p.w + 6 * hr, p.y, this._rgba(p.side, 1), { hr, vr });
     }
   }
 }

@@ -1,6 +1,6 @@
 // Painéis abaixo do gráfico de preço (mesmo eixo de tempo: zoom, arrasto e mira sincronizados):
 // (na mesma ordem dos checkboxes de "Painéis abaixo do gráfico", nas Camadas)
-//   1. Volume (USDT)   2. CVD / Delta de volume   3. RSI   4. MACD (os quatro com engrenagem de configurações)
+//   1. Volume (USDT)   2. CVD / Delta de volume   3. RSI   4. MACD (estes quatro e o 5 com engrenagem de configurações)
 //   5. Liquidações reais (longs e shorts liquidados em US$)
 //   6. Fear & Greed Index (sentimento do mercado, 0 a 100, um valor por dia)
 //   7. Open interest (USDT)   8. Long/Short (% comprados: contas e top traders)   9. Taxa de funding
@@ -12,6 +12,7 @@ import { volumeDelta } from "./cvd.js";
 import { rsi, rsiMovingAverage } from "./rsi.js";
 import { macd, macdHistogramTones } from "./macd.js";
 import { alignFearGreed, fearGreedClass, FearGreedZones } from "./fearGreed.js";
+import { LIQ_PANE_DEFAULT, liqPaneBars, liqPaneCutoff, liqSideValue } from "./liquidationBubbles.js";
 
 const LWC = window.LightweightCharts;
 const PANE_HEIGHT = 96;
@@ -23,7 +24,7 @@ const GEAR =
   '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 
 // painéis com engrenagem de configurações no título (o conteúdo vem de handlers.mountSettings)
-const SETTINGS_PANES = ["volume", "cvd", "rsi", "macd"];
+const SETTINGS_PANES = ["volume", "cvd", "rsi", "macd", "liq"];
 
 // passado no lugar dos dados enquanto carregam: o painel continua no lugar, vazio e com spinner
 export const PANE_LOADING = Object.freeze({ loading: true });
@@ -36,8 +37,6 @@ const COLORS = {
   top: "#4dd4ff",
   fundingUp: "rgba(82, 255, 168, 0.8)",
   fundingDown: "rgba(255, 114, 114, 0.8)",
-  liqLong: "rgba(255, 114, 114, 0.85)",
-  liqShort: "rgba(82, 255, 168, 0.85)",
   deltaUp: [82, 255, 168],
   deltaDown: [255, 114, 114],
 };
@@ -118,8 +117,9 @@ export const FUTURES_HELP = {
   ].join("\n"),
   liq: [
     "Liquidações que de fato aconteceram nos futuros perpétuos (Binance + Bybit + OKX, dados da Coinalyze), em US$.",
-    "• Vermelho para cima: posições compradas (long) liquidadas, ou seja, vendas forçadas.",
-    "• Verde para baixo: posições vendidas (short) liquidadas, ou seja, compras forçadas.",
+    "• Barras para cima (verdes, por padrão): posições compradas (long) liquidadas, ou seja, vendas forçadas.",
+    "• Barras para baixo (vermelhas, por padrão): posições vendidas (short) liquidadas, ou seja, compras forçadas.",
+    "• Na engrenagem: cores, opacidade, lados, corretoras e um limite para destacar só as maiores.",
     "",
     "Como ler:",
     "• Pico de longs liquidados numa queda: cascata de vendas forçadas, que muitas vezes marca um fundo de curto prazo.",
@@ -223,6 +223,9 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
     liq: null,
     liqData: null,
     liqAligned: null,
+    liqM: null, // configurações do painel de liquidações (engrenagem; LIQ_PANE_DEFAULT até a primeira)
+    liqMKey: null, // as mesmas, em JSON (para ignorar chamadas sem mudança)
+    liqLines: [], // linhas do limite ({ series, line }) nas séries de liquidações
     fng: null, // série do Fear & Greed (painel depois do de liquidações, antes dos de futuros)
     fngData: null, // resposta de /fear-greed, PANE_LOADING ou null (desligado)
     fngVals: null, // { values, classes } por vela
@@ -434,10 +437,12 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
     const pane = 1 + volCount() + cvdCount() + rsiCount() + macdCount();
     // sem etiqueta de último valor no eixo (as duas se sobrepõem; os valores já estão no título)
     const opts = { ...base, lastValueVisible: false, priceFormat: usd, base: 0 };
+    const m = liqSettings();
     st.liq = {
-      long: chart.addSeries(LWC.HistogramSeries, { ...opts, color: COLORS.liqLong }, pane),
-      short: chart.addSeries(LWC.HistogramSeries, { ...opts, color: COLORS.liqShort }, pane),
+      long: chart.addSeries(LWC.HistogramSeries, { ...opts, color: m.longColor }, pane),
+      short: chart.addSeries(LWC.HistogramSeries, { ...opts, color: m.shortColor }, pane),
     };
+    st.liqLines = [];
     if (st.liqAligned) setLiquidationData();
     relayout();
   }
@@ -447,6 +452,7 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
     chart.removeSeries(st.liq.long);
     chart.removeSeries(st.liq.short);
     st.liq = null;
+    st.liqLines = [];
   }
 
   // muda os painéis que vêm antes dos de futuros (fn) tirando os de futuros e recolocando-os depois, por
@@ -486,8 +492,10 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
   // soma as liquidações de cada vela (vela diária ou maior soma os dias; 1h/4h é 1 para 1)
   function alignLiquidations() {
     const { liqData, points } = st;
-    const long = alignToBars(points, liqData.rows, (r) => r.long, "sum");
-    const short = alignToBars(points, liqData.rows, (r) => r.short, "sum");
+    // Corretoras da engrenagem: as 3 somadas ou só a Binance
+    const source = liqSettings().source;
+    const long = alignToBars(points, liqData.rows, (r) => liqSideValue(r, "long", source), "sum");
+    const short = alignToBars(points, liqData.rows, (r) => liqSideValue(r, "short", source), "sum");
     // dentro do período coberto, vela sem linha = nenhuma liquidação (a Coinalyze pode omitir períodos zerados)
     const first = long.findIndex((v) => v !== null);
     const last = long.findLastIndex((v) => v !== null);
@@ -506,16 +514,48 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
         by[i][name].short += v.short;
       }
     }
-    st.liqAligned = { long, short, by };
+    st.liqAligned = { long, short, by, source };
   }
 
+  // barras com as cores, os lados e o limite da engrenagem (liqPaneBars); com limite, uma linha tracejada nele
   function setLiquidationData() {
     const { points, interval } = st;
+    const m = liqSettings();
     const times = points.map((p) => toChartTime(p.time, interval));
     const { long, short } = st.liqAligned;
-    // (== null: logo depois de trocar as velas, os valores ainda podem ser das velas anteriores)
-    st.liq.long.setData(times.map((time, i) => (long[i] == null ? { time } : { time, value: long[i] })));
-    st.liq.short.setData(times.map((time, i) => (short[i] == null ? { time } : { time, value: -short[i] })));
+    const cutoff = liqPaneCutoff(long, short, m);
+    const sides = [
+      ["long", long, m.longColor, 1, m.sides !== "short"],
+      ["short", short, m.shortColor, -1, m.sides !== "long"],
+    ];
+    for (const [side, values, color, sign, on] of sides) {
+      const series = st.liq[side];
+      series.applyOptions({ visible: on, color });
+      // (null: vela sem dado, escondida pelo limite ou, logo depois de trocar as velas, valores das velas anteriores)
+      const bars = on ? liqPaneBars(values, cutoff, color, m, sign) : [];
+      series.setData(times.map((time, i) => (bars[i] ? { time, ...bars[i] } : { time })));
+      for (const line of st.liqLines.filter((l) => l.series === series)) series.removePriceLine(line.line);
+      st.liqLines = st.liqLines.filter((l) => l.series !== series);
+      if (on && cutoff > 0) {
+        const line = series.createPriceLine({ price: sign * cutoff, color, lineWidth: 1, lineStyle: LWC.LineStyle.Dashed, axisLabelVisible: false });
+        st.liqLines.push({ series, line });
+      }
+    }
+  }
+
+  // configurações do painel (engrenagem; paneSettings.js) — o padrão até a primeira chamada de setLiquidationSettings
+  const liqSettings = () => st.liqM || LIQ_PANE_DEFAULT;
+
+  /** m = configurações do painel de liquidações (chart/liquidationBubbles.js → LIQ_PANE_DEFAULT) */
+  function setLiquidationSettings(m) {
+    const key = JSON.stringify(m || null);
+    if (key === st.liqMKey) return;
+    st.liqMKey = key;
+    st.liqM = m || null;
+    const ready = st.liqData && st.liqData !== PANE_LOADING && st.points;
+    if (ready && st.liqAligned?.source !== liqSettings().source) alignLiquidations();
+    if (st.liq && st.liqAligned) setLiquidationData();
+    if (st.points) renderTitles();
   }
 
   // (re)cria os painéis de futuros pedidos (keys, subconjunto de FUTURES_PANES, na ordem do gráfico)
@@ -995,9 +1035,13 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
       .filter(([, v]) => v.long + v.short > 0)
       .map(([name, v]) => `${name} ${formatUsdShort(v.long + v.short)}`)
       .join(" · ");
+    // só os lados mostrados (engrenagem), nas cores escolhidas; "só Binance" avisa no título
+    const m = liqSettings();
     texts.liq.innerHTML =
-      `${tip} <span style="color:${COLORS.liqLong}">Longs <b>${formatUsdShort(long || 0)}</b></span>` +
-      ` <span style="color:${COLORS.liqShort}">Shorts <b>${formatUsdShort(short || 0)}</b></span>` +
+      tip +
+      (m.sides !== "short" ? ` <span style="color:${m.longColor}">Longs <b>${formatUsdShort(long || 0)}</b></span>` : "") +
+      (m.sides !== "long" ? ` <span style="color:${m.shortColor}">Shorts <b>${formatUsdShort(short || 0)}</b></span>` : "") +
+      (m.source === "binance" ? ` <span class="muted">(só Binance)</span>` : "") +
       (by ? ` <span class="muted">${by}</span>` : "");
   }
 
@@ -1190,6 +1234,7 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
     setCvd,
     setRsi,
     setMacd,
+    setLiquidationSettings,
     setFearGreed,
     remove,
     active: () => !!st.series,

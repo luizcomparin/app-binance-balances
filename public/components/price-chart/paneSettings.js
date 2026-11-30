@@ -7,14 +7,19 @@
 //           (campos e limites em chart/rsi.js → RSI_DEFAULT e normalizeRsiSettings)
 //   MACD:   médias rápida/lenta/sinal e tipos, cores das linhas e do histograma
 //           (campos e limites em chart/macd.js → MACD_DEFAULT e normalizeMacdSettings)
+//   Liquidações: lados, corretoras, limite para destacar (US$ ou %), cores e opacidade
+//           (campos e limites em chart/liquidationBubbles.js → LIQ_PANE_DEFAULT e normalizeLiqPaneSettings)
 // Também o formulário da engrenagem do Mapa de liquidação (camada, não painel): lados, histórico, faixas
 // fracas, opacidade, cores, perfil e rótulos (chart/liquidationOverlay.js → LIQ_MAP_DEFAULT).
 import { normalizeRsiSettings } from "./chart/rsi.js";
 import { normalizeMacdSettings } from "./chart/macd.js";
 import { normalizeLiqMapSettings } from "./chart/liquidationOverlay.js";
+import { formatLiqLimit, normalizeLiqPaneSettings, parseBubblesLimit } from "./chart/liquidationBubbles.js";
 import { clampOpacity, handleColorClick, initVolumeAverageControls, watchColorPickerClose } from "./indicatorControls.js";
+import { formatUsdShort } from "../../core/format.js";
 
 const CVD_STORAGE_KEY = "priceChartCvd";
+const LIQPANE_STORAGE_KEY = "priceChartLiqPane";
 const RSI_STORAGE_KEY = "priceChartRsi";
 const MACD_STORAGE_KEY = "priceChartMacd";
 const LIQMAP_STORAGE_KEY = "priceChartLiqMapSettings";
@@ -254,6 +259,47 @@ function mountMacd(el, onChange) {
   });
 }
 
+// ---- Liquidações (painel) ----
+
+let liqPaneSettings = readSettings(LIQPANE_STORAGE_KEY, normalizeLiqPaneSettings);
+
+/** configurações do painel de liquidações (chart/liquidationBubbles.js → LIQ_PANE_DEFAULT) */
+export const getLiqPaneSettings = () => liqPaneSettings;
+
+function liqPaneHtml() {
+  const { color, range, select } = fieldBuilders(liqPaneSettings);
+  const limit = formatLiqLimit(liqPaneSettings, formatUsdShort);
+  return `<span class="pcm-pop-title">Liquidações</span>
+    <div class="price-chart-mas fps-form">
+      <label class="pcm-field"><span>Mostrar</span>${select("sides", [["both", "Longs e shorts"], ["long", "Só longs"], ["short", "Só shorts"]], "Quais liquidações aparecem no painel")}</label>
+      <label class="pcm-field"><span>Corretoras</span>${select("source", [["all", "Binance + Bybit + OKX"], ["binance", "Só Binance"]], "Somar as 3 corretoras ou usar só a Binance")}</label>
+
+      <span class="fps-section">Limite</span>
+      <label class="pcm-field" title="Destaca só as barras a partir deste valor liquidado na vela: 5M, 500K, 1,5M ou um número. Em %: só as N% maiores do histórico carregado (20%). Vazio: sem limite"><span>Destacar acima de</span><input type="text" data-k="limit" class="fps-liq-limit" placeholder="ex.: 5M ou 20%" value="${limit}" /></label>
+      <label class="pcm-field"><span>Abaixo do limite</span>${select("below", [["dim", "Apagadas"], ["hide", "Escondidas"]], "O que fazer com as barras menores que o limite")}</label>
+
+      <span class="fps-section">Aparência</span>
+      <label class="pcm-field fps-color-field"><span>Cor dos longs</span>${color("longColor", "Cor dos longs liquidados (também nas liquidações sobre o gráfico)")}</label>
+      <label class="pcm-field fps-color-field"><span>Cor dos shorts</span>${color("shortColor", "Cor dos shorts liquidados (também nas liquidações sobre o gráfico)")}</label>
+      ${range("opacity", "Opacidade")}
+    </div>`;
+}
+
+function mountLiqPane(el, onChange) {
+  mountKeyedForm(el, liqPaneHtml(), (changes) => {
+    if ("limit" in changes) {
+      // texto inválido volta ao limite anterior; o campo mostra o limite já formatado
+      const parsed = parseBubblesLimit(changes.limit);
+      changes = parsed ? { min: parsed.usd, pct: parsed.pct } : {};
+    }
+    liqPaneSettings = normalizeLiqPaneSettings({ ...liqPaneSettings, ...changes });
+    writeSettings(LIQPANE_STORAGE_KEY, liqPaneSettings);
+    el.querySelector(".fps-liq-limit").value = formatLiqLimit(liqPaneSettings, formatUsdShort);
+    onChange();
+    return liqPaneSettings;
+  });
+}
+
 // ---- Mapa de liquidação (engrenagem do checkbox nas Camadas) ----
 
 let liqMapSettings = readSettings(LIQMAP_STORAGE_KEY, normalizeLiqMapSettings);
@@ -292,10 +338,11 @@ function mountVolume(el, onChange) {
   initVolumeAverageControls(el.querySelector(".fps-list"), { onChange });
 }
 
-/** Preenche a caixa de configurações do painel key ("volume" | "cvd" | "rsi" | "macd"); onChange() a cada mudança */
+/** Preenche a caixa de configurações do painel key ("volume" | "cvd" | "rsi" | "macd" | "liq"); onChange() a cada mudança */
 export function mountPaneSettings(key, el, onChange) {
   if (key === "volume") mountVolume(el, onChange);
   else if (key === "cvd") mountCvd(el, onChange);
   else if (key === "rsi") mountRsi(el, onChange);
   else if (key === "macd") mountMacd(el, onChange);
+  else if (key === "liq") mountLiqPane(el, onChange);
 }
