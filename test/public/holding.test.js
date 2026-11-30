@@ -58,3 +58,13 @@ test("holdingSummary: realizado do ciclo, resultado total e preço de empate", (
   assert.equal(noCycle.breakevenUSDT, null);
   assert.equal(holdingSummary(row, 6, "USDT", [], null, 30).realizedCycleUSDT, null, "sem médio, sem ciclo");
 });
+
+test("breakevenPrice: médio − realizado do ciclo ÷ quantidade", async () => {
+  const { breakevenPrice } = await import("../../public/components/price-chart/holding.js");
+  close(breakevenPrice(10, 5, 30), 4);
+  close(breakevenPrice(10, 5, -10), 12, "vendas no prejuízo sobem o empate");
+  close(breakevenPrice(10, 5, 0), 10, "sem vendas no ciclo: igual ao médio");
+  assert.equal(breakevenPrice(null, 5, 30), null);
+  assert.equal(breakevenPrice(10, 0, 30), null);
+  assert.equal(breakevenPrice(10, 5, null), null);
+});

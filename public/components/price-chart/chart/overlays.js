@@ -16,6 +16,7 @@ export const COLORS = {
   projectedSell: "rgba(220, 228, 245, 0.95)",
   dca: "rgba(255, 214, 102, 0.95)",
   fixedAvg: "rgba(255, 128, 191, 0.95)",
+  breakeven: "rgba(64, 224, 208, 0.95)",
   openBuy: "rgba(82, 255, 168, 0.6)",
   openSell: "rgba(255, 114, 114, 0.6)",
 };
@@ -34,6 +35,10 @@ export const AVG_HELP = {
     title: "Preço médio fixo",
     text: "Média de todas as suas compras desta moeda (total gasto ÷ total comprado), ignorando as vendas. É ele que é comparado com a compra mensal fixa.",
   },
+  breakeven: {
+    title: "Preço de empate do ciclo",
+    text: "Preço em que o resultado do ciclo atual (desde a compra que reabriu a posição zerada) fica em zero, já contando o que as vendas do ciclo trouxeram: (custo no preço médio dinâmico − realizado no ciclo) ÷ quantidade. Vendas com lucro deixam ele abaixo do preço médio; com prejuízo, acima.",
+  },
 };
 
 // Etiqueta da linha de ordem aberta: "V 0,00033 · 49,30 USDT" (total na moeda de cotação do par)
@@ -46,9 +51,9 @@ function openOrderTitle(prefix, it) {
 
 /**
  * Recria as linhas de preço da série (remove as anteriores) e devolve as novas.
- * opts = { avg, avgSell, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }   hidden = { openBuys, openSells }
+ * opts = { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }   hidden = { openBuys, openSells }
  */
-export function drawPriceLines(series, previousLines, { avg, avgSell, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }, hidden) {
+export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }, hidden) {
   for (const line of previousLines) series.removePriceLine(line);
   const lines = [];
   const add = (o) => lines.push(series.createPriceLine({ axisLabelVisible: true, ...o }));
@@ -62,6 +67,7 @@ export function drawPriceLines(series, previousLines, { avg, avgSell, projectedA
 
   if (avg) add({ price: avg, color: COLORS.avg, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.avg.title });
   if (avgSell) add({ price: avgSell, color: COLORS.avgSell, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.avgSell.title });
+  if (breakeven) add({ price: breakeven, color: COLORS.breakeven, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.breakeven.title });
   if (projectedAvg) {
     add({
       price: projectedAvg,

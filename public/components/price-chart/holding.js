@@ -2,6 +2,16 @@
 // Funções puras: a linha da carteira, o preço e as ordens abertas vêm por parâmetro.
 
 /**
+ * Preço de empate do ciclo: (custo − realizado do ciclo) ÷ quantidade, com custo = quantidade × médio dinâmico.
+ * É o preço em que o resultado do ciclo (realizado + não realizado) zera. ≤ 0 quando o realizado já cobre o
+ * custo. null sem médio, sem quantidade ou sem o realizado do ciclo.
+ */
+export function breakevenPrice(avg, qty, realizedCycle) {
+  if (!(avg > 0) || !(qty > 0) || !Number.isFinite(realizedCycle)) return null;
+  return avg - realizedCycle / qty;
+}
+
+/**
  * row: linha da carteira (state.currentAssets: { qty, priceUSDT, freeUSDT, lockedUSDT }) ou undefined.
  * lastPrice: preço atual do gráfico. quote: cotação do gráfico ("USDT" ou "BRL", no gráfico USDT/BRL).
  * buys: compras abertas da moeda ([{ order: { totalUSDT } }]) ou null se ainda não carregaram.
@@ -35,7 +45,7 @@ export function holdingSummary(row, lastPrice, quote, buys, avg = null, realized
   return {
     realizedCycleUSDT: realized,
     totalPnlUSDT: realized !== null ? realized + pnlUSDT : null,
-    breakevenUSDT: realized !== null ? (costUSDT - realized) / qty : null,
+    breakevenUSDT: realized !== null ? breakevenPrice(avg, qty, realized) : null,
     costUSDT,
     pnlUSDT,
     pnlPct: pnlUSDT !== null ? (pnlUSDT / costUSDT) * 100 : null,

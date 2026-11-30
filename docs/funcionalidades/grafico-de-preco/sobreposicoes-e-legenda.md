@@ -1,7 +1,7 @@
 ---
 titulo: Sobreposições, legenda e tooltip do gráfico de preço
 resumo: Linhas de preço (médios, projetados, faixa, DCA, ordens abertas), marcadores das suas ordens executadas por tamanho de valor, resumo de ordens fora da tela, legenda com liga/desliga e tooltip.
-arquivos: [public/components/price-chart/chart/overlays.js, public/components/price-chart/chart/legend.js, public/components/price-chart/chart/tooltip.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/createChart.js]
+arquivos: [public/components/price-chart/chart/overlays.js, public/components/price-chart/chart/legend.js, public/components/price-chart/chart/tooltip.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/holding.js]
 rotas: [GET /executed-orders, GET /orders/:asset, GET /positions]
 eventos: [POSITIONS_UPDATED]
 storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders]
@@ -15,6 +15,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders]
 |---|---|---|
 | Preço médio dinâmico de **compra** | `state.positions[asset].avgBuyPriceUSDT` | laranja, tracejado |
 | Preço médio dinâmico de **venda** | `avgSellPriceUSDT` | azul, tracejado |
+| Preço de empate do **ciclo** | `breakevenLine` → `breakevenPrice(avgBuyPriceUSDT, qty, realizedPnlCycleUSDT)` (`holding.js`) | turquesa, tracejado |
 | Médio após compras/vendas abertas | camada ([simulador-e-projecoes](simulador-e-projecoes.md)) | roxo / branco, tracejado largo |
 | Preço médio fixo e médio mensal fixo | camada DCA ([comparacao-dca](comparacao-dca.md)) | rosa / amarelo |
 | Faixa ±1σ | camada estatística ([faixa-estatistica](faixa-estatistica.md)) | cinza pontilhado |
@@ -22,7 +23,8 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders]
 | Compras/Vendas realizadas (suas ordens executadas) | `/executed-orders` → `chartData.loadMyOrders` + `ordersOnChart` | bolinhas verdes/vermelhas **no preço exato**. O tamanho segue os quartis do valor |
 | Resumo fora da tela | `offscreenSummary` | "↑ 3 vendas acima" / "↓ 1 compra abaixo" |
 
-- As duas linhas do preço médio dinâmico (compra e venda) são ligadas/desligadas juntas pelo checkbox "Preço médio dinâmico" (`#price-chart-avg`, `view.showAvg`) em ⚙ Camadas. Começa ligado. Enquanto as posições carregam, mostra spinner e "Calculando preço médio..." (`updateAvgAvailability`). Desligado, `render()` passa `avg`/`avgSell` nulos ao gráfico (linhas, legenda e etiquetas somem). O painel de informações não muda.
+- O **preço de empate do ciclo** é (custo no médio dinâmico − realizado no ciclo) ÷ quantidade: o preço em que o resultado do ciclo atual zera, já contando as vendas do ciclo (o mesmo do tooltip do Saldo, ver [README](README.md#cabeçalho-de-informações-renderinfo)). `breakevenLine` (em `PriceChartPanel.js`) só desenha quando ele é positivo e diferente do médio de compra (sem vendas no ciclo, as duas coincidem).
+- As linhas do preço médio dinâmico (compra e venda) e a do preço de empate do ciclo são ligadas/desligadas juntas pelo checkbox "Preço médio dinâmico" (`#price-chart-avg`, `view.showAvg`) em ⚙ Camadas. Começa ligado. Enquanto as posições carregam, mostra spinner e "Calculando preço médio..." (`updateAvgAvailability`). Desligado, `render()` passa `avg`/`avgSell`/`breakeven` nulos ao gráfico (linhas, legenda e etiquetas somem). O painel de informações não muda.
 - Os checkboxes "Ordens abertas" (`#price-chart-open-orders`, `view.showOpenOrders`) e "Ordens realizadas" (`#price-chart-my-orders`, `view.showMyOrders`) em ⚙ Camadas ligam/desligam juntas as compras e vendas de cada conjunto. Começam ligados. Enquanto as ordens carregam, mostram spinner e "Carregando ordens abertas/realizadas..." (`updateOrdersAvailability`; as executadas via `reloadMyOrders`). Desligados, `render()` passa `openOrders: null` / `orders` vazio ao gráfico (linhas ou bolinhas, itens da legenda, resumo fora da tela e tooltip somem). O liga/desliga individual pela legenda continua valendo.
 - O eixo automático **inclui** os preços médios e projetados, mas **não** as ordens abertas (`autoscaleInfoProvider` em `createChart.js`).
 - `drawPriceLines(series, previousLines, opts, hidden)` remove e recria todas as linhas a cada `update`.
@@ -32,7 +34,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders]
 
 ## Legenda (`legend.js`)
 
-- Fica na barra superior do gráfico. Mostra os valores dos médios, com explicação no hover (`AVG_HELP` para os médios dinâmicos e fixo; texto próprio em `legend.js` para "Médio após compras abertas", "Médio após vendas abertas" e "Médio mensal fixo").
+- Fica na barra superior do gráfico. Mostra os valores dos médios, com explicação no hover (`AVG_HELP` para os médios dinâmicos, o empate do ciclo e o fixo; texto próprio em `legend.js` para "Médio após compras abertas", "Médio após vendas abertas" e "Médio mensal fixo").
 - Itens clicáveis (liga/desliga, guardados em `s.hidden`, sem persistência): `myBuys`, `mySells`, `openBuys` e `openSells`.
 - Mostra a nota "● tamanho = valor" quando há 4 ou mais ordens.
 
@@ -66,5 +68,6 @@ A prioridade em `subscribeCrosshairMove` é esta:
 3. Clique em "Compras realizadas" na legenda: as bolinhas de compra somem.
    - Troque o tamanho de vela (ex.: 4h → D → S) com volume e indicadores ligados: as bolinhas continuam sobre as velas das datas das ordens, sem precisar clicar na legenda.
 4. Com ordens abertas fora da faixa visível, aparece o resumo ↑/↓.
-5. Em ⚙ Camadas, desmarque "Preço médio dinâmico": as linhas de compra e de venda (e seus itens na legenda) somem; ao recarregar a página, continua desmarcado.
-6. Desmarque "Ordens abertas" e "Ordens realizadas": somem as linhas pontilhadas e as bolinhas (e os itens "Compras/Vendas abertas" e "Compras/Vendas realizadas" da legenda).
+5. Numa moeda com vendas no ciclo atual, aparece a linha turquesa "Preço de empate do ciclo", com o mesmo valor do tooltip do Saldo; numa moeda sem vendas no ciclo, ela não aparece.
+6. Em ⚙ Camadas, desmarque "Preço médio dinâmico": as linhas de compra, de venda e de empate (e seus itens na legenda) somem; ao recarregar a página, continua desmarcado.
+7. Desmarque "Ordens abertas" e "Ordens realizadas": somem as linhas pontilhadas e as bolinhas (e os itens "Compras/Vendas abertas" e "Compras/Vendas realizadas" da legenda).

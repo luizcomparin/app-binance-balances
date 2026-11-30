@@ -15,7 +15,7 @@ import { initWatchlist } from "./watchlist.js";
 import { initSignalsPanel, loadSignals } from "./signals/signalsPanel.js";
 import { buysOf, dcaComparison } from "./dca.js";
 import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQuote.js";
-import { holdingSummary } from "./holding.js";
+import { breakevenPrice, holdingSummary } from "./holding.js";
 import { initOpenOrdersTable, renderOpenOrdersTable } from "./openOrdersTable.js";
 import { getIndicators, getVolumeAverages, initIndicatorControls } from "./indicatorControls.js";
 import {
@@ -204,6 +204,15 @@ function positionOf(asset) {
   return { avg: pos?.avgBuyPriceUSDT ?? null, qty: pos?.qty ?? null };
 }
 
+// Linha do preço de empate do ciclo: só quando é positiva e difere do médio (sem vendas no ciclo, coincide
+// com a linha do médio de compra e não acrescenta nada)
+function breakevenLine(asset) {
+  const pos = state.positions?.[asset];
+  const be = breakevenPrice(pos?.avgBuyPriceUSDT ?? null, pos?.qty ?? 0, pos?.realizedPnlCycleUSDT ?? null);
+  if (!(be > 0) || Math.abs(be - pos.avgBuyPriceUSDT) <= pos.avgBuyPriceUSDT * 1e-6) return null;
+  return be;
+}
+
 function projectedAvg() {
   if (!view.showProjected || !view.openOrders) return null;
   return avgAfterBuys(positionOf(view.asset), view.openOrders.buys);
@@ -331,6 +340,8 @@ function render(extra = {}) {
     logScale: view.logScale,
     avg: view.showAvg ? positionOf(view.asset).avg : null,
     avgSell: view.showAvg ? state.positions?.[view.asset]?.avgSellPriceUSDT ?? null : null,
+    // preço de empate do ciclo: junto com as linhas do médio dinâmico (mesmo checkbox)
+    breakeven: view.showAvg ? breakevenLine(view.asset) : null,
     orders: view.showMyOrders ? ordersOnChart(view.points, view.asset) : { buys: [], sells: [] },
     openOrders: view.showOpenOrders ? view.openOrders : null,
     projectedAvg: projectedAvg(),

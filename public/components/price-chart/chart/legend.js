@@ -14,7 +14,7 @@ export function createLegend(el, { onToggle, onFit }) {
     if (key) onToggle(key);
   });
 
-  return function render({ avg, avgSell, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, orders, openOrders, miningCost }, hidden) {
+  return function render({ avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, orders, openOrders, miningCost }, hidden) {
     if (!el) return;
     // help = texto explicativo mostrado no hover (itens sem liga/desliga)
     const item = (swatch, text, key, help) => {
@@ -29,6 +29,7 @@ export function createLegend(el, { onToggle, onFit }) {
     const items = [];
     if (avg) items.push(item("sw-avg", `${AVG_HELP.avg.title}: ${formatPrice(avg)}`, null, AVG_HELP.avg.text));
     if (avgSell) items.push(item("sw-avg-sell", `${AVG_HELP.avgSell.title}: ${formatPrice(avgSell)}`, null, AVG_HELP.avgSell.text));
+    if (breakeven) items.push(item("sw-breakeven", `${AVG_HELP.breakeven.title}: ${formatPrice(breakeven)}`, null, AVG_HELP.breakeven.text));
     if (projectedAvg) items.push(item("sw-projected", `Médio após compras abertas: ${formatPrice(projectedAvg)}`, null, "Preço médio de compra após as ordens de compra abertas serem realizadas."));
     if (projectedSellAvg) items.push(item("sw-projected-sell", `Médio após vendas abertas: ${formatPrice(projectedSellAvg)}`, null, "Preço médio de venda após as ordens de venda abertas serem realizadas."));
     if (fixedAvg) items.push(item("sw-fixed-avg", `${AVG_HELP.fixedAvg.title}: ${formatPrice(fixedAvg)}`, null, AVG_HELP.fixedAvg.text));
