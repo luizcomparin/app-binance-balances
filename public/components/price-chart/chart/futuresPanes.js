@@ -1182,6 +1182,12 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
       if (st.fng && st.fng.getPane().paneIndex() === paneIndex) return FNG_MARGINS;
       return null;
     },
+    /** o painel de índice paneIndex acompanha a inversão do eixo de preço? Só os que seguem a direção do
+     *  preço: CVD/Delta, RSI e MACD (volume, OI, long/short, funding, liquidações e Fear & Greed não) */
+    invertsWithPrice(paneIndex) {
+      const at = (series) => !!series && series.getPane().paneIndex() === paneIndex;
+      return at(st.cvd) || at(st.rsi) || at(st.macd?.line);
+    },
     /** points = velas (sem velas, remove tudo); data = resposta de /futures-data (available) ou null para
      *  remover só os painéis de futuros (o de volume fica); liq = resposta de /liquidations (available) ou
      *  null para remover o painel de liquidações; panes = painéis de futuros ligados (de FUTURES_PANES);

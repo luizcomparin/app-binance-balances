@@ -21,7 +21,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders]
 | Faixa ±1σ | camada estatística ([faixa-estatistica](faixa-estatistica.md)) | cinza pontilhado |
 | Ordens abertas | `/orders/:asset` → `chartData.loadOpenOrders` | verde/vermelho pontilhado. Etiqueta `C 0,5 · 49,30 USDT` |
 | Compras/Vendas realizadas (suas ordens executadas) | `/executed-orders` → `chartData.loadMyOrders` + `ordersOnChart` | bolinhas verdes/vermelhas **no preço exato**. O tamanho segue os quartis do valor |
-| Resumo fora da tela | `offscreenSummary` | "↑ 3 vendas acima" / "↓ 1 compra abaixo" |
+| Resumo fora da tela | `offscreenSummary` → `{ top, bottom }` (texto de cada borda da tela) | "↑ 3 vendas acima" / "↓ 1 compra abaixo". Com o eixo invertido, os lados trocam: "↑ 1 compra abaixo" em cima e "↓ 3 vendas acima" embaixo (seta = direção na tela, palavra = preço) |
 
 - O **preço de empate do ciclo** é (custo no médio dinâmico − realizado no ciclo) ÷ quantidade: o preço em que o resultado do ciclo atual zera, já contando as vendas do ciclo (o mesmo do tooltip do Saldo, ver [README](README.md#cabeçalho-de-informações-renderinfo)). `breakevenLine` (em `PriceChartPanel.js`) só desenha quando ele é positivo e diferente do médio de compra (sem vendas no ciclo, as duas coincidem).
 - As linhas do preço médio dinâmico (compra e venda) e a do preço de empate do ciclo são ligadas/desligadas juntas pelo checkbox "Preço médio dinâmico" (`#price-chart-avg`, `view.showAvg`) em ⚙ Camadas. Começa ligado. Enquanto as posições carregam, mostra spinner e "Calculando preço médio..." (`updateAvgAvailability`). Desligado, `render()` passa `avg`/`avgSell`/`breakeven` nulos ao gráfico (linhas, legenda e etiquetas somem). O painel de informações não muda.

@@ -143,16 +143,23 @@ export function buildMarkers(myOrders, points, interval, sizeOf) {
 }
 
 /**
- * Textos do resumo das ordens abertas fora da faixa de preço visível [bottom, top]:
- * { above: "↑ 3 vendas acima", below: "↓ 1 compra abaixo" } (strings vazias se nada fora).
+ * Textos do resumo das ordens abertas fora da faixa de preço visível, por posição na tela.
+ * priceAtTop / priceAtBottom = preço na borda de cima / de baixo do painel (null = desconhecido).
+ * Normal: { top: "↑ 3 vendas acima", bottom: "↓ 1 compra abaixo" }. Com o eixo invertido (preço da borda
+ * de cima menor que o da de baixo), as ordens mais baratas ficam para cima e as mais caras para baixo:
+ * { top: "↑ 1 compra abaixo", bottom: "↓ 3 vendas acima" } (a seta é a direção na tela, a palavra é o preço).
+ * Strings vazias se nada fora.
  */
-export function offscreenSummary(openOrders, hidden, top, bottom) {
+export function offscreenSummary(openOrders, hidden, priceAtTop, priceAtBottom) {
+  const inverted = priceAtTop !== null && priceAtBottom !== null && priceAtTop < priceAtBottom;
+  const hi = inverted ? priceAtBottom : priceAtTop;
+  const lo = inverted ? priceAtTop : priceAtBottom;
   const above = { BUY: 0, SELL: 0 };
   const below = { BUY: 0, SELL: 0 };
   const count = (list, side) => {
     for (const it of list) {
-      if (top !== null && it.priceUSDT > top) above[side]++;
-      else if (bottom !== null && it.priceUSDT < bottom) below[side]++;
+      if (hi !== null && it.priceUSDT > hi) above[side]++;
+      else if (lo !== null && it.priceUSDT < lo) below[side]++;
     }
   };
   if (!hidden.openBuys) count(openOrders.buys, "BUY");
@@ -167,5 +174,7 @@ export function offscreenSummary(openOrders, hidden, top, bottom) {
       .map((t) => `${dir} ${t}`)
       .join(" · ") + (c.SELL || c.BUY ? ` ${where}` : "");
 
-  return { above: text(above, "↑", "acima"), below: text(below, "↓", "abaixo") };
+  return inverted
+    ? { top: text(below, "↑", "abaixo"), bottom: text(above, "↓", "acima") }
+    : { top: text(above, "↑", "acima"), bottom: text(below, "↓", "abaixo") };
 }

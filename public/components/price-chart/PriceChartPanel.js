@@ -48,6 +48,7 @@ import {
 
 const MODE_STORAGE_KEY = "priceChartMode";
 const SCALE_STORAGE_KEY = "priceChartScale"; // eixo de preço: "linear" (padrão) | "log"
+const INVERT_STORAGE_KEY = "priceChartInvert"; // eixo de preço invertido (quedas para cima): "1" | "0"/ausente (padrão)
 // período e tamanho de vela escolhidos ficam salvos; sem nada salvo, começa em D + 1 ano
 const RANGE_STORAGE_KEY = "priceChartRange";
 const INTERVAL_STORAGE_KEY = "priceChartInterval";
@@ -109,6 +110,7 @@ const view = {
   reachedStart: false, // já chegou na primeira vela da moeda
   mode: readStoredMode(),
   logScale: readStored(SCALE_STORAGE_KEY) === "log", // eixo de preço logarítmico (persistido)
+  invertScale: readStored(INVERT_STORAGE_KEY) === "1", // eixo de preço invertido, quedas para cima (persistido)
   openOrders: null, // { buys, sells } da moeda aberta; null enquanto carrega
   myOrdersLoading: false, // ordens executadas (bolinhas) carregando
   showAvg: readStored(AVG_STORAGE_KEY) !== "0", // liga as duas linhas do médio dinâmico (compra e venda)
@@ -339,6 +341,7 @@ function render(extra = {}) {
     interval: view.interval,
     mode: view.mode,
     logScale: view.logScale,
+    invertScale: view.invertScale,
     avg: view.showAvg ? positionOf(view.asset).avg : null,
     avgSell: view.showAvg ? state.positions?.[view.asset]?.avgSellPriceUSDT ?? null : null,
     // preço de empate do ciclo: junto com as linhas do médio dinâmico (mesmo checkbox)
@@ -1087,6 +1090,20 @@ function highlightScale() {
   });
 }
 
+function toggleInvert() {
+  view.invertScale = !view.invertScale;
+  writeStored(INVERT_STORAGE_KEY, view.invertScale ? "1" : "0");
+  highlightInvert();
+  render(); // mesmos dados: só inverte o eixo
+}
+
+function highlightInvert() {
+  const btn = document.getElementById("price-chart-invert");
+  if (!btn) return;
+  btn.classList.toggle("active", view.invertScale);
+  btn.setAttribute("aria-pressed", String(view.invertScale));
+}
+
 function selectInterval(interval) {
   if (interval === view.interval) return;
   view.interval = interval;
@@ -1407,6 +1424,9 @@ export function initPriceChartPanel() {
     btn.addEventListener("click", () => setScale(btn.dataset.scale));
   });
   highlightScale();
+
+  document.getElementById("price-chart-invert")?.addEventListener("click", toggleInvert);
+  highlightInvert();
 
   document.getElementById("price-chart-custom")?.addEventListener("submit", (e) => {
     e.preventDefault();

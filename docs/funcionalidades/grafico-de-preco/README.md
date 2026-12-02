@@ -4,7 +4,7 @@ resumo: Aba principal do app, um gráfico estilo TradingView (Lightweight Charts
 arquivos: [public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/chart.css, public/components/price-chart/loadError.js, public/components/price-chart/holding.js]
 rotas: [GET /price-chart/:asset, GET /orders/:asset, GET /executed-orders, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost]
 eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED]
-storage: [priceChartAsset, priceChartMode, priceChartScale, priceChartRange, priceChartInterval]
+storage: [priceChartAsset, priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval]
 ---
 
 # Gráfico de preço
@@ -65,7 +65,7 @@ Fica em `PriceChartPanel.js`, no nível do módulo.
 | Campo | Significado |
 |---|---|
 | `asset` | Moeda aberta (`null` até escolher) |
-| `range`, `interval`, `mode`, `logScale` | Período, tamanho da vela, `"line"`/`"candle"`, eixo de preço logarítmico (persistidos) |
+| `range`, `interval`, `mode`, `logScale`, `invertScale` | Período, tamanho da vela, `"line"`/`"candle"`, eixo de preço logarítmico, eixo invertido (persistidos) |
 | `requestId` | Incrementado a cada `loadChart`, para descartar respostas antigas |
 | `points` | Velas carregadas (`[{ time, open, high, low, close, volume }]`) |
 | `loadingOlder`, `reachedStart` | Estado do histórico sob demanda |

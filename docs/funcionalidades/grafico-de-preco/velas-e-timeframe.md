@@ -4,7 +4,7 @@ resumo: /price-chart devolve velas OHLC+volume em USDT; o front combina período
 arquivos: [server/services/priceChart.js, public/components/price-chart/timeframe.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/axis.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js]
 rotas: [GET /price-chart/:asset]
 eventos: []
-storage: [priceChartMode, priceChartScale, priceChartRange, priceChartInterval]
+storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval]
 ---
 
 # Velas, período e tamanho de vela
@@ -13,6 +13,7 @@ storage: [priceChartMode, priceChartScale, priceChartRange, priceChartInterval]
 
 - **Linha | Velas** (`#price-chart-mode`): troca só o desenho, sem nova requisição.
 - **Escala Linear | Log** (`#price-chart-scale`, `view.logScale`): eixo de preço linear ou logarítmico (`PriceScaleMode.Logarithmic` no eixo `right` do painel de preço; os painéis de baixo continuam lineares). Na log, distâncias iguais na tela são a mesma variação em %. Troca sem nova requisição. Quem aplica é `syncPriceScales()` em `createChart.js`, no fim de cada `update`. **Armadilha:** no Lightweight Charts 5.0.8, `priceScale("right", i).applyOptions` também grava as opções como padrão do gráfico, e todo painel criado depois (volume, RSI, liquidações…) nasceria em log. Por isso `syncPriceScales` confere todos os painéis a cada `update` e põe os de baixo em `Normal`, o que também devolve o padrão do gráfico para linear. Tudo que é desenhado sobre o preço passa por `priceToCoordinate`, então segue a escala; os pontos onde a conta depende dela estão em [desenhos-e-regua](desenhos-e-regua.md) (canal e arrasto) e [liquidacoes-reais](liquidacoes-reais.md) (perfil). Médias móveis e Bollinger continuam calculadas sobre o preço, como no TradingView.
+- **⇅ Inverter** (`#price-chart-invert`, `view.invertScale`, `toggleInvert()`): inverte o eixo de preço, e as quedas passam a apontar para cima (útil para checar o próprio viés). Usa a opção `invertScale` do Lightweight Charts, então velas, linhas, médias, Bollinger, desenhos, régua, mapa de liquidação e bolhas invertem sozinhos (tudo passa por `priceToCoordinate`/`coordinateToPrice`). As cores das velas não mudam. Também invertem os painéis que seguem a direção do preço: **CVD/Delta, RSI e MACD** (`invertsWithPrice` em `futuresPanes.js`). Volume, OI, long/short, funding, liquidações e Fear & Greed ficam normais, porque não indicam direção do preço. Quem aplica é `syncPriceScales()`, que acerta `invertScale` painel a painel a cada `update`, pelo mesmo vazamento de padrão descrito acima. O resumo de ordens fora da tela troca de lado (ver [sobreposicoes-e-legenda](sobreposicoes-e-legenda.md)). Persistido em `priceChartInvert`; o botão fica aceso enquanto o gráfico está invertido.
 - **Tamanho da vela** (`#price-chart-interval`: 1h · 4h · D · S · M): redesenha **mantendo a janela de tempo** que está na tela.
 - **Período** (`#price-chart-ranges`: 7d · 30d · 90d · 6 meses · 1 ano · 2 anos · Tudo · Personalizado `<n>` dias/meses/anos): mostra essa janela e escolhe a vela recomendada.
 - **Ajustar zoom** (`#price-chart-fit`): enquadra todo o período carregado e volta a escala de preço para automática.
@@ -84,3 +85,4 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 4. Em 1h, a hora do tooltip deve ser local.
 5. Com "Tudo" numa moeda que subiu muito (ex.: BTC), clique em **Log**: o começo do histórico deixa de ficar achatado embaixo e o eixo mostra níveis espaçados por %. Recarregue (continua em Log) e volte para **Linear**.
 6. Em **Log**, ligue e desligue volume, RSI, MACD, liquidações e os painéis de futuros, e troque de moeda: os painéis de baixo seguem lineares (barras de volume com alturas diferentes, RSI com 30/50/70 igualmente espaçados, liquidações acima e abaixo do zero).
+7. Clique em **⇅ Inverter**: o botão acende, os preços maiores ficam embaixo no eixo, e médias, desenhos e régua acompanham. CVD, RSI (70 embaixo, 30 em cima) e MACD invertem; volume, OI, funding, liquidações e Fear & Greed não. Ligue um painel novo com o gráfico invertido: ele nasce no sentido certo. Com ordens abertas fora da tela, as vendas acima aparecem embaixo ("↓ … acima"). Recarregue (continua invertido) e clique de novo para voltar.

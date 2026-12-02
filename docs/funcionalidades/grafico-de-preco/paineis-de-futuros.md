@@ -60,7 +60,7 @@ Cache de 2 min. O formato está em [api.md](../../referencia/api.md#get-futures-
 
   O `createPriceChart` recebe isso como `handlers.mountPaneSettings` e o repassa a `createFuturesPanes(chart, wrap, { mountSettings })`.
 - `chart/cvd.js` → `volumeDelta(points)` → `{ delta, cvd }` alinhados às velas. Vela sem `buyVolume` fica com delta `null`, e o CVD repete o anterior.
-- `chart/futuresPanes.js` → `createFuturesPanes(chart, wrap, handlers)` devolve `{ update(points, interval, data, liq, panes, volume), crosshair(idx), setVolumeAverages, setCvd, setRsi, setMacd, setFearGreed, scaleMarginsOf, remove, active, count }`.
+- `chart/futuresPanes.js` → `createFuturesPanes(chart, wrap, handlers)` devolve `{ update(points, interval, data, liq, panes, volume), crosshair(idx), setVolumeAverages, setCvd, setRsi, setMacd, setFearGreed, scaleMarginsOf, invertsWithPrice, remove, active, count }`. `invertsWithPrice(paneIndex)` diz se o painel acompanha o eixo invertido (CVD, RSI e MACD; ver [velas-e-timeframe](velas-e-timeframe.md)).
   - Ordem dos painéis (`subKeys`): volume (1, se ligado), CVD, RSI, MACD, liquidações, Fear & Greed e futuros. Os índices partem de `volCount()`, `cvdCount()`, `rsiCount()`, `macdCount()`, `liqCount()` e `fngCount()`.
   - Os de futuros são os últimos: quando entram ou saem, só eles são recriados (`createSeries(keys)`). `panes` é o subconjunto de `FUTURES_PANES` (`["oi", "ls", "funding"]`) ligado.
   - Quando muda um painel antes deles, `withFuturesMoved(fn)` tira os de futuros e os recoloca depois, com os dados que já tinham. Isso vale ao ligar ou desligar o Fear & Greed. Para os painéis antes dele (liquidações e os de `rebuildTop`), `withTailMoved(fn)` faz o mesmo tirando também o Fear & Greed, que volta redesenhado (`drawFng`).

@@ -58,6 +58,7 @@ export function createPriceChart(els, handlers = {}) {
     series: null,
     mode: null,
     logScale: false, // eixo de preço logarítmico (só o painel 0; ver syncPriceScales)
+    invertScale: false, // eixo invertido (quedas para cima): painel 0 + CVD, RSI e MACD (ver syncPriceScales)
     markersApi: null,
     priceLines: [],
     points: null,
@@ -268,8 +269,10 @@ export function createPriceChart(els, handlers = {}) {
     return true;
   }
 
-  // Eixos de preço de todos os painéis: log/linear só no painel 0 (os de baixo sempre lineares) e margens
-  // dos painéis de baixo (as do RSI no painel dele, o padrão da biblioteca nos outros).
+  // Eixos de preço de todos os painéis: log/linear só no painel 0 (os de baixo sempre lineares), eixo
+  // invertido no painel 0 e nos painéis que seguem a direção do preço (CVD, RSI e MACD; ver
+  // futures.invertsWithPrice) e margens dos painéis de baixo (as do RSI no painel dele, o padrão da
+  // biblioteca nos outros).
   // No Lightweight Charts 5.0.8, priceScale("right", i).applyOptions também grava as opções como padrão
   // do gráfico, e todo painel criado depois nasce com elas. Por isso, a cada update, confere o modo e as
   // margens de cada painel e corrige o que vazou; ao aplicar Normal num painel de baixo, o padrão também
@@ -280,8 +283,12 @@ export function createPriceChart(els, handlers = {}) {
     const want = s.logScale ? Logarithmic : Normal;
     const changed = main.options().mode !== want;
     if (changed) main.applyOptions({ mode: want }); // aqui o padrão do gráfico também vira `want`
+    if (main.options().invertScale !== s.invertScale) main.applyOptions({ invertScale: s.invertScale });
     const panes = chart.panes().length;
     for (let i = 1; i < panes; i++) {
+      // a inversão também vaza para o padrão: cada painel de baixo recebe a sua explicitamente
+      const invert = s.invertScale && futures.invertsWithPrice(i);
+      if (chart.priceScale("right", i).options().invertScale !== invert) chart.priceScale("right", i).applyOptions({ invertScale: invert });
       // painel nascido em log (padrão contaminado) ou padrão acabou de virar log: Normal no painel e no padrão
       if (chart.priceScale("right", i).options().mode !== Normal || (changed && s.logScale && i === 1)) {
         chart.priceScale("right", i).applyOptions({ mode: Normal });
@@ -516,19 +523,19 @@ export function createPriceChart(els, handlers = {}) {
       offTop.hidden = offBottom.hidden = true;
       return;
     }
-    const { above, below } = offscreenSummary(
+    const { top, bottom } = offscreenSummary(
       oo,
       s.hidden,
       s.series.coordinateToPrice(0),
       s.series.coordinateToPrice(height)
     );
-    offTop.textContent = above;
-    offBottom.textContent = below;
+    offTop.textContent = top;
+    offBottom.textContent = bottom;
     // embaixo do painel de preço (com os painéis de futuros, o fim do gráfico fica mais abaixo)
     offBottom.style.top = `${height - 24}px`;
     offBottom.style.bottom = "auto";
-    offTop.hidden = !above;
-    offBottom.hidden = !below;
+    offTop.hidden = !top;
+    offBottom.hidden = !bottom;
   }
 
   let offscreenFrame = 0;
@@ -634,6 +641,7 @@ export function createPriceChart(els, handlers = {}) {
       s.interval = opts.interval;
       drawings.setAsset(opts.asset);
       s.logScale = !!opts.logScale; // aplicado no fim (syncPriceScales), depois de criados os painéis
+      s.invertScale = !!opts.invertScale; // idem
       // só mexe nas opções do eixo de tempo quando mudam (mudar provoca reajuste de layout)
       const timeVisible = INTRADAY.has(opts.interval);
       if (timeVisible !== s.timeVisible) {
