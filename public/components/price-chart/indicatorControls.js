@@ -138,6 +138,10 @@ export function reorderByIds(list, ids) {
 // px que o mouse precisa andar com o botão apertado para virar arraste (menos que isso é clique)
 const DRAG_THRESHOLD = 5;
 
+// alça de arraste (6 pontos) no início de cada pílula: só indica que dá para arrastar (a pílula inteira arrasta)
+const GRIP =
+  '<svg viewBox="0 0 10 16" width="8" height="13" fill="currentColor"><circle cx="2.5" cy="3" r="1.5"/><circle cx="7.5" cy="3" r="1.5"/><circle cx="2.5" cy="8" r="1.5"/><circle cx="7.5" cy="8" r="1.5"/><circle cx="2.5" cy="13" r="1.5"/><circle cx="7.5" cy="13" r="1.5"/></svg>';
+
 /**
  * Uma lista de indicadores. cfg = { kinds, storageKey, legacy?: () => lista antiga | null,
  * legacyKey?: chave apagada no primeiro save, allVisibleKey?: chave do olho geral (sem ela, não há olho geral),
@@ -196,6 +200,7 @@ export function createIndicatorList(cfg) {
     const items = list
       .map(
         (m) => `<div class="pcm-item${m.visible ? "" : " off"}" data-id="${m.id}">
+        <span class="pcm-grip" title="Arraste para reordenar" aria-hidden="true">${GRIP}</span>
         <button type="button" class="pcm-edit" title="Editar"><i class="pcm-dot" style="background:${maColor(m)}"></i><b class="pcm-name">${labelOf(m)}</b></button>
         ${editorHtml(m)}
         <button type="button" class="pcm-btn pcm-eye" title="${m.visible ? "Ocultar" : "Exibir"}">${m.visible ? EYE : EYE_OFF}</button>

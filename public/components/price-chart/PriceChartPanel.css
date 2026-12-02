@@ -455,6 +455,20 @@
 }
 
 /* reordenar arrastando: a pílula arrastada fica destacada e o cursor vira "mão fechada" */
+.price-chart-mas .pcm-grip {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0 1px 0 5px;
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: grab;
+}
+
+.price-chart-mas .pcm-item:hover .pcm-grip {
+  opacity: 1;
+}
+
 .price-chart-mas .pcm-item.is-dragging {
   border-color: var(--accent);
   background: rgba(77, 212, 255, 0.1);
