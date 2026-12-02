@@ -5,6 +5,8 @@
 //   - clicar num desenho seleciona; arrastar move (pelo corpo) ou edita (pelas bolinhas);
 //   - o olho da barra exibe/oculta todos (salvo no navegador; escolher uma ferramenta volta a exibir);
 //   - Del/Backspace apaga o selecionado; Esc cancela o desenho em andamento ou tira a seleção;
+//   - Ctrl+Z desfaz e Ctrl+Y (ou Ctrl+Shift+Z) refaz criar, apagar, mover e editar (histórico por moeda,
+//     só na memória: recarregar a página zera o histórico, os desenhos continuam salvos);
 //   - os pontos são guardados pelo instante (ms) e preço: valem em qualquer tamanho de vela e
 //     continuam no lugar quando o histórico antigo é carregado; salvos no navegador por moeda;
 //   - escala logarítmica: as linhas continuam retas na tela (entre os dois pontos), o canal feito nela
@@ -12,6 +14,7 @@
 //     em proporção (%), não em preço.
 import { INTERVAL_MS } from "../timeframe.js";
 import { measureLines, paintMeasure } from "./measureTool.js";
+import { createUndoHistory } from "./undoHistory.js";
 
 const COLOR = "#2962ff";
 const FILL = "rgba(41, 98, 255, 0.15)";
@@ -76,8 +79,9 @@ function loadAll() {
  * isBusy(): régua de medição em andamento (ela tem prioridade nos cliques)
  * onToolChange(tool|null): ferramenta ativa mudou (para a barra de ferramentas)
  * onVisibleChange(visible): desenhos exibidos/ocultos mudou (para o olho da barra)
+ * onHistoryChange({ canUndo, canRedo }): dá ou não para desfazer/refazer (para os botões ↶ ↷ da barra)
  */
-export function createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange }) {
+export function createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange, onHistoryChange }) {
   let asset = null;
   // { id, type, points: [{ ms, price }], dp? (canal: distância da linha paralela), log? (canal: dp em log do preço) }
   let items = [];
@@ -88,6 +92,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
   let drag = null;
   let requestUpdate = null;
   let visible = true;
+  const histories = new Map(); // moeda -> histórico de desfazer/refazer (createUndoHistory)
   try {
     visible = localStorage.getItem(VISIBLE_KEY) !== "0";
   } catch {
@@ -391,7 +396,53 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     redraw();
   }
 
+  // ---------------------------------------------------------------------------
+  // desfazer / refazer (cópias inteiras de items, por moeda)
+  // ---------------------------------------------------------------------------
+
+  const snapshot = () => structuredClone(items);
+  function history() {
+    if (!asset) return null;
+    if (!histories.has(asset)) histories.set(asset, createUndoHistory());
+    return histories.get(asset);
+  }
+  function notifyHistory() {
+    const h = history();
+    onHistoryChange?.({ canUndo: !!h?.canUndo(), canRedo: !!h?.canRedo() });
+  }
+  // before = cópia de items de antes da mudança
+  function record(before) {
+    history()?.push(before);
+    notifyHistory();
+  }
+
+  // troca os desenhos pelos do histórico (exibe se estavam ocultos, para a mudança ficar visível)
+  function restore(next) {
+    items = next;
+    if (selected && !items.some((d) => d.id === selected)) selected = null;
+    hovered = null;
+    container.classList.remove("is-draw-hover");
+    save();
+    notifyHistory();
+    if (!visible) setVisible(true);
+    else redraw();
+  }
+
+  // desenho pela metade: Ctrl+Z só cancela ele; durante um arraste, nada
+  function undo() {
+    if (drag) return;
+    if (drafting()) return setTool(null);
+    const prev = history()?.undo(snapshot());
+    if (prev) restore(prev);
+  }
+  function redo() {
+    if (drag || drafting()) return;
+    const next = history()?.redo(snapshot());
+    if (next) restore(next);
+  }
+
   function remove(id) {
+    record(snapshot());
     items = items.filter((d) => d.id !== id);
     if (selected === id) selected = null;
     if (hovered === id) hovered = null;
@@ -418,6 +469,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     } else {
       d.points = pts;
     }
+    record(snapshot());
     items.push(d);
     selected = d.id;
     save();
@@ -472,6 +524,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
         startIdx: ts().coordinateToLogical(pt.x),
         startPrice: getSeries().coordinateToPrice(pt.y),
         orig: hit.d.points.map((p) => ({ ...p })),
+        before: snapshot(), // para o desfazer, se o arraste mudar algo
         moved: false,
       };
       redraw();
@@ -515,7 +568,10 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
 
   window.addEventListener("pointerup", () => {
     if (!drag) return;
-    if (drag.moved) save();
+    if (drag.moved) {
+      record(drag.before);
+      save();
+    }
     drag = null;
   });
 
@@ -548,6 +604,14 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
 
   document.addEventListener("keydown", (e) => {
     if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "z" || key === "y")) {
+      if (!container.getClientRects().length) return; // aba do gráfico de preço fechada: não mexe no que não se vê
+      e.preventDefault();
+      if (key === "y" || e.shiftKey) redo();
+      else undo();
+      return;
+    }
     if ((e.key === "Delete" || e.key === "Backspace") && drafting()) {
       e.preventDefault();
       setTool(null);
@@ -568,6 +632,8 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     setTool,
     setVisible,
     isVisible: () => visible,
+    undo,
+    redo,
 
     /** mira mexeu: com uma ferramenta ativa, o próximo ponto segue o mouse. true = esconder a tooltip */
     move(param) {
@@ -587,6 +653,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
       const saved = asset ? loadAll()[asset] : null;
       items = Array.isArray(saved) ? saved.filter(validDrawing) : [];
       selected = hovered = drag = null;
+      notifyHistory(); // o histórico é o da moeda nova
       if (tool) setTool(null);
       else redraw();
     },

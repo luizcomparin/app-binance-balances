@@ -639,6 +639,16 @@
   background: rgba(255, 255, 255, 0.07);
 }
 
+/* desfazer/refazer sem passos: esmaecidos */
+.lwc-draw-toolbar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.lwc-draw-toolbar button:disabled:hover {
+  background: transparent;
+}
+
 .lwc-draw-toolbar button.is-active {
   background: rgba(41, 98, 255, 0.3);
   color: #fff;

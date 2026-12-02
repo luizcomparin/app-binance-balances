@@ -127,7 +127,10 @@ export function createPriceChart(els, handlers = {}) {
 
   // ferramentas de desenho (linha de tendência, raio, horizontal, retângulo, canal) e a barra delas;
   // criadas antes da régua: nos cliques, a régua em andamento tem prioridade
-  const toolbar = createDrawingToolbar(wrap, (tool) => drawings.setTool(tool), () => drawings.setVisible(!drawings.isVisible()));
+  const toolbar = createDrawingToolbar(wrap, (tool) => drawings.setTool(tool), () => drawings.setVisible(!drawings.isVisible()), {
+    onUndo: () => drawings.undo(),
+    onRedo: () => drawings.redo(),
+  });
   const drawings = createDrawings(chart, {
     container,
     getSeries: () => s.series,
@@ -137,6 +140,7 @@ export function createPriceChart(els, handlers = {}) {
     isLog: () => !!s.logScale,
     onToolChange: (tool) => toolbar.setActive(tool),
     onVisibleChange: (visible) => toolbar.setVisible(visible),
+    onHistoryChange: (h) => toolbar.setHistory(h),
   });
   toolbar.setVisible(drawings.isVisible());
 

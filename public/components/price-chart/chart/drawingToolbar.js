@@ -13,6 +13,9 @@ const ICONS = {
   measure: `<path d="M4.5 18.5 18.5 4.5l5 5-14 14zM9 14l2 2M12 11l3 3M15 8l2 2"/>`,
 };
 
+const UNDO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+const REDO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>';
+
 const EYE_SVG = (on) =>
   `<svg class="lwc-draw-eye-icon" viewBox="0 0 24 24" width="20" height="20">${
     on
@@ -22,14 +25,17 @@ const EYE_SVG = (on) =>
 
 /**
  * onSelect(tool): botão clicado (o mesmo de novo = desligar). onToggleVisible(): olho clicado.
- * Devolve { setActive(tool|null), setVisible(visible) }
+ * onUndo() / onRedo(): botões ↶ ↷ clicados.
+ * Devolve { setActive(tool|null), setVisible(visible), setHistory({ canUndo, canRedo }) }
  */
-export function createDrawingToolbar(wrap, onSelect, onToggleVisible) {
+export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo } = {}) {
   const bar = document.createElement("div");
   bar.className = "lwc-draw-toolbar";
   bar.innerHTML =
-    `<span class="lwc-draw-grip" title="Arraste para mover · Del apaga o desenho selecionado · Esc cancela"></span>` +
+    `<span class="lwc-draw-grip" title="Arraste para mover · Del apaga o desenho selecionado · Esc cancela · Ctrl+Z desfaz · Ctrl+Y refaz"></span>` +
     `<button type="button" class="lwc-draw-eye" aria-pressed="false"></button>` +
+    `<button type="button" class="lwc-draw-undo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>${UNDO_SVG}</button>` +
+    `<button type="button" class="lwc-draw-redo" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled>${REDO_SVG}</button>` +
     Object.entries(TOOLS)
       .map(
         ([key, t]) =>
@@ -42,6 +48,8 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible) {
   let active = null;
   bar.addEventListener("click", (e) => {
     if (e.target.closest(".lwc-draw-eye")) return onToggleVisible?.();
+    if (e.target.closest(".lwc-draw-undo")) return onUndo?.();
+    if (e.target.closest(".lwc-draw-redo")) return onRedo?.();
     const btn = e.target.closest("button[data-tool]");
     if (btn) onSelect(btn.dataset.tool === active ? null : btn.dataset.tool);
   });
@@ -81,6 +89,8 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible) {
   });
 
   const eye = bar.querySelector(".lwc-draw-eye");
+  const undoBtn = bar.querySelector(".lwc-draw-undo");
+  const redoBtn = bar.querySelector(".lwc-draw-redo");
 
   return {
     setVisible(visible) {
@@ -89,6 +99,10 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible) {
       eye.setAttribute("aria-label", eye.title);
       eye.setAttribute("aria-pressed", String(!visible));
       eye.classList.toggle("is-off", !visible);
+    },
+    setHistory({ canUndo, canRedo }) {
+      undoBtn.disabled = !canUndo;
+      redoBtn.disabled = !canRedo;
     },
     setActive(tool) {
       active = tool;

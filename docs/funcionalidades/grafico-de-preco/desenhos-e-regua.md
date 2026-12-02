@@ -1,7 +1,7 @@
 ---
 titulo: Ferramentas de desenho e régua de medição
-resumo: Linha de tendência, raio, horizontal, retângulo, canal paralelo e medição de preço, salvos por moeda; régua temporária com Shift+clique mostrando variação, velas, tempo e volume.
-arquivos: [public/components/price-chart/chart/drawings.js, public/components/price-chart/chart/drawingToolbar.js, public/components/price-chart/chart/measureTool.js, public/components/price-chart/chart/createChart.js]
+resumo: Linha de tendência, raio, horizontal, retângulo, canal paralelo e medição de preço, salvos por moeda, com desfazer/refazer (Ctrl+Z/Ctrl+Y); régua temporária com Shift+clique mostrando variação, velas, tempo e volume.
+arquivos: [public/components/price-chart/chart/drawings.js, public/components/price-chart/chart/undoHistory.js, public/components/price-chart/chart/drawingToolbar.js, public/components/price-chart/chart/measureTool.js, public/components/price-chart/chart/createChart.js]
 rotas: []
 eventos: []
 storage: [price-chart-drawings, price-chart-drawings-visible, price-chart-draw-toolbar]
@@ -28,6 +28,11 @@ Uso:
 - **Olho** (início da barra, `.lwc-draw-eye`): exibe/oculta todos os desenhos da moeda (inclusive as etiquetas das linhas horizontais no eixo). Ocultos, não dá para selecionar nem arrastar, e a seleção é desfeita (o Del não apaga o que não se vê). Escolher uma ferramenta volta a exibir. O estado fica em `price-chart-drawings-visible` (`drawings.setVisible` / `isVisible`, avisado à barra por `onVisibleChange`). A régua do Shift não é afetada.
 - Clicar num desenho seleciona. Arrastar pelo corpo move; arrastar pelas bolinhas edita.
 - **Del/Backspace** apaga o selecionado (ignorado dentro de inputs). **Esc** cancela o desenho em andamento ou tira a seleção.
+- **Ctrl+Z** desfaz e **Ctrl+Y** (ou **Ctrl+Shift+Z**; no Mac, Cmd) refaz: criar, apagar, mover pelo corpo e editar pelas bolinhas (inclusive a largura do canal). Também pelos botões **↶ ↷** da barra (`.lwc-draw-undo`/`.lwc-draw-redo`), esmaecidos quando não há passo. Detalhes:
+  - O histórico é **por moeda** (`histories`, um `createUndoHistory` de `chart/undoHistory.js` para cada) e **só na memória**: recarregar a página zera o histórico, mas os desenhos continuam salvos. Limite de 100 passos (`UNDO_LIMIT`).
+  - Cada passo é uma cópia inteira de `items` (`snapshot()`, com `structuredClone`) de antes da mudança, gravada por `record()` em `finishDraft`, `remove` e no fim do arraste. O arraste guarda a cópia no `pointerdown` (`drag.before`) e só grava se algo mudou (`drag.moved`): um clique para selecionar não vira passo. Qualquer mudança nova apaga o refazer.
+  - Desfazer ou refazer (`restore()`) troca `items`, salva em `price-chart-drawings`, mantém a seleção se o desenho ainda existe e volta a exibir os desenhos se o olho os tinha ocultado.
+  - Com um desenho pela metade, Ctrl+Z só cancela esse desenho; durante um arraste, nada acontece. As teclas são ignoradas dentro de inputs e com a aba do gráfico de preço fechada (`container.getClientRects()` vazio), para não desfazer o que não se vê.
 - Depois do primeiro ponto de um desenho, **botão direito**, **Esc** ou **Del/Backspace** cancelam o desenho em andamento (sem apagar o selecionado) e a ferramenta volta ao cursor (`drafting()` em `drawings.js`).
 - Os pontos são guardados como `{ ms, price }` (instante, não índice). Por isso valem em qualquer tamanho de vela e não se deslocam quando o histórico antigo carrega. Antes ou depois dos dados, o índice é extrapolado pela duração da vela.
 - O desenho é feito num primitive anexado à série principal (`drawings.primitive`).
@@ -35,9 +40,9 @@ Uso:
 - **Medição de preço** (`measure`): é a mesma régua do Shift + clique, só que durável (salva, selecionável, arrastável e apagável como os outros desenhos). Usa `measureLines` e `paintMeasure` de `measureTool.js`. O texto (variação, barras, tempo, volume) é recalculado a cada desenho, então reflete o tamanho de vela atual. Para selecionar, clique dentro da área.
 - A etiqueta de preço no eixo de cada linha horizontal é uma **linha de preço nativa invisível** (`createPriceLine` com `lineVisible: false`), mantida por `syncAxisLabels()`: criada, movida (ao arrastar) e removida junto com o desenho, e recriada na série nova quando o modo Linha/Velas muda (no `attached` do primitive).
   - **Não use `priceAxisViews` no primitive.** O Lightweight Charts 5.0.8 não encaixa essas etiquetas no arranjo que afasta as etiquetas sobrepostas, e com elas presentes as outras (ordens abertas, preços médios, médias) iam parar empilhadas no topo do eixo, longe das suas linhas. O problema aparecia só nas moedas com linhas horizontais desenhadas.
-- `createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange })` devolve `{ primitive, setTool, setVisible, isVisible, move(param), setAsset(asset) }`.
+- `createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange, onHistoryChange })` devolve `{ primitive, setTool, setVisible, isVisible, undo, redo, move(param), setAsset(asset) }`. `onHistoryChange({ canUndo, canRedo })` avisa a barra a cada mudança e ao trocar de moeda.
 
-**Barra** (`chart/drawingToolbar.js`): flutua sobre o gráfico e pode ser arrastada pela alça. A posição fica em `price-chart-draw-toolbar`. `createDrawingToolbar(wrap, onSelect, onToggleVisible)` devolve `{ setActive, setVisible }`.
+**Barra** (`chart/drawingToolbar.js`): flutua sobre o gráfico e pode ser arrastada pela alça. A posição fica em `price-chart-draw-toolbar`. `createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo })` devolve `{ setActive, setVisible, setHistory }`. Ordem dos botões: alça, olho, ↶, ↷ e as ferramentas.
 
 **Persistência:** `price-chart-drawings` = `{ MOEDA: [desenhos] }`. Cada desenho é validado ao carregar (`validDrawing`).
 
@@ -67,3 +72,4 @@ Uso:
 4. Escolha "Medição de preço" na barra, marque dois pontos: a medida fica. Troque de moeda e volte (continua lá), arraste pelas bolinhas e apague com Del.
 5. Em **Log**, desenhe um canal paralelo: as duas linhas ficam paralelas; arraste-o pelo corpo e por uma bolinha da paralela (continua paralelo).
 6. Clique no olho da barra: todos os desenhos somem (e as etiquetas das horizontais no eixo); recarregue (continuam ocultos); escolha uma ferramenta: voltam a aparecer.
+7. Desenhe uma linha horizontal e um retângulo, arraste o retângulo e apague a linha com Del. Aperte Ctrl+Z três vezes: a linha volta (com a etiqueta no eixo), o retângulo volta ao lugar e depois some. Ctrl+Y (e o botão ↷) refaz tudo. Os botões ↶ ↷ ficam esmaecidos quando não há passo. Troque de moeda: o histórico é o dela; volte e o da anterior continua lá. Clicar num desenho sem arrastar não cria passo. Com um desenho pela metade, Ctrl+Z só cancela o desenho. Dentro de um campo de texto e em outra aba, Ctrl+Z não mexe nos desenhos.
