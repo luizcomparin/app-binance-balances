@@ -3,6 +3,7 @@
 //   - a da linha "Indicadores" do cabeçalho: médias móveis e Bandas de Bollinger do preço. O olho no início
 //     da linha exibe/oculta todos de uma vez, por cima da exibição de cada um (sem alterá-la);
 //   - a das configurações do painel de Volume (engrenagem no título do painel): médias móveis do volume.
+// Nas duas, as pílulas podem ser reordenadas arrastando com o mouse (a ordem fica salva).
 //   média móvel:  { kind: "ma", period, type: "SMA"|"EMA", color, opacity, visible }
 //   média do volume (desenhada no painel de volume): { kind: "vma", period, type, color, opacity, visible }
 //   Bollinger:    { kind: "bb", period, mult (desvios padrão), color, opacity, visible }
@@ -120,6 +121,22 @@ export function watchColorPickerClose(container, className) {
     if (e.key === "Escape") closed(e);
   });
 }
+
+/**
+ * Reordena list pela ordem dos ids (a ordem das pílulas na tela depois de um arraste). Itens que não
+ * estão em ids ficam no fim, na ordem em que estavam; ids desconhecidos são ignorados.
+ */
+export function reorderByIds(list, ids) {
+  const pos = new Map(ids.map((id, i) => [id, i]));
+  const at = (m) => pos.get(m.id) ?? Infinity;
+  return list
+    .map((m, i) => ({ m, i }))
+    .sort((a, b) => at(a.m) - at(b.m) || a.i - b.i)
+    .map(({ m }) => m);
+}
+
+// px que o mouse precisa andar com o botão apertado para virar arraste (menos que isso é clique)
+const DRAG_THRESHOLD = 5;
 
 /**
  * Uma lista de indicadores. cfg = { kinds, storageKey, legacy?: () => lista antiga | null,
@@ -307,6 +324,54 @@ export function createIndicatorList(cfg) {
     });
 
     watchColorPickerClose(el, "pcm-color");
+
+    // arrastar uma pílula reordena a lista: a pílula muda de lugar na tela enquanto o mouse anda e, ao
+    // soltar, a ordem nova é salva. Não começa dentro do editor (inputs, slider de opacidade, cor).
+    let drag = null; // { item, startX, startY, active }
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const item = e.target.closest(".pcm-item");
+      if (!item || e.target.closest(".pcm-pop")) return;
+      drag = { item, startX: e.clientX, startY: e.clientY, active: false };
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      if (!drag.active) {
+        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_THRESHOLD) return;
+        drag.active = true;
+        closePopovers();
+        drag.item.classList.add("is-dragging");
+        el.classList.add("pcm-reordering");
+      }
+      e.preventDefault();
+      // pílula sob o mouse (as pílulas quebram linha: compara pela metade horizontal da que está embaixo)
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".pcm-item");
+      if (!over || over === drag.item || over.parentElement !== el) return;
+      const r = over.getBoundingClientRect();
+      const after = e.clientX > r.left + r.width / 2;
+      const ref = after ? over.nextElementSibling : over; // nunca null: o "+ Adicionar" vem depois
+      if (ref !== drag.item) el.insertBefore(drag.item, ref);
+    });
+    const swallowClick = (ev) => ev.stopPropagation();
+    window.addEventListener("pointerup", () => {
+      if (!drag) return;
+      const { item, active } = drag;
+      drag = null;
+      if (!active) return; // foi clique: segue o tratamento normal
+      item.classList.remove("is-dragging");
+      el.classList.remove("pcm-reordering");
+      // o clique que o navegador pode disparar ao soltar não deve abrir o editor nem ocultar/remover
+      // (se ele não vier, o bloqueio sai logo depois e não engole o próximo clique)
+      el.addEventListener("click", swallowClick, { capture: true, once: true });
+      setTimeout(() => el.removeEventListener("click", swallowClick, { capture: true }), 0);
+      const ids = [...el.querySelectorAll(".pcm-item")].map((x) => x.dataset.id);
+      const next = reorderByIds(list, ids);
+      if (next.some((m, i) => m !== list[i])) {
+        list = next;
+        save();
+        onChange();
+      }
+    });
 
     // clique fora ou Esc fecha o painel de edição
     document.addEventListener("click", (e) => {
