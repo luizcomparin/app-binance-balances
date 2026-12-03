@@ -16,14 +16,42 @@ let costChart = null;
 let pnlTop = null;
 let costTop = null;
 
+// ordem do P&L por moeda: "usdt" (do maior lucro ao maior prejuízo em USDT), "pctDesc" ou "pctAsc" (% de valorização)
+const SORT_KEY = "pnlChartSort";
+const SORT_OPTIONS = ["usdt", "pctDesc", "pctAsc"];
+let pnlSort = "usdt";
+try {
+  const saved = localStorage.getItem(SORT_KEY);
+  if (SORT_OPTIONS.includes(saved)) pnlSort = saved;
+} catch {}
+
 export function initPnlCharts() {
   pnlTop = createTopToggle("pnlChartToggle", TOP, renderPnlChart);
   costTop = createTopToggle("costChartToggle", TOP, renderCostChart);
+  initPnlSort();
   on(POSITIONS_UPDATED, () => {
     renderStatus();
     if (state.positionsLoading || state.positionsError) return;
     renderPnlChart();
     renderCostChart();
+  });
+}
+
+// botões "Ordenar por: USDT | % ↓ | % ↑" acima do P&L por moeda
+function initPnlSort() {
+  const seg = document.getElementById("pnlChartSort");
+  if (!seg) return;
+  const paint = () => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.sort === pnlSort));
+  paint();
+  seg.addEventListener("click", (e) => {
+    const sort = e.target.closest("button")?.dataset.sort;
+    if (!SORT_OPTIONS.includes(sort) || sort === pnlSort) return;
+    pnlSort = sort;
+    try {
+      localStorage.setItem(SORT_KEY, sort);
+    } catch {}
+    paint();
+    if (!state.positionsLoading && !state.positionsError) renderPnlChart();
   });
 }
 
@@ -62,7 +90,7 @@ const pnlLabels = {
       const p = opts.items[i];
       if (!p) return;
       const text = `${p.unrealizedPnlUSDT >= 0 ? "+" : ""}${fmt2(p.unrealizedPnlUSDT)} (${pct1(p.unrealizedPnlPct ?? 0)})`;
-      const end = scales.x.getPixelForValue(p.unrealizedPnlUSDT);
+      const end = scales.x.getPixelForValue(chart.data.datasets[0].data[i]); // ponta da barra (USDT ou %)
       const gain = p.unrealizedPnlUSDT >= 0;
       ctx.fillStyle = gain ? "#52ffa8" : "#ff7272";
       ctx.textAlign = gain ? "left" : "right";
@@ -75,10 +103,21 @@ const pnlLabels = {
 function renderPnlChart() {
   const canvas = document.getElementById("pnlChart");
   if (!canvas || !pnlTop) return;
-  // maiores resultados (em módulo) primeiro no corte; exibidos do maior lucro ao maior prejuízo
-  const byImpact = positionsWithCost().sort((a, b) => Math.abs(b.unrealizedPnlUSDT) - Math.abs(a.unrealizedPnlUSDT));
-  const items = pnlTop.slice(byImpact).sort((a, b) => b.unrealizedPnlUSDT - a.unrealizedPnlUSDT);
+  let items;
+  if (pnlSort === "usdt") {
+    // maiores resultados (em módulo) primeiro no corte; exibidos do maior lucro ao maior prejuízo
+    const byImpact = positionsWithCost().sort((a, b) => Math.abs(b.unrealizedPnlUSDT) - Math.abs(a.unrealizedPnlUSDT));
+    items = pnlTop.slice(byImpact).sort((a, b) => b.unrealizedPnlUSDT - a.unrealizedPnlUSDT);
+  } else {
+    // por % de valorização: o corte segue a própria ordem (as 15 que mais subiram ou as 15 que mais caíram)
+    const dir = pnlSort === "pctAsc" ? 1 : -1;
+    const sorted = positionsWithCost().sort((a, b) => dir * ((a.unrealizedPnlPct ?? 0) - (b.unrealizedPnlPct ?? 0)));
+    items = pnlTop.slice(sorted);
+  }
   fitBarHeight("pnlChartWrap", items.length);
+  // tamanho da barra: P&L em USDT ou % de valorização, conforme a ordem escolhida
+  const byPct = pnlSort !== "usdt";
+  const valueOf = (p) => (byPct ? (p.unrealizedPnlPct ?? 0) : p.unrealizedPnlUSDT);
 
   pnlChart?.destroy();
   pnlChart = new Chart(canvas, {
@@ -87,7 +126,7 @@ function renderPnlChart() {
       labels: items.map((p) => p.asset),
       datasets: [
         {
-          data: items.map((p) => p.unrealizedPnlUSDT),
+          data: items.map(valueOf),
           backgroundColor: items.map((p) => (p.unrealizedPnlUSDT >= 0 ? GAIN : LOSS)),
           borderRadius: 5,
           borderSkipped: false,
@@ -124,7 +163,7 @@ function renderPnlChart() {
         x: {
           grace: "30%", // espaço para o valor escrito nas pontas
           grid: { ...GRID, color: (c) => (c.tick.value === 0 ? "rgba(255, 255, 255, 0.25)" : GRID.color) },
-          ticks: AXIS_TICKS,
+          ticks: byPct ? { ...AXIS_TICKS, callback: (v) => `${v}%` } : AXIS_TICKS,
         },
         y: { grid: { display: false }, ticks: LABEL_TICKS },
       },

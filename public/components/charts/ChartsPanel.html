@@ -33,6 +33,14 @@
       <div class="chart-container">
         <h4 class="chart-title">P&amp;L por moeda (USDT)</h4>
         <p class="chart-sub">Lucro (verde) ou prejuízo (vermelho) de cada moeda: valor hoje − quanto custou.</p>
+        <div class="chart-sort">
+          <span>Ordenar por</span>
+          <div class="pc-seg" id="pnlChartSort">
+            <button type="button" data-sort="usdt" title="Do maior lucro ao maior prejuízo, em USDT">Valor (USDT)</button>
+            <button type="button" data-sort="pctDesc" title="Da maior para a menor valorização em %">% ↓</button>
+            <button type="button" data-sort="pctAsc" title="Da menor para a maior valorização em %">% ↑</button>
+          </div>
+        </div>
         <p class="chart-status" id="pnlChartStatus" hidden></p>
         <div class="bar-wrap" id="pnlChartWrap">
           <canvas id="pnlChart"></canvas>
