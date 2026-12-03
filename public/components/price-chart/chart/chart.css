@@ -676,6 +676,15 @@
 .price-chart-lwc.is-draw-hover * {
   cursor: pointer !important;
 }
+/* bolinhas do meio das arestas do retângulo: redimensionar só na vertical / só na horizontal */
+.price-chart-lwc.is-draw-hover.is-draw-resize-ns,
+.price-chart-lwc.is-draw-hover.is-draw-resize-ns * {
+  cursor: ns-resize !important;
+}
+.price-chart-lwc.is-draw-hover.is-draw-resize-ew,
+.price-chart-lwc.is-draw-hover.is-draw-resize-ew * {
+  cursor: ew-resize !important;
+}
 
 .price-chart-lwc.is-placing,
 .price-chart-lwc.is-placing * {

@@ -593,15 +593,20 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
   container.addEventListener("pointermove", (e) => {
     if (drag || tool || !ready()) return;
     const pt = local(e);
-    const id = inPane(pt) ? hitTest(pt)?.d.id ?? null : null;
+    const hit = inPane(pt) ? hitTest(pt) : null;
+    const id = hit?.d.id ?? null;
     container.classList.toggle("is-draw-hover", id !== null);
+    // bolinha do meio de uma aresta: seta de redimensionar no eixo que ela mexe
+    const [t, p] = hit && hit.handle >= 0 ? TOOLS[hit.d.type].handles[hit.handle] : [];
+    container.classList.toggle("is-draw-resize-ns", !!hit && hit.handle >= 0 && t === null);
+    container.classList.toggle("is-draw-resize-ew", !!hit && hit.handle >= 0 && p === null);
     if (id !== hovered) {
       hovered = id;
       redraw();
     }
   });
   container.addEventListener("pointerleave", () => {
-    container.classList.remove("is-draw-hover");
+    container.classList.remove("is-draw-hover", "is-draw-resize-ns", "is-draw-resize-ew");
     if (hovered !== null && !drag) {
       hovered = null;
       redraw();
