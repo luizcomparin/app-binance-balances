@@ -26,11 +26,17 @@ const STORAGE_KEY = "price-chart-drawings";
 const VISIBLE_KEY = "price-chart-drawings-visible"; // olho da barra: "0" = desenhos ocultos
 
 // handles: [ponto do tempo, ponto do preço, deslocado pelo canal?]
+// null no tempo ou no preço = bolinha no meio da aresta (entre os pontos 0 e 1), que só mexe no outro eixo
 export const TOOLS = {
   trend: { label: "Linha de tendência", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
   ray: { label: "Raio", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
   hline: { label: "Linha horizontal", clicks: 1, stored: 1, handles: [[0, 0]] },
-  rect: { label: "Retângulo", clicks: 2, stored: 2, handles: [[0, 0], [1, 1], [0, 1], [1, 0]] },
+  rect: {
+    label: "Retângulo",
+    clicks: 2,
+    stored: 2,
+    handles: [[0, 0], [1, 1], [0, 1], [1, 0], [null, 0], [null, 1], [0, null], [1, null]],
+  },
   channel: { label: "Canal paralelo", clicks: 3, stored: 2, handles: [[0, 0], [1, 1], [0, 0, true], [1, 1, true]] },
   measure: { label: "Medição de preço", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
 };
@@ -250,7 +256,15 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
   }
 
   const handlesOf = (d) =>
-    TOOLS[d.type].handles.map(([t, p, isShifted]) => toXY(d.points[t].ms, isShifted ? shifted(d.points[p].price, d) : d.points[p].price));
+    TOOLS[d.type].handles.map(([t, p, isShifted]) => {
+      if (t === null || p === null) {
+        // meio de aresta: média em pixels dos dois pontos no eixo livre
+        const [a, b] = d.points.slice(0, 2).map((q) => toXY(q.ms, q.price));
+        if (!a || !b) return null;
+        return { x: t === null ? (a.x + b.x) / 2 : (t ? b : a).x, y: p === null ? (a.y + b.y) / 2 : (p ? b : a).y };
+      }
+      return toXY(d.points[t].ms, isShifted ? shifted(d.points[p].price, d) : d.points[p].price);
+    });
 
   // desenho em andamento, com o mouse como próximo ponto
   function draftDrawing() {
@@ -554,8 +568,8 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
       if (isShifted) {
         setOffset(d, channelOffset(d.points[0], d.points[1], { ms: d.points[t].ms, price }));
       } else {
-        d.points[t].ms = idxToMs(Math.round(logical));
-        d.points[p].price = price;
+        if (t !== null) d.points[t].ms = idxToMs(Math.round(logical));
+        if (p !== null) d.points[p].price = price;
       }
     } else if (drag.startIdx !== null && drag.startPrice !== null) {
       // corpo: desloca todos os pontos em velas inteiras e no preço (na escala log, em proporção)
