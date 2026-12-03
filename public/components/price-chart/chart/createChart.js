@@ -176,13 +176,18 @@ export function createPriceChart(els, handlers = {}) {
   countdown.hidden = true;
   wrap.append(countdown);
   let countdownKey = "";
+  // y do mouse no painel do preço (null fora dele): a etiqueta de preço do ponteiro fica por cima do contador
+  let crosshairY = null;
   function updateCountdown() {
     requestAnimationFrame(updateCountdown);
     const last = s.points?.at(-1);
     const height = last && s.series ? chart.paneSize(0)?.height : 0;
     const y = height ? s.series.priceToCoordinate(last.close) : null;
     const closeMs = last ? candleCloseMs(Date.now(), s.interval) : null;
-    const show = y !== null && y >= 0 && y <= height && closeMs !== null;
+    // etiqueta do ponteiro (~20 px, centrada no mouse) sobre o contador (y+10 a y+24): esconde o contador,
+    // que é HTML e ficaria por cima do canvas da biblioteca
+    const underCrosshair = crosshairY !== null && y !== null && crosshairY > y && crosshairY < y + 34;
+    const show = y !== null && y >= 0 && y <= height && closeMs !== null && !underCrosshair;
     const width = show ? chart.priceScale("right").width() : 0;
     const up = s.mode !== "candle" ? null : last.close >= last.open;
     const color = up === null ? COLORS.line : up ? COLORS.up : COLORS.down;
@@ -595,6 +600,7 @@ export function createPriceChart(els, handlers = {}) {
 
   chart.subscribeCrosshairMove((param) => {
     scheduleOffscreen();
+    crosshairY = param.point && !param.paneIndex ? param.point.y : null;
     futures.crosshair(param.point && param.logical !== undefined ? Math.round(param.logical) : null);
     // medindo ou desenhando: o ponto seguinte segue o mouse (sem tooltip da vela)
     if (measure.move(param) || drawings.move(param)) return tooltip.hide();

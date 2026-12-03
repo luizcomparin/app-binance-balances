@@ -19,7 +19,7 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 - **Ajustar zoom** (`#price-chart-fit`): enquadra todo o período carregado e volta a escala de preço para automática.
 - **Arrastar para o passado:** ao chegar perto do início dos dados, a página anterior de velas é carregada.
 - O resumo no canto do gráfico mostra, por exemplo, "BTC/USDT · Diário · 1 ano".
-- **Tempo até a vela fechar:** no eixo de preço, logo abaixo da etiqueta do último preço, uma contagem regressiva (`mm:ss`, `hh:mm:ss` ou `3d 04:05:06`) até o fechamento da vela atual, na cor da etiqueta (verde/vermelho nas velas, azul na linha). Some quando o último preço sai da faixa visível.
+- **Tempo até a vela fechar:** no eixo de preço, logo abaixo da etiqueta do último preço, uma contagem regressiva (`mm:ss`, `hh:mm:ss` ou `3d 04:05:06`) até o fechamento da vela atual, na cor da etiqueta (verde/vermelho nas velas, azul na linha). Some quando o último preço sai da faixa visível e enquanto a etiqueta de preço do ponteiro do mouse passa por cima dele (a etiqueta do ponteiro fica na frente).
 
 ## Server
 
@@ -63,7 +63,7 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 
 - O Lightweight Charts exibe o tempo como UTC. Velas **intradiárias** (1h/4h) são deslocadas pelo fuso local (`toChartTime`) para mostrar a hora local. Diárias e maiores seguem o dia UTC, como na Binance.
 - `fromChartTime` é o inverso (aproximado).
-- `candleCloseMs(now, interval)` dá o fechamento da vela aberta agora nas fronteiras UTC da Binance (1h/4h/D; semana na segunda 00:00 UTC; mês no dia 1º) e `formatCountdown(ms)` formata o tempo restante. Quem desenha é `updateCountdown()` em `createChart.js`: um `div.lwc-countdown` (HTML, não `priceAxisViews`, que não entram no arranjo anti-sobreposição do eixo) posicionado por `priceToCoordinate(último fechamento)` + 10 px, com a largura do eixo. Roda a cada quadro (o eixo pode ser arrastado sem evento da biblioteca), mas só mexe no DOM quando posição, cor ou texto mudam.
+- `candleCloseMs(now, interval)` dá o fechamento da vela aberta agora nas fronteiras UTC da Binance (1h/4h/D; semana na segunda 00:00 UTC; mês no dia 1º) e `formatCountdown(ms)` formata o tempo restante. Quem desenha é `updateCountdown()` em `createChart.js`: um `div.lwc-countdown` (HTML, não `priceAxisViews`, que não entram no arranjo anti-sobreposição do eixo) posicionado por `priceToCoordinate(último fechamento)` + 10 px, com a largura do eixo. Roda a cada quadro (o eixo pode ser arrastado sem evento da biblioteca), mas só mexe no DOM quando posição, cor ou texto mudam. Como o `div` fica sobre o canvas, ele é escondido quando o `y` do mouse no painel do preço (`crosshairY`, vindo de `subscribeCrosshairMove`) cai sobre ele.
 - `priceFormatFor(price)` define a precisão do eixo pela grandeza do preço (BTC 2 casas, PEPE 8+). `formatAxisPrice` arredonda para evitar resíduos de ponto flutuante.
 
 ## Persistência
