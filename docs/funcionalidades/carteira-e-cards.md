@@ -1,8 +1,8 @@
 ---
 titulo: Carteira, cards do topo e faixa de ativos
 resumo: /balances calcula a carteira em USDT/BRL com variação de 24h; os cards fixos (total, USDT, BTC, XRP, ETH, Outros) e a faixa "Ativos" mostram o resultado.
-arquivos: [server/services/wallet.js, server/binance/market.js, server/binance/account.js, public/components/stats/StatGrid.js, public/components/stats/StatGrid.html, public/components/stats/StatGrid.css, public/components/asset-strip/AssetStrip.js, public/components/asset-strip/AssetStrip.html, public/components/asset-strip/AssetStrip.css, public/components/topbar/Topbar.html, public/components/topbar/Topbar.css, public/components/topbar/Topbar.js]
-rotas: [GET /balances]
+arquivos: [server/services/wallet.js, server/services/cacheReset.js, server/binance/market.js, server/binance/account.js, public/components/stats/StatGrid.js, public/components/stats/StatGrid.html, public/components/stats/StatGrid.css, public/components/asset-strip/AssetStrip.js, public/components/asset-strip/AssetStrip.html, public/components/asset-strip/AssetStrip.css, public/components/topbar/Topbar.html, public/components/topbar/Topbar.css, public/components/topbar/Topbar.js]
+rotas: [GET /balances, POST /cache/clear]
 eventos: [BALANCES_UPDATED]
 storage: []
 ---
@@ -11,8 +11,9 @@ storage: []
 
 ## O que faz
 
-- **Topbar:** título, o texto "Atualizado há X min", o botão **Atualizar**, "Simular Valorização" e ⚙ Configurações.
+- **Topbar:** título, o texto "Atualizado há X min", o botão **Atualizar**, o botão **Limpar cache**, "Simular Valorização" e ⚙ Configurações.
   - **Atualizar** recarrega de uma vez tudo o que a tela mostra: carteira + P&L, ordens abertas, ordens executadas (se a aba já foi aberta) e, no gráfico de preço, a moeda aberta (ordens abertas, pontos das ordens executadas, aba de histórico visível, as camadas ligadas em ⚙ (faixa estatística, compra mensal fixa, mapa de liquidação, dados de futuros e liquidações) e, com a aba na tela, as velas mantendo o trecho visível).
+  - **Limpar cache** apaga o cache do server (`POST /cache/clear`: cache curto + nova sincronização dos pares com trades) e recarrega a página, o que zera também todos os caches da página (velas, camadas, sinais). Tudo volta a ser buscado na Binance; aba, moeda e camadas continuam como estavam (URL e `localStorage`). Durante o pedido o botão mostra "Limpando..."; se falhar, aparece um alerta e o botão volta. Detalhes em [cache.md](../referencia/cache.md).
   - "Atualizado há X min" mostra quando a carteira chegou pela última vez (boot, Atualizar ou recarga depois de salvar a chave). O texto é refeito a cada 30 s, e o horário exato fica no `title`.
 - **Cards do topo:**
   - **Total da carteira:** USDT, BRL e variação de 24h.
@@ -73,5 +74,6 @@ O dono do fetch de `/balances` é o BalancesPanel (ver [saldos-e-pnl](saldos-e-p
 - se o total do card bate com a soma da aba Saldos;
 - se o "Atualizar" atualiza cards, faixa, gráficos, aba Saldos, ordens abertas, ordens executadas (se já abertas), as ordens do gráfico de preço e as camadas ligadas (ex.: o DCA reflete uma compra nova);
 - se o botão mostra "Atualizando..." e fica desabilitado durante a carga;
+- se o "Limpar cache" mostra "Limpando...", recarrega a página na mesma aba e os dados chegam de novo (no terminal do server não há erro);
 - se "Atualizado agora" aparece depois da carga e vira "há 1 min" após um minuto;
 - se o BRL aparece.

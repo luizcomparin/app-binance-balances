@@ -14,6 +14,7 @@ import { buildLiquidations, LIQUIDATION_INTERVALS } from "./services/liquidation
 import { changeCoinalyzeKey, coinalyzeKeyStatus } from "./services/coinalyzeKeySettings.js";
 import { buildFearGreed } from "./services/fearGreed.js";
 import { buildMiningCost } from "./services/miningCost.js";
+import { clearAllCaches } from "./services/cacheReset.js";
 import { PORT } from "./config.js";
 import express from "express";
 
@@ -84,6 +85,12 @@ export function registerRoutes(app) {
 		} catch (e) {
 			res.status(e.status === 400 ? 400 : 500).json({ error: e.message });
 		}
+	});
+
+	// "Limpar cache" do topo: apaga o cache do server para a próxima leitura vir da Binance
+	app.post("/cache/clear", sameOriginJson, (req, res) => {
+		clearAllCaches();
+		res.json({ ok: true });
 	});
 
 	// JSON cru da conta na Binance

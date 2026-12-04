@@ -51,6 +51,18 @@ export async function saveCoinalyzeKey(apiKey) {
   return json;
 }
 
+// ---- "Limpar cache" do topo: apaga o cache do server (a página recarrega em seguida) ----
+export async function clearServerCache() {
+  const res = await fetch("/cache/clear", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || res.statusText);
+  return json;
+}
+
 // erro da API (sem chave, falha na Binance) vira exceção com a mensagem do servidor, como nas demais
 export async function fetchBalances() {
   return getJson("/balances");

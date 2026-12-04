@@ -41,6 +41,13 @@ export function clearTradesCache() {
 	tradesCache.clear();
 }
 
+// "Limpar cache" do topo: os pares com trades seus sincronizam de novo na próxima consulta (só os
+// trades novos, a partir do último id). Os sem trades e os que não negociam mais mantêm o intervalo
+// deles, para não refazer centenas de consultas de peso 20 a cada clique.
+export function expireTradesCache() {
+	for (const entry of tradesCache.values()) if (entry.trades.length) entry.lastSync = 0;
+}
+
 export function getAllMyTrades(symbol, opts) {
 	const running = syncing.get(symbol);
 	if (running) return running;

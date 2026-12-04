@@ -1,7 +1,7 @@
 ---
 titulo: Caches e TTLs
 resumo: Todos os caches do server e do front, com chave, duração e quando são limpos.
-arquivos: [server/lib/cache.js]
+arquivos: [server/lib/cache.js, server/services/cacheReset.js]
 rotas: []
 eventos: []
 storage: []
@@ -36,7 +36,7 @@ O app tem **duas camadas de cache**: memória do server, que se perde ao reinici
 | Fear & Greed Index | `fearGreed` | 10 min | `services/fearGreed.js` |
 | Custo de mineração do BTC | `miningCost` | 6 h | `services/miningCost.js` |
 
-`clearTradesCache()` (trades) só roda quando muda a chave da **Binance**. `dailyRateCache` e os `exchangeInfo` nunca são limpos, porque são dados de mercado.
+`clearTradesCache()` (trades) só roda quando muda a chave da **Binance**. O botão **Limpar cache** do topo (`POST /cache/clear` → `clearAllCaches()` em `services/cacheReset.js`) chama `clearCache()` e `expireTradesCache()`, que zera o `lastSync` dos pares com trades (a próxima consulta busca só os trades novos; pares sem trades e os que não negociam mais mantêm o intervalo, para não refazer centenas de consultas de peso 20). `dailyRateCache` e os `exchangeInfo` nunca são limpos, porque são dados de mercado.
 
 ## Página
 
@@ -57,5 +57,7 @@ O app tem **duas camadas de cache**: memória do server, que se perde ao reinici
 | Histórico de ordens | `hist.cache` por moeda | 60 s | `orderHistoryTable.js` |
 | Histórico de trades | `st.cache` por moeda | 30 s | `tradeHistoryTable.js` |
 | Posições | `request` em andamento (dedupe) | — (só evita chamadas paralelas) | `core/positions.js` |
+
+Para descartar **tudo** (server e página), use o botão **Limpar cache** do topo: ele apaga o cache do server e recarrega a página, o que zera todos os caches da tabela acima. Aba, moeda e camadas voltam como estavam (URL e `localStorage`).
 
 Os botões "Recarregar" das abas e o "Atualizar" do topo refazem o fetch, mas o server ainda pode responder do cache dele (15 s ou mais). Isso é intencional, para poupar o peso da API. O "Atualizar" também descarta o cache do cliente da moeda aberta no gráfico de preço (velas mais recentes, ordens abertas, `myOrders`, `hist.cache`, o cache de trades, `liqCache`, `futCache` e `liqRealCache`); as páginas antigas de velas ficam. As camadas ligadas recarregam na hora; as desligadas carregam frescas quando forem ligadas (`refreshLayers` em `PriceChartPanel.js`). O Fear & Greed, que não é da moeda, também recarrega no "Atualizar" se estiver ligado, e o custo de mineração também, se estiver ligado e o BTC aberto.

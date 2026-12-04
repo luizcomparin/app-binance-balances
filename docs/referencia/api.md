@@ -2,7 +2,7 @@
 titulo: Referência da API local
 resumo: Todas as rotas HTTP do server, com parâmetros, validação, resposta, erros, serviço responsável e quem consome na página.
 arquivos: [server/routes.js, public/api/binance.js]
-rotas: [GET /settings/api-key, POST /settings/api-key, GET /settings/coinalyze-key, POST /settings/coinalyze-key, GET /raw, GET /balances, GET /positions, GET /avg-buy-prices, GET /orders, GET /orders/:asset, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost, GET /executed-orders, GET /price-chart/:asset, GET /site, GET /site/:page]
+rotas: [GET /settings/api-key, POST /settings/api-key, GET /settings/coinalyze-key, POST /settings/coinalyze-key, POST /cache/clear, GET /raw, GET /balances, GET /positions, GET /avg-buy-prices, GET /orders, GET /orders/:asset, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost, GET /executed-orders, GET /price-chart/:asset, GET /site, GET /site/:page]
 eventos: []
 storage: []
 ---
@@ -23,6 +23,7 @@ Todas as rotas estão em `server/routes.js`. Do lado da página, as funções co
 | `POST /settings/api-key` | `changeApiKey` | `saveApiKey` | SettingsModal | — |
 | `GET /settings/coinalyze-key` | `coinalyzeKeyStatus` | `fetchCoinalyzeKeyStatus` | SettingsModal | — |
 | `POST /settings/coinalyze-key` | `changeCoinalyzeKey` | `saveCoinalyzeKey` | SettingsModal | — |
+| `POST /cache/clear` | `clearAllCaches` | `clearServerCache` | Topbar ("Limpar cache") | — |
 | `GET /raw` | `getRawBinanceAccount` | `fetchRaw` (**não usada**) | — | 15 s |
 | `GET /balances` | `buildWalletData` | `fetchBalances` | BalancesPanel → todos via `BALANCES_UPDATED` | 15 s (conta e tickers) |
 | `GET /positions` | `buildPositions` | `fetchPositions` | `core/positions.js` | 15 s + trades incrementais |
@@ -58,6 +59,11 @@ Resposta: `{ configured: boolean, keyHint: "…abcd" | null }`. O secret **nunca
 ### `GET|POST /settings/coinalyze-key`
 - GET: `{ configured, keyHint }`.
 - POST: corpo `{ apiKey }`, com `/^[A-Za-z0-9-]{16,128}$/`. **Vazio remove a chave.** Testa com `GET /exchanges` na Coinalyze, limpa `clearCache()` e grava no `.env` depois de responder. Resposta: `{ configured, keyHint }`.
+
+### `POST /cache/clear`
+- Botão "Limpar cache" do topo. Mesma proteção das Configurações (`sameOriginJson`: corpo JSON e Origin do dashboard); o corpo é ignorado (`{}`).
+- `clearAllCaches()` (`services/cacheReset.js`): `clearCache()` apaga todo o cache curto, e `expireTradesCache()` faz os pares **com trades** sincronizarem de novo na próxima consulta (só os trades novos). Pares sem trades e os que não negociam mais mantêm o intervalo deles, e os `exchangeInfo`/`dailyRateCache` ficam. Não chama a Binance.
+- Resposta: `{ ok: true }`. A página recarrega em seguida.
 
 ### `GET /raw`
 JSON cru de `/api/v3/account` (saldos, permissões…). Não é usada pela página.
