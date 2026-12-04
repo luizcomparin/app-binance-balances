@@ -44,10 +44,11 @@ A prioridade em `subscribeCrosshairMove` é esta:
 
 1. régua ou desenho em andamento: esconde;
 2. mouse nos painéis de baixo: esconde (os títulos dos painéis mostram os valores);
-3. **simulador de compra ligado:** caixa do simulador (`simTooltipHtml`);
-4. mouse sobre a **etiqueta** de uma linha de preço médio (lado direito): explicação (`lineHelpTooltipHtml`);
-5. mouse sobre um **marcador**: detalhes das suas ordens (par, quantidade, preço, total, taxa, partes, "Hoje: +x%" ou "Preço atual vs. venda");
-6. senão: OHLC da vela (ou o preço, no modo linha) mais o resumo das suas ordens naquela vela.
+3. mouse sobre a **etiqueta** de uma linha de preço médio (lado direito): explicação (`lineHelpTooltipHtml`);
+4. mouse sobre um **marcador**: detalhes das suas ordens (par, quantidade, preço, total, taxa, partes, "Hoje: +x%" ou "Preço atual vs. venda");
+5. senão: OHLC da vela (ou o preço, no modo linha) mais o resumo das suas ordens naquela vela.
+
+Com o **simulador de compra ligado**, a caixa do simulador (`simTooltipHtml`) aparece embaixo desse conteúdo, depois de um separador (`tt-sep`), e o tooltip ganha as classes `sim <status>`. Fora de uma vela (sem conteúdo padrão), aparece só a caixa do simulador.
 
 `createTooltip(wrap, container)` posiciona o tooltip ao lado do mouse sem sair do gráfico. O texto é escapado (`escapeHtml`).
 

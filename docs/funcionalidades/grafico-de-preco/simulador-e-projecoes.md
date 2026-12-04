@@ -31,7 +31,7 @@ Um único checkbox (`view.showProjected`) liga as duas linhas abaixo. No gráfic
 
 ## Simular compra até o preço médio (`#price-chart-sim`)
 
-- Com a opção ligada, o tooltip passa a mostrar, para o **preço sob o mouse** (alvo `T`), quanto comprar ao preço atual `P` para o médio ir de `A` até `T`:
+- Com a opção ligada, o tooltip mostra, embaixo das informações padrão (vela, ordens ou explicação da linha), para o **preço sob o mouse** (alvo `T`), quanto comprar ao preço atual `P` para o médio ir de `A` até `T`:
   `X (USDT) = Q·P·(T − A) / (P − T)`. Só é possível se `T` estiver estritamente entre `A` e `P` (`buyToReachAvg`).
 - A caixa (`simBox`) mostra "Comprar ≈ X USDT (q MOEDA a P)" ou "Inalcançável comprando a preço atual". O status `ok | unreachable | none` vira a classe CSS do tooltip.
 - `setSimContext({ asset, lastPrice })` é atualizado a cada carga de velas. O crosshair está em modo livre (`CrosshairMode.Normal`) para dar o preço exato.

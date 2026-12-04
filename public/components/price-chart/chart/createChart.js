@@ -607,19 +607,24 @@ export function createPriceChart(els, handlers = {}) {
     if (!s.series || !s.points || !param.point || param.time === undefined) return tooltip.hide();
     if (param.paneIndex) return tooltip.hide(); // mouse nos painéis de futuros: só os títulos mostram os valores
 
+    // simulador de compra ligado: a caixa dele vai embaixo do conteúdo padrão (vela, ordens ou explicação da linha)
+    let sim = null;
     if (isSimEnabled()) {
       const price = s.series.coordinateToPrice(param.point.y);
-      if (price === null) return tooltip.hide();
-      const box = simBox(price);
-      return tooltip.show(param.point, simTooltipHtml(box), `sim ${box.status}`);
+      if (price !== null) sim = simBox(price);
     }
+    const show = (html, cls = "") => {
+      if (!sim) return html === null ? tooltip.hide() : tooltip.show(param.point, html, cls);
+      const simHtml = simTooltipHtml(sim);
+      tooltip.show(param.point, html === null ? simHtml : `${html}<div class="tt-sep"></div>${simHtml}`, `${cls} sim ${sim.status}`);
+    };
 
     // mouse na etiqueta (lado direito) de uma linha de preço médio → explicação dela
     const help = lineLabelAt(param.point);
-    if (help) return tooltip.show(param.point, lineHelpTooltipHtml(help), "help");
+    if (help) return show(lineHelpTooltipHtml(help), "help");
 
     const idx = s.timeIndex.get(param.time);
-    if (idx === undefined) return tooltip.hide();
+    if (idx === undefined) return show(null);
     const currentPrice = s.points.at(-1)?.close ?? null;
     const atCandle = visibleMyOrders(s.opts.orders, s.hidden).filter((m) => m.idx === idx);
 
@@ -628,11 +633,11 @@ export function createPriceChart(els, handlers = {}) {
       const y = s.series.priceToCoordinate(m.y);
       return y !== null && Math.abs(y - param.point.y) <= 4 + 4 * (s.sizeOf?.(m) ?? 1);
     });
-    if (hovered.length) return tooltip.show(param.point, ordersTooltipHtml(hovered, currentPrice));
+    if (hovered.length) return show(ordersTooltipHtml(hovered, currentPrice));
 
     // senão → a vela sob o mouse
     const title = formatChartTime(param.time, INTRADAY.has(s.interval));
-    tooltip.show(param.point, candleTooltipHtml(title, s.points[idx], s.mode === "candle", atCandle, quoteOf(s.opts.asset)));
+    show(candleTooltipHtml(title, s.points[idx], s.mode === "candle", atCandle, quoteOf(s.opts.asset)));
   });
 
   // ---------------------------------------------------------------------------
