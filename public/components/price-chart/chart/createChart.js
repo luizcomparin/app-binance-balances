@@ -47,7 +47,9 @@ const DEFAULT_MARGINS = { top: 0.2, bottom: 0.1 };
  *                        futuresPanes: painéis de futuros ligados (["oi", "ls", "funding"] ou parte),
  *                        liquidations: resposta de /liquidations | null (painel de liquidações reais),
  *                        fearGreed: resposta de /fear-greed | PANE_LOADING | null (painel do Fear & Greed Index),
- *                        miningCost: resposta de /mining-cost | null (faixa do custo de mineração do BTC) }
+ *                        miningCost: resposta de /mining-cost | null (faixa do custo de mineração do BTC),
+ *                        maProjection: { times, price, averages: [{ id, color, opacity, values }], focusColor, touched,
+ *                                        touchText, curve: [{ time, price }] | null } | null (projetor de médias; times[0] = vela atual) }
  *   window: { fromMs, toMs } → mostra essa janela de tempo (novo período/moeda/vela); null → tudo
  *   prepended: n → n velas antigas foram adicionadas no início (mantém a posição da tela)
  */
@@ -71,6 +73,8 @@ export function createPriceChart(els, handlers = {}) {
     priceFormat: null, // formato do eixo (as médias móveis usam o mesmo)
     inds: new Map(), // indicadores: id -> { series: [...], fill?, points, key, times, values }
     mining: null, // faixa do custo de mineração: { series: [baixa, alta], fill, points, data }
+    proj: null, // projetor de médias: { data, series: [...], path (série do caminho do preço), markers }
+    projBars: 0, // velas futuras do projetor (para a tela mostrar até o encontro)
   };
 
   const chart = LWC.createChart(container, {
@@ -243,6 +247,7 @@ export function createPriceChart(els, handlers = {}) {
     // o removeria e os painéis de futuros subiriam de posição
     const old = s.series;
     removeIndicators(); // recriados depois, para ficarem por cima da nova série
+    removeMaProjection(); // idem
 
     s.series =
       mode === "candle"
@@ -338,8 +343,34 @@ export function createPriceChart(els, handlers = {}) {
     const last = s.points?.at(-1)?.time;
     if (first === undefined) return;
     lastFrom = null; // enquadrar não é arrastar
+    const toEnd = !win?.toMs || win.toMs >= last;
+    const points = s.points;
+    // a biblioteca pode reajustar o espaçamento das velas no quadro seguinte (ex.: ao trocar
+    // o tamanho da vela) e desfazer a janela; reaplica uma vez se os dados ainda forem os mesmos
+    const applyTwice = (apply) => {
+      apply();
+      requestAnimationFrame(() => {
+        if (s.points !== points) return;
+        lastFrom = null;
+        apply();
+      });
+    };
+    // projetor de médias ligado e janela encostada na última vela: a tela vai até o fim das velas futuras
+    // dele, por índice lógico (as velas futuras têm índice mesmo antes de a série do projetor ter dados)
+    if (toEnd && s.projBars) {
+      const from = win ? Math.max(win.fromMs, first) : first;
+      const fromIdx = Math.max(0, points.findIndex((p) => p.time >= from));
+      const end = points.length - 1 + s.projBars;
+      // folga de ~160 px depois do encontro: o rótulo do marcador (centrado no ponto) não é cortado nem fica
+      // embaixo das etiquetas das linhas de preço médio/ordens, no canto direito
+      const width = chart.paneSize(0)?.width || 800;
+      const pad = Math.max(2, Math.ceil((160 * (end - fromIdx)) / Math.max(200, width - 160)));
+      const range = { from: fromIdx, to: end + pad };
+      applyTwice(() => chart.timeScale().setVisibleLogicalRange(range));
+      return;
+    }
     if (!win || win.fromMs <= first) {
-      if (!win?.toMs || win.toMs >= last) {
+      if (toEnd) {
         chart.timeScale().fitContent();
         return;
       }
@@ -347,15 +378,7 @@ export function createPriceChart(els, handlers = {}) {
     const from = Math.max(win.fromMs, first);
     const to = win.toMs ? Math.min(win.toMs, last) : last;
     const range = { from: toChartTime(from, s.interval), to: toChartTime(to, s.interval) };
-    const points = s.points;
-    chart.timeScale().setVisibleRange(range);
-    // a biblioteca pode reajustar o espaçamento das velas no quadro seguinte (ex.: ao trocar
-    // o tamanho da vela) e desfazer a janela; reaplica uma vez se os dados ainda forem os mesmos
-    requestAnimationFrame(() => {
-      if (s.points !== points) return;
-      lastFrom = null;
-      chart.timeScale().setVisibleRange(range);
-    });
+    applyTwice(() => chart.timeScale().setVisibleRange(range));
   }
 
   function setSeriesData(prepended, win) {
@@ -504,6 +527,63 @@ export function createPriceChart(els, handlers = {}) {
     m.fill.setData(times, high, low, MINING_FILL);
   }
 
+  // ---------------------------------------------------------------------------
+  // projetor de médias: continuação tracejada das médias, caminho do preço (pontilhado), ponto de
+  // encontro (marcador) e a curva de encontro; tudo nas velas futuras
+  // ---------------------------------------------------------------------------
+
+  function removeMaProjection() {
+    if (!s.proj) return;
+    s.proj.markers?.detach?.();
+    for (const series of s.proj.series) chart.removeSeries(series);
+    s.proj = null;
+  }
+
+  function drawMaProjection() {
+    const data = s.opts.maProjection || null;
+    if (s.proj?.data === data && s.proj.points === s.points) {
+      if (s.priceFormat) for (const series of s.proj.series) series.applyOptions({ priceFormat: s.priceFormat });
+      return;
+    }
+    removeMaProjection();
+    if (!data) return;
+    const base = { ...lineOptions, lastValueVisible: false, ...(s.priceFormat ? { priceFormat: s.priceFormat } : {}) };
+    const times = data.times.map((t) => toChartTime(t, s.interval));
+    const line = (values, opts) => {
+      const series = chart.addSeries(LWC.LineSeries, { ...base, ...opts });
+      series.setData(values.map((value, i) => ({ time: times[i], value })));
+      return series;
+    };
+    const series = data.averages.map((a) =>
+      line(a.values, { color: maColor({ color: a.color, opacity: a.opacity * 0.7 }), lineStyle: LWC.LineStyle.Dashed })
+    );
+    if (data.curve) {
+      const curve = chart.addSeries(LWC.LineSeries, { ...base, lineWidth: 1, color: "rgba(229, 236, 255, 0.45)", lineStyle: LWC.LineStyle.SparseDotted });
+      curve.setData(data.curve.map((c) => ({ time: toChartTime(c.time, s.interval), value: c.price })));
+      series.push(curve);
+    }
+    const path = line(data.price, { color: "rgba(229, 236, 255, 0.8)", lineStyle: LWC.LineStyle.Dotted });
+    series.push(path);
+    s.proj = { data, points: s.points, series, path, markers: LWC.createSeriesMarkers(path, []) };
+    setProjectionMarker();
+  }
+
+  // ponto de encontro no fim do caminho (entregue de novo no fim do update, como as bolinhas: ver drawMarkers)
+  function setProjectionMarker() {
+    if (!s.proj) return;
+    const { data } = s.proj;
+    s.proj.markers.setMarkers([
+      {
+        time: toChartTime(data.times.at(-1), s.interval),
+        position: "inBar",
+        shape: "circle",
+        color: data.touched ? maColor({ color: data.focusColor, opacity: 1 }) : "rgba(229, 236, 255, 0.8)",
+        text: data.touchText,
+        size: 1,
+      },
+    ]);
+  }
+
   // linhas de preço, marcadores e legenda (tudo que depende de opts/hidden)
   function drawOverlays() {
     s.priceLines = drawPriceLines(s.series, s.priceLines, s.opts, s.hidden);
@@ -649,6 +729,9 @@ export function createPriceChart(els, handlers = {}) {
 
     update(opts) {
       s.opts = opts;
+      // antes de enquadrar a janela (revealProjection): quantas velas futuras o projetor desenha
+      const proj = opts.maProjection;
+      s.projBars = proj ? Math.max(proj.times.length, proj.curve?.length ?? 0) - 1 : 0;
       const recreated = ensureSeries(opts.mode);
       const dataChanged = recreated || opts.points !== s.points;
       s.points = opts.points;
@@ -669,6 +752,7 @@ export function createPriceChart(els, handlers = {}) {
 
       drawOverlays();
       drawIndicators();
+      drawMaProjection();
       drawMiningCost();
       summary.textContent = opts.summary || "";
       summary.hidden = !opts.summary;
@@ -694,6 +778,7 @@ export function createPriceChart(els, handlers = {}) {
       futures.setMacd(macd);
       futures.setFearGreed(opts.fearGreed || null);
       drawMarkers(); // de novo, agora com o eixo de tempo final (ver drawMarkers)
+      setProjectionMarker();
       syncPriceScales();
       scheduleOffscreen();
     },
@@ -716,6 +801,7 @@ export function createPriceChart(els, handlers = {}) {
         s.series.setData([]);
       }
       removeIndicators();
+      removeMaProjection();
       removeMiningCost();
       liquidation.setData(null);
       bubbles.setData(null);

@@ -26,7 +26,7 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 │ #priceChartContainer (Lightweight Charts)             │                       │
 │   painel 0: preço + linhas + marcadores + mapa + desenhos + régua            │
 │   painéis 1..N: volume · CVD · RSI · MACD · liquidações · Fear & Greed · OI · long/short · funding │
-├ caixas de texto: faixa estatística · DCA · mapa de liquidação ───────────────┤
+├ caixas de texto: faixa estatística · DCA · mapa de liquidação · projetor de médias ┤
 └ #price-chart-orders: Ordens abertas | Histórico de trades | Histórico de ordens ┘
 ```
 
@@ -43,10 +43,11 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 | `chart/drawings.js`, `chart/undoHistory.js`, `chart/drawingToolbar.js`, `chart/measureTool.js` | Desenhos (com desfazer/refazer) e régua | [desenhos-e-regua](desenhos-e-regua.md) |
 | `buySimulator.js` | Simulador de compra e médios projetados | [simulador-e-projecoes](simulador-e-projecoes.md) |
 | `volatility.js` | Faixa estatística | [faixa-estatistica](faixa-estatistica.md) |
+| `maProjection.js` | Projetor de médias: caminho suposto do preço, médias projetadas, encontro e curva de encontro (o formulário da engrenagem fica em `paneSettings.js`) | [projetor-de-medias](projetor-de-medias.md) |
 | `dca.js` | Comparação com compra mensal fixa | [comparacao-dca](comparacao-dca.md) |
 | `chart/liquidationOverlay.js` | Mapa de liquidação desenhado | [mapa-de-liquidacao](mapa-de-liquidacao.md) |
 | `chart/liquidationBubbles.js` | Liquidações reais sobre o gráfico (perfil por preço, bolhas, maiores eventos), posicionadas pelas velas de 1h | [liquidacoes-reais](liquidacoes-reais.md) |
-| `chart/futuresPanes.js`, `chart/cvd.js`, `paneSettings.js` | Painéis de volume, CVD/Delta, RSI, MACD, liquidações, Fear & Greed, OI, L/S e funding (engrenagem de configurações no volume, no CVD, no RSI e no MACD; `paneSettings.js` também tem o formulário da engrenagem do mapa de liquidação) | [paineis-de-futuros](paineis-de-futuros.md), [liquidacoes-reais](liquidacoes-reais.md), [rsi](rsi.md), [macd](macd.md), [fear-and-greed](fear-and-greed.md), [mapa-de-liquidacao](mapa-de-liquidacao.md) |
+| `chart/futuresPanes.js`, `chart/cvd.js`, `paneSettings.js` | Painéis de volume, CVD/Delta, RSI, MACD, liquidações, Fear & Greed, OI, L/S e funding (engrenagem de configurações no volume, no CVD, no RSI e no MACD; `paneSettings.js` também tem os formulários das engrenagens do mapa de liquidação e do projetor de médias) | [paineis-de-futuros](paineis-de-futuros.md), [liquidacoes-reais](liquidacoes-reais.md), [rsi](rsi.md), [macd](macd.md), [fear-and-greed](fear-and-greed.md), [mapa-de-liquidacao](mapa-de-liquidacao.md) |
 | `chart/rsi.js` | Cálculo do RSI e limites das configurações | [rsi](rsi.md) |
 | `chart/macd.js` | Cálculo do MACD, tons do histograma e limites das configurações | [macd](macd.md) |
 | `chart/fearGreed.js` | Zonas (nome e cor) do Fear & Greed Index e encaixe do valor diário nas velas | [fear-and-greed](fear-and-greed.md) |
@@ -75,6 +76,7 @@ Fica em `PriceChartPanel.js`, no nível do módulo.
 | `fut`, `liqReal` | `{ key, data }` ou `{ key, loading: true }`, com chave `asset\|período` / `asset\|vela` |
 | `fng` | `{ data, at }` ou `{ loading: true, data }` do Fear & Greed Index: um só para todas as moedas e velas |
 | `showMining`, `mining` | Camada do custo de mineração (só BTC): ligada? e `{ data, at }` ou `{ loading: true, data }`, um só para todas as velas |
+| `showMaProj`, `maProj` | Projetor de médias: ligado? (persistido) e o cache da última projeção `{ key, points, result, chart }` |
 
 ## Ciclo de vida
 

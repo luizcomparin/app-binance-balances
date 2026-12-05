@@ -23,11 +23,16 @@ import {
   getLiqMapSettings,
   getLiqPaneSettings,
   getMacdSettings,
+  getMaProjectionSettings,
   getRsiSettings,
   legacyCvdOn,
   mountLiqMapSettings,
+  mountMaProjectionSettings,
   mountPaneSettings,
+  refreshMaProjectionFocus,
 } from "./paneSettings.js";
+import { formatAxisPrice, priceFormatFor } from "./chart/axis.js";
+import { durationText, FLAT_MAX_BARS, futureTimes, projectMovingAverages } from "./maProjection.js";
 import { fetchFearGreed, fetchFuturesData, fetchLiquidationMap, fetchLiquidations, fetchMiningCost } from "../../api/binance.js";
 import { openSettings } from "../settings/SettingsModal.js";
 import { formatUsdShort } from "../../core/format.js";
@@ -87,6 +92,7 @@ const LIQBUBBLES_STYLE_STORAGE_KEY = "priceChartLiqBubblesStyle"; // "profile" (
 const LIQBUBBLES_TOP_STORAGE_KEY = "priceChartLiqBubblesTop"; // quantos maiores eventos (3 | 5 | 10)
 const FNG_STORAGE_KEY = "priceChartFearGreed"; // painel do Fear & Greed Index (Alternative.me)
 const FNG_CACHE_MS = 10 * 60 * 1000; // o índice sai uma vez por dia
+const MAPROJ_STORAGE_KEY = "priceChartMaProjection"; // projetor de médias (configurações em paneSettings.js)
 const MINING_STORAGE_KEY = "priceChartMiningCost"; // faixa do custo de mineração do BTC (mempool.space)
 const MINING_CACHE_MS = 60 * 60 * 1000; // o hashrate sai uma vez por dia
 const MINING_ASSET = "BTC"; // a faixa só existe para o Bitcoin
@@ -158,6 +164,9 @@ const view = {
   // faixa do custo de mineração (só BTC): ligada? e dados (os mesmos para todas as velas)
   showMining: readStored(MINING_STORAGE_KEY) === "1",
   mining: null, // { data, at } | { data: null (erro), at } | { loading: true, data (os anteriores, numa recarga) }
+  // projetor de médias: ligado? e a última projeção calculada (cache: mesmas velas, médias e configurações)
+  showMaProj: readStored(MAPROJ_STORAGE_KEY) === "1",
+  maProj: null, // { key, points, result, chart }
 };
 
 function clampStatsDays(n) {
@@ -369,8 +378,106 @@ function render(extra = {}) {
     liquidations: liquidationsForChart(),
     fearGreed: fearGreedForChart(),
     miningCost: miningCostForChart(),
+    maProjection: view.showMaProj ? maProjection()?.chart ?? null : null,
     ...extra,
   });
+  renderMaProj();
+}
+
+// ---------------------------------------------------------------------------
+// projetor de médias (maProjection.js): onde as médias estariam se o preço fosse até a média de foco
+// ---------------------------------------------------------------------------
+
+// preço com as casas decimais do eixo do gráfico (2 no BTC, mais nas moedas baratas)
+const projPrice = (v) => formatAxisPrice(v, priceFormatFor(v).precision);
+
+// médias móveis visíveis do preço (o Bollinger fica de fora)
+const visibleMas = () => getIndicators().filter((m) => m.kind === "ma" && m.visible);
+
+// Projeção das velas atuais (a última é a vela aberta: o fechamento dela é o preço atual), recalculada
+// só quando mudam as velas, as médias ou as configurações. { result, chart } | null
+function maProjection() {
+  if (!view.points?.length) return null;
+  const mas = visibleMas();
+  const settings = getMaProjectionSettings();
+  const key = JSON.stringify([view.interval, settings, mas.map((m) => [m.id, m.type, m.period, m.color, m.opacity])]);
+  if (view.maProj?.key === key && view.maProj.points === view.points) return view.maProj;
+  const result = projectMovingAverages(view.points, mas, settings);
+  view.maProj = { key, points: view.points, result, chart: maProjectionChart(result) };
+  return view.maProj;
+}
+
+// dados para o gráfico: instantes (agora + velas futuras), caminho do preço, médias, ponto de encontro e curva
+function maProjectionChart(r) {
+  if (!r?.price) return null;
+  const last = view.points.at(-1).time;
+  const future = futureTimes(last, view.interval, Math.max(r.bars, r.curve?.at(-1)?.bars ?? 0));
+  const times = [last, ...future.slice(0, r.bars)];
+  const label = `${r.focus.type} ${r.focus.period}`;
+  return {
+    times,
+    price: r.price,
+    averages: r.averages.map((a) => ({ id: a.ma.id, color: a.ma.color, opacity: a.ma.opacity, values: a.values })),
+    focusColor: r.focus.color,
+    touched: r.touched,
+    touchText: r.touched ? `${label} · ${projPrice(r.touchPrice)}` : `${label} não alcançada`,
+    curve: r.curve ? [{ time: last, price: r.p0 }, ...r.curve.map((c) => ({ time: future[c.bars - 1], price: c.price }))] : null,
+  };
+}
+
+function renderMaProj() {
+  const box = document.getElementById("price-chart-maproj-box");
+  if (!box) return;
+  box.hidden = !view.showMaProj || !view.points;
+  if (box.hidden) return;
+
+  const r = maProjection()?.result;
+  const name = (m) => `<b>${m.type} ${m.period}</b>`;
+  const signedPct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}%`;
+  const note =
+    '<p class="stats-disclaimer">Não é previsão: mostra onde as médias estariam se o preço fizesse esse caminho. O ponto de partida é o preço da vela aberta quando o gráfico carregou (Atualizar, no topo, recarrega).</p>';
+  if (!r) {
+    box.innerHTML = "Ligue ao menos uma média móvel (EMA ou SMA) em Indicadores para projetar.";
+    return;
+  }
+  if (r.reason === "warmup") {
+    box.innerHTML = `Ainda não há velas suficientes para calcular a ${name(r.focus)} (carregando histórico; se não aparecer, arraste o gráfico para trás).`;
+    return;
+  }
+  if (r.reason === "at-average") {
+    box.innerHTML = `O preço já está na ${name(r.focus)} (a menos de 0,5%): não há caminho a projetar.${note}`;
+    return;
+  }
+  if (r.reason === "no-solution") {
+    box.innerHTML = `Nenhum caminho com aceleração constante encontra a ${name(r.focus)} nesse prazo. Tente outro prazo.${note}`;
+    return;
+  }
+
+  const date = (bars) => new Date(futureTimes(view.points.at(-1).time, view.interval, bars).at(-1)).toLocaleDateString("pt-BR");
+  const when = `em <b>${durationText(r.bars, view.interval)}</b>, por volta de ${date(r.bars)}`;
+  const settings = getMaProjectionSettings();
+  const lines = [];
+  if (r.mode === "flat") {
+    lines.push(
+      r.touched
+        ? `Com o preço parado em <b>${projPrice(r.p0)}</b>, a ${name(r.focus)} chega até ele (a menos de 0,5%) ${when}.`
+        : `Com o preço parado em <b>${projPrice(r.p0)}</b>, a ${name(r.focus)} não chega até ele em ${FLAT_MAX_BARS} velas.`
+    );
+  } else {
+    const early = r.bars < settings.horizon ? ` (cruza antes do prazo de ${settings.horizon} velas)` : "";
+    lines.push(
+      `Partindo do ritmo atual (<b>${signedPct(r.rate)} por vela</b>, últimas ${settings.lookback} velas) e acelerando ou freando por igual, o preço encontra a ${name(r.focus)} ${when}${early}.`
+    );
+  }
+  if (r.touched) lines.push(`Encontro em <b>${projPrice(r.touchPrice)}</b> (${signedPct(r.touchPrice / r.p0 - 1)} do preço atual).`);
+  const others = r.averages.filter((a) => a.ma !== r.focus);
+  if (others.length) {
+    lines.push(
+      `Outras médias no ${r.touched ? "encontro" : "fim"}: ` +
+        others.map((a) => `${a.ma.type} ${a.ma.period} <b>${projPrice(a.values.at(-1))}</b> (hoje ${projPrice(a.values[0])})`).join(" · ")
+    );
+  }
+  box.innerHTML = lines.map((l) => `<div>${l}</div>`).join("") + note;
 }
 
 // ---------------------------------------------------------------------------
@@ -1168,6 +1275,7 @@ export function initPriceChartPanel() {
   initBuySimulator();
   initIndicatorControls(document.getElementById("price-chart-mas"), {
     onChange() {
+      refreshMaProjectionFocus(visibleMas());
       render();
       ensureWarmup();
     },
@@ -1363,6 +1471,19 @@ export function initPriceChartPanel() {
   if (liqSettings) mountLiqMapSettings(liqSettings, () => render());
   bindLayerGear("price-chart-liq-gear", "price-chart-liq-settings");
   bindLayerGear("price-chart-liqbubbles-gear", "price-chart-liqbubbles-settings");
+
+  // projetor de médias: ligar/mudar as opções mostra também as velas futuras (se a tela está no fim)
+  const showMaProjection = () => render({ window: chart?.getVisibleWindow() ?? undefined });
+  const maProjSettings = document.getElementById("price-chart-maproj-settings");
+  if (maProjSettings) mountMaProjectionSettings(maProjSettings, visibleMas(), showMaProjection);
+  bindLayerGear("price-chart-maproj-gear", "price-chart-maproj-settings");
+  const maProjInput = document.getElementById("price-chart-maproj");
+  if (maProjInput) maProjInput.checked = view.showMaProj;
+  maProjInput?.addEventListener("change", () => {
+    view.showMaProj = maProjInput.checked;
+    writeStored(MAPROJ_STORAGE_KEY, view.showMaProj ? "1" : "0");
+    showMaProjection();
+  });
 
   const liqInput = document.getElementById("price-chart-liq");
   if (liqInput) liqInput.checked = view.showLiq;

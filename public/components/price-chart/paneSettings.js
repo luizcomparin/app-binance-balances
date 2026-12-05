@@ -11,18 +11,22 @@
 //           (campos e limites em chart/liquidationBubbles.js → LIQ_PANE_DEFAULT e normalizeLiqPaneSettings)
 // Também o formulário da engrenagem do Mapa de liquidação (camada, não painel): lados, histórico, faixas
 // fracas, opacidade, cores, perfil e rótulos (chart/liquidationOverlay.js → LIQ_MAP_DEFAULT).
+// E o da engrenagem do Projetor de médias (camada): média de foco, cenário, prazo, ritmo e curva de
+// encontro (maProjection.js → MAP_DEFAULT e normalizeMaProjection).
 import { normalizeRsiSettings } from "./chart/rsi.js";
 import { normalizeMacdSettings } from "./chart/macd.js";
 import { normalizeLiqMapSettings } from "./chart/liquidationOverlay.js";
 import { formatLiqLimit, normalizeLiqPaneSettings, parseBubblesLimit } from "./chart/liquidationBubbles.js";
 import { clampOpacity, handleColorClick, initVolumeAverageControls, watchColorPickerClose } from "./indicatorControls.js";
 import { formatUsdShort } from "../../core/format.js";
+import { focusKey, MAX_HORIZON, normalizeMaProjection } from "./maProjection.js";
 
 const CVD_STORAGE_KEY = "priceChartCvd";
 const LIQPANE_STORAGE_KEY = "priceChartLiqPane";
 const RSI_STORAGE_KEY = "priceChartRsi";
 const MACD_STORAGE_KEY = "priceChartMacd";
 const LIQMAP_STORAGE_KEY = "priceChartLiqMapSettings";
+const MAPROJ_STORAGE_KEY = "priceChartMaProjectionSettings";
 const LEGACY_INDICATORS_KEY = "priceChartIndicators"; // o CVD já foi um item da lista de indicadores
 const CVD_DEFAULT = { type: "CVD", color: "#4dd4ff", opacity: 1 };
 
@@ -329,6 +333,63 @@ export function mountLiqMapSettings(el, onChange) {
     onChange();
     return liqMapSettings;
   });
+}
+
+// ---- Projetor de médias (engrenagem do checkbox nas Camadas) ----
+
+let maProjSettings = readSettings(MAPROJ_STORAGE_KEY, normalizeMaProjection);
+let maProjForm = null; // caixa do formulário (para atualizar a lista de médias de foco)
+
+/** configurações do projetor de médias (maProjection.js → MAP_DEFAULT) */
+export const getMaProjectionSettings = () => maProjSettings;
+
+// opções da média de foco: as médias móveis visíveis + a escolhida (se não estiver visível agora)
+function focusOptions(mas) {
+  const opts = mas.map((m) => [focusKey(m), `${m.type} ${m.period}`]);
+  if (!opts.some(([v]) => v === maProjSettings.focus)) {
+    opts.unshift([maProjSettings.focus, `${maProjSettings.focus.replace("|", " ")} (desligada)`]);
+  }
+  return opts;
+}
+
+function maProjHtml(mas) {
+  const { num, select, check } = fieldBuilders(maProjSettings);
+  return `<div class="price-chart-mas fps-form">
+      <label class="pcm-field"><span>Média de foco</span>${select("focus", focusOptions(mas), "Média que o preço vai encontrar. Desligada nos Indicadores: usa a de mesmo período do outro tipo ou a de maior período")}</label>
+      <label class="pcm-field"><span>Cenário</span>${select("mode", [["deadline", "Prazo + ritmo atual"], ["flat", "Preço lateral"]], "Prazo + ritmo atual: o preço segue o ritmo das últimas velas e acelera (ou freia) por igual até encontrar a média no prazo. Preço lateral: o preço fica parado e as médias vêm até ele")}</label>
+      <label class="pcm-field" data-maproj-deadline><span>Prazo (velas)</span>${num("horizon", 1, MAX_HORIZON, `Em quantas velas o preço encontra a média de foco (1 a ${MAX_HORIZON})`)}</label>
+      <label class="pcm-field" data-maproj-deadline><span>Ritmo das últimas (velas)</span>${num("lookback", 2, 500, "Velas usadas para medir o ritmo atual do preço (% por vela, pela regressão do log do fechamento; 2 a 500)")}</label>
+      <span data-maproj-deadline>${check("curve", "Curva de encontro", "Linha com o ponto de encontro para cada prazo, de 1 vela até o dobro do prazo")}</span>
+    </div>`;
+}
+
+// campos só do cenário "Prazo + ritmo atual"
+function syncMaProjFields() {
+  maProjForm?.querySelectorAll("[data-maproj-deadline]").forEach((el) => {
+    el.hidden = maProjSettings.mode !== "deadline";
+  });
+}
+
+/** Preenche a caixa da engrenagem do projetor; mas = médias móveis visíveis; onChange() a cada mudança */
+export function mountMaProjectionSettings(el, mas, onChange) {
+  maProjForm = el;
+  mountKeyedForm(el, maProjHtml(mas), (changes) => {
+    maProjSettings = normalizeMaProjection({ ...maProjSettings, ...changes });
+    writeSettings(MAPROJ_STORAGE_KEY, maProjSettings);
+    syncMaProjFields();
+    onChange();
+    return maProjSettings;
+  });
+  syncMaProjFields();
+}
+
+/** Atualiza a lista de médias de foco (as médias visíveis mudaram nos Indicadores) */
+export function refreshMaProjectionFocus(mas) {
+  const sel = maProjForm?.querySelector('select[data-k="focus"]');
+  if (!sel) return;
+  sel.innerHTML = focusOptions(mas)
+    .map(([v, label]) => `<option value="${v}"${v === maProjSettings.focus ? " selected" : ""}>${label}</option>`)
+    .join("");
 }
 
 function mountVolume(el, onChange) {

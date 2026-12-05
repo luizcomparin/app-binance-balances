@@ -184,6 +184,15 @@
                 <span class="mini-spinner sim-spinner"></span>
                 <span id="price-chart-mining-text">Custo de mineração (BTC)</span>
               </label>
+              <label class="price-chart-sim-toggle pc-chip" id="price-chart-maproj-label" title="Onde as médias móveis ativas estariam se o preço fosse até a média de foco (por padrão a EMA 200): continuação tracejada das médias, caminho suposto do preço e o ponto de encontro. Não é previsão">
+                <input type="checkbox" id="price-chart-maproj" />
+                <span>Projetor de médias</span>
+                <button type="button" class="pc-chip-gear" id="price-chart-maproj-gear" title="Configurações do projetor de médias" aria-label="Configurações do projetor de médias" aria-expanded="false" aria-controls="price-chart-maproj-settings">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </button>
+              </label>
+              <!-- opções do projetor (engrenagem acima): formulário montado por paneSettings.mountMaProjectionSettings -->
+              <div class="fp-settings pc-chip-settings" id="price-chart-maproj-settings" hidden></div>
               <span class="pc-label pc-layers-group pc-layers-group-sep">Painéis abaixo do gráfico</span>
               <label class="price-chart-sim-toggle pc-chip" title="Painel do volume negociado em cada vela (USDT, mercado à vista). As médias móveis do volume ficam na engrenagem do título do painel">
                 <input type="checkbox" id="price-chart-volume-pane" />
@@ -258,12 +267,13 @@
       <ul class="wl-list" id="price-chart-watchlist-list"></ul>
     </aside>
     </div>
-    <!-- quadros informativos (faixa estatística, compra mensal fixa, mapa de liquidação): abaixo do gráfico;
+    <!-- quadros informativos (faixa estatística, compra mensal fixa, mapa de liquidação, projetor de médias): abaixo do gráfico;
          data-title = título do quadro (mostrado pelo CSS, o JS só troca o conteúdo) -->
     <div class="price-chart-info-boxes">
       <div class="price-chart-stats" id="price-chart-stats-box" data-title="Faixa estatística" hidden></div>
       <div class="price-chart-stats" id="price-chart-dca-box" data-title="Comparação com compra mensal fixa" hidden></div>
       <div class="price-chart-stats" id="price-chart-liq-box" data-title="Mapa de liquidação" hidden></div>
+      <div class="price-chart-stats" id="price-chart-maproj-box" data-title="Projetor de médias" hidden></div>
     </div>
   </div>
   <div class="price-chart-orders" id="price-chart-orders">

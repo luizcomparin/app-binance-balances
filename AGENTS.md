@@ -88,6 +88,7 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Desenhos e régua de medição | [grafico-de-preco/desenhos-e-regua.md](docs/funcionalidades/grafico-de-preco/desenhos-e-regua.md) | `chart/drawings.js`, `chart/measureTool.js` |
 | Camadas: preços médios projetados e simulador de compra | [grafico-de-preco/simulador-e-projecoes.md](docs/funcionalidades/grafico-de-preco/simulador-e-projecoes.md) | `buySimulator.js` |
 | Camada: faixa estatística (volatilidade) | [grafico-de-preco/faixa-estatistica.md](docs/funcionalidades/grafico-de-preco/faixa-estatistica.md) | `volatility.js` |
+| Camada: projetor de médias (onde as médias estariam se o preço fosse até a média de foco) | [grafico-de-preco/projetor-de-medias.md](docs/funcionalidades/grafico-de-preco/projetor-de-medias.md) | `maProjection.js`, `paneSettings.js`, `chart/createChart.js` |
 | Camada: comparação com compra mensal fixa (DCA) | [grafico-de-preco/comparacao-dca.md](docs/funcionalidades/grafico-de-preco/comparacao-dca.md) | `dca.js` |
 | Camada: mapa de liquidação estimado | [grafico-de-preco/mapa-de-liquidacao.md](docs/funcionalidades/grafico-de-preco/mapa-de-liquidacao.md) | `services/liquidationMap.js`, `services/liquidationModel.js`, `chart/liquidationOverlay.js`, `paneSettings.js` |
 | Camada: MACD (painel com engrenagem de configurações) | [grafico-de-preco/macd.md](docs/funcionalidades/grafico-de-preco/macd.md) | `chart/macd.js`, `paneSettings.js`, `chart/futuresPanes.js` |

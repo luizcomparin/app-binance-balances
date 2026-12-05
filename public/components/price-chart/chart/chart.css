@@ -170,6 +170,11 @@
   accent-color: var(--accent);
 }
 
+/* projetor de médias: campos só do cenário "Prazo + ritmo atual" (escondidos no "Preço lateral") */
+.fp-settings [data-maproj-deadline][hidden] {
+  display: none;
+}
+
 /* nível + cor da linha lado a lado */
 .fp-settings .fps-pair {
   display: flex;

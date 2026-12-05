@@ -85,6 +85,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [grafico-de-preco/desenhos-e-regua.md](funcionalidades/grafico-de-preco/desenhos-e-regua.md): ferramentas de desenho e régua.
 - [grafico-de-preco/simulador-e-projecoes.md](funcionalidades/grafico-de-preco/simulador-e-projecoes.md): médios projetados e simulador de compra.
 - [grafico-de-preco/faixa-estatistica.md](funcionalidades/grafico-de-preco/faixa-estatistica.md): volatilidade, faixa ±σ, chance de tocar.
+- [grafico-de-preco/projetor-de-medias.md](funcionalidades/grafico-de-preco/projetor-de-medias.md): médias projetadas sobre um caminho suposto do preço até a média de foco, ponto e curva de encontro.
 - [grafico-de-preco/comparacao-dca.md](funcionalidades/grafico-de-preco/comparacao-dca.md): suas compras vs. compra mensal fixa.
 - [grafico-de-preco/mapa-de-liquidacao.md](funcionalidades/grafico-de-preco/mapa-de-liquidacao.md): `/liquidation-map`, modelo e desenho.
 - [grafico-de-preco/paineis-de-futuros.md](funcionalidades/grafico-de-preco/paineis-de-futuros.md): `/futures-data` e painéis de volume, CVD, OI, L/S e funding.
