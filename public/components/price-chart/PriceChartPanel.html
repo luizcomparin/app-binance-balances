@@ -240,6 +240,38 @@
         </div>
       </div>
       <div class="pc-chart-actions">
+        <!-- templates: conjuntos salvos de configurações do gráfico (chartTemplates.js) -->
+        <div class="pc-templates" id="price-chart-templates-wrap">
+          <button type="button" class="pc-btn" id="price-chart-templates-btn" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-templates">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <span id="price-chart-templates-label">Templates</span>
+            <span class="pc-tpl-dot" id="price-chart-templates-dot" title="Modificado: há mudanças não salvas no template" hidden></span>
+            <span class="pc-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="pc-pop pc-templates-pop" id="price-chart-templates" hidden>
+            <span class="pc-label">Templates do gráfico</span>
+            <ul class="pc-tpl-list" id="price-chart-templates-list"></ul>
+            <button type="button" class="pc-btn pc-btn-accent" id="price-chart-templates-overwrite" hidden></button>
+            <button type="button" class="pc-btn" id="price-chart-templates-new">+ Salvar como novo template</button>
+            <form class="pc-tpl-form" id="price-chart-templates-form" hidden>
+              <input type="text" id="price-chart-templates-name" maxlength="60" placeholder="Nome do template" autocomplete="off" spellcheck="false" />
+              <label class="pc-tpl-asset" id="price-chart-templates-asset-wrap" title="Ao aplicar o template, troca para esta moeda">
+                <input type="checkbox" id="price-chart-templates-asset" />
+                <span id="price-chart-templates-asset-text">Abrir sempre na moeda atual</span>
+              </label>
+              <div class="pc-pop-row">
+                <button type="submit" class="pc-btn pc-btn-accent">Salvar</button>
+                <button type="button" class="pc-btn" id="price-chart-templates-cancel">Cancelar</button>
+              </div>
+            </form>
+            <div class="pc-pop-row pc-tpl-io">
+              <button type="button" class="pc-btn" id="price-chart-templates-export" title="Baixar todos os templates num arquivo JSON (backup)">Exportar</button>
+              <button type="button" class="pc-btn" id="price-chart-templates-import" title="Somar os templates de um arquivo JSON exportado">Importar</button>
+              <input type="file" id="price-chart-templates-file" accept="application/json,.json" hidden />
+            </div>
+            <p class="pc-tpl-hint">Guarda tempo gráfico, camadas, indicadores, painéis e desenhos. Aplicar recarrega a página.</p>
+          </div>
+        </div>
         <button type="button" class="pc-btn" id="price-chart-fit" title="Enquadrar todo o período carregado">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
           Ajustar zoom

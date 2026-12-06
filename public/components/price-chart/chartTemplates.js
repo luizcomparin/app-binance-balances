@@ -1,0 +1,434 @@
+// Templates do gráfico de preço: perfis com todas as configurações do gráfico (tempo gráfico, camadas,
+// indicadores, painéis, engrenagens e desenhos), salvos no localStorage. Aplicar um template grava as
+// chaves dele e recarrega a página: cada módulo do gráfico lê as próprias chaves ao carregar.
+//
+// Captura por prefixo: entra toda chave `priceChart*` / `price-chart-*`, menos as de EXCLUDED_KEYS
+// (moeda aberta, aba de ordens, watchlist, posição da barra de desenho e os próprios templates).
+// Assim, uma camada nova entra nos templates sem precisar ser registrada aqui.
+
+export const TEMPLATES_STORAGE_KEY = "priceChartTemplates";
+export const ASSET_STORAGE_KEY = "priceChartAsset";
+export const DEFAULT_TEMPLATE_ID = "default"; // "Padrão": sem chaves = configurações de fábrica
+const DEFAULT_TEMPLATE_NAME = "Padrão";
+const EXPORT_VERSION = 1;
+
+const TEMPLATE_PREFIXES = ["priceChart", "price-chart-"];
+export const EXCLUDED_KEYS = new Set([
+  TEMPLATES_STORAGE_KEY,
+  ASSET_STORAGE_KEY,
+  "priceChartOrdersTab",
+  "priceChartWatchlistOrder",
+  "priceChartWatchlistOpen",
+  "priceChartWatchlistColors",
+  "price-chart-draw-toolbar",
+]);
+
+// ---------------------------------------------------------------------------
+// funções puras (recebem um "storage" com length/key/getItem/setItem/removeItem)
+// ---------------------------------------------------------------------------
+
+export function isTemplateKey(key) {
+  return typeof key === "string" && !EXCLUDED_KEYS.has(key) && TEMPLATE_PREFIXES.some((p) => key.startsWith(p));
+}
+
+function templateKeysIn(storage) {
+  const keys = [];
+  for (let i = 0; i < storage.length; i++) {
+    const k = storage.key(i);
+    if (isTemplateKey(k)) keys.push(k);
+  }
+  return keys.sort();
+}
+
+// { chave: valor } de todas as configurações do gráfico salvas agora
+export function snapshotPrefs(storage) {
+  const prefs = {};
+  for (const k of templateKeysIn(storage)) prefs[k] = storage.getItem(k);
+  return prefs;
+}
+
+// troca as configurações do gráfico pelas do template: as que o template não tem voltam ao padrão
+export function applyPrefs(storage, prefs) {
+  for (const k of templateKeysIn(storage)) storage.removeItem(k);
+  for (const [k, v] of Object.entries(prefs || {})) {
+    if (isTemplateKey(k) && typeof v === "string") storage.setItem(k, v);
+  }
+}
+
+export function samePrefs(a, b) {
+  const ka = Object.keys(a || {}).sort();
+  const kb = Object.keys(b || {}).sort();
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]);
+}
+
+// só as chaves válidas com valor texto (template importado ou de versão antiga)
+function cleanPrefs(prefs) {
+  const out = {};
+  if (prefs && typeof prefs === "object") {
+    for (const [k, v] of Object.entries(prefs)) if (isTemplateKey(k) && typeof v === "string") out[k] = v;
+  }
+  return out;
+}
+
+function cleanTemplate(t) {
+  if (!t || typeof t !== "object" || typeof t.name !== "string" || !t.name.trim()) return null;
+  return {
+    id: typeof t.id === "string" && t.id && t.id !== DEFAULT_TEMPLATE_ID ? t.id : newId(),
+    name: t.name.trim().slice(0, 60),
+    asset: typeof t.asset === "string" && t.asset ? t.asset : null,
+    prefs: cleanPrefs(t.prefs),
+    savedAt: Number.isFinite(t.savedAt) ? t.savedAt : Date.now(),
+  };
+}
+
+// estado salvo → { active, baseline, baselinePending, list }, tolerante a JSON quebrado
+export function normalizeStore(raw) {
+  const s = raw && typeof raw === "object" ? raw : {};
+  const list = (Array.isArray(s.list) ? s.list : []).map(cleanTemplate).filter(Boolean);
+  const ids = new Set(list.map((t) => t.id));
+  const active = s.active === DEFAULT_TEMPLATE_ID || ids.has(s.active) ? s.active : null;
+  return {
+    active,
+    baseline: active && s.baseline && typeof s.baseline === "object" ? cleanPrefs(s.baseline) : null,
+    baselinePending: Boolean(active && s.baselinePending),
+    list,
+  };
+}
+
+// nome livre: "Nome", "Nome (2)", "Nome (3)"…
+export function uniqueName(name, list, ignoreId = null) {
+  const base = String(name || "").trim().slice(0, 60) || "Template";
+  const taken = new Set(
+    list.filter((t) => t.id !== ignoreId).map((t) => t.name.toLowerCase()).concat(DEFAULT_TEMPLATE_NAME.toLowerCase())
+  );
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base} (${n})`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+// templates de um arquivo exportado (ou um template solto) → lista pronta para somar à atual
+export function parseImport(json, list) {
+  const data = typeof json === "string" ? JSON.parse(json) : json;
+  const items = Array.isArray(data?.templates) ? data.templates : Array.isArray(data) ? data : [data];
+  const out = [];
+  for (const raw of items) {
+    const t = cleanTemplate({ ...raw, id: null });
+    if (!t) continue;
+    t.name = uniqueName(t.name, list.concat(out));
+    out.push(t);
+  }
+  return out;
+}
+
+export function exportPayload(list) {
+  return { app: "binance-balances", kind: "price-chart-templates", version: EXPORT_VERSION, templates: list };
+}
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+// ---------------------------------------------------------------------------
+// leitura e gravação no localStorage
+// ---------------------------------------------------------------------------
+
+function readStore() {
+  try {
+    return normalizeStore(JSON.parse(localStorage.getItem(TEMPLATES_STORAGE_KEY) || "null"));
+  } catch {
+    return normalizeStore(null);
+  }
+}
+
+function writeStore(store) {
+  try {
+    localStorage.setItem(TEMPLATES_STORAGE_KEY, JSON.stringify(store));
+    return true;
+  } catch {
+    alert("Não foi possível salvar os templates (armazenamento do navegador cheio ou bloqueado).");
+    return false;
+  }
+}
+
+function currentPrefs() {
+  try {
+    return snapshotPrefs(localStorage);
+  } catch {
+    return {};
+  }
+}
+
+function currentAsset() {
+  try {
+    return localStorage.getItem(ASSET_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// menu "Template" na barra do gráfico
+// ---------------------------------------------------------------------------
+
+let store = null;
+let els = null;
+
+function activeName() {
+  if (store.active === DEFAULT_TEMPLATE_ID) return DEFAULT_TEMPLATE_NAME;
+  return store.list.find((t) => t.id === store.active)?.name ?? null;
+}
+
+// estado atual difere do template ativo? (comparado com o que ficou salvo logo após aplicar/salvar)
+function isModified() {
+  return Boolean(store.active && !store.baselinePending && store.baseline && !samePrefs(currentPrefs(), store.baseline));
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function renderButton() {
+  const name = activeName();
+  const modified = isModified();
+  els.label.textContent = name ?? "Templates";
+  els.dot.hidden = !modified;
+  els.btn.title = name
+    ? `Template ativo: ${name}${modified ? " (modificado, não salvo)" : ""}`
+    : "Templates do gráfico: salvar e trocar conjuntos de configurações";
+}
+
+function renderMenu() {
+  const modified = isModified();
+  const asset = currentAsset();
+  const item = (t, fixed) => {
+    const active = t.id === store.active;
+    const pin = fixed
+      ? ""
+      : `<button type="button" class="pc-tpl-pin${t.asset ? " on" : ""}" data-act="pin" data-id="${t.id}" title="${
+          t.asset
+            ? `Abre sempre em ${escapeHtml(t.asset)}. Clique para não trocar a moeda ao aplicar`
+            : `Abrir sempre em ${escapeHtml(asset || "na moeda atual")} ao aplicar este template`
+        }">${t.asset ? `📌 ${escapeHtml(t.asset)}` : "📌"}</button>`;
+    const tools = fixed
+      ? ""
+      : `<button type="button" class="pc-tpl-tool" data-act="rename" data-id="${t.id}" title="Renomear">✎</button>
+         <button type="button" class="pc-tpl-tool" data-act="delete" data-id="${t.id}" title="Excluir">✕</button>`;
+    return `<li class="pc-tpl-item${active ? " active" : ""}">
+      <button type="button" class="pc-tpl-apply" data-act="apply" data-id="${t.id}" title="${
+        active ? "Template ativo: clique para reaplicar (descarta as mudanças)" : "Aplicar (recarrega a página)"
+      }">
+        <span class="pc-tpl-check" aria-hidden="true">${active ? "✓" : ""}</span>
+        <span class="pc-tpl-name">${escapeHtml(t.name)}</span>
+        ${active && modified ? '<span class="pc-tpl-mod">modificado</span>' : ""}
+      </button>
+      ${pin}${tools}
+    </li>`;
+  };
+  const custom = store.list.find((t) => t.id === store.active);
+  els.list.innerHTML =
+    item({ id: DEFAULT_TEMPLATE_ID, name: `${DEFAULT_TEMPLATE_NAME} (fábrica)` }, true) + store.list.map((t) => item(t, false)).join("");
+  els.overwrite.hidden = !custom;
+  els.overwrite.disabled = !modified;
+  els.overwrite.textContent = custom ? `Salvar mudanças em "${custom.name}"` : "";
+  els.saveAsset.textContent = asset ? `Abrir sempre em ${asset}` : "Abrir sempre na moeda atual";
+  els.saveAssetWrap.hidden = !asset;
+  renderButton();
+}
+
+function setOpen(open) {
+  els.pop.hidden = !open;
+  els.btn.setAttribute("aria-expanded", String(open));
+  if (open) {
+    store = readStore();
+    els.form.hidden = true;
+    renderMenu();
+  }
+}
+
+function persist() {
+  const ok = writeStore(store);
+  renderMenu();
+  return ok;
+}
+
+function applyTemplate(id) {
+  const t = id === DEFAULT_TEMPLATE_ID ? { name: DEFAULT_TEMPLATE_NAME, prefs: {}, asset: null } : store.list.find((x) => x.id === id);
+  if (!t) return;
+  if (isModified() && !confirm(`O template "${activeName()}" tem mudanças não salvas. Aplicar "${t.name}" e descartá-las?`)) return;
+  try {
+    applyPrefs(localStorage, t.prefs);
+    if (t.asset) localStorage.setItem(ASSET_STORAGE_KEY, t.asset);
+  } catch {
+    alert("Não foi possível aplicar o template (armazenamento do navegador bloqueado).");
+    return;
+  }
+  // o "estado salvo" para o aviso de modificado é tirado depois da recarga, quando os módulos já
+  // gravaram os próprios padrões (ver chartTimeframeSettled)
+  store.active = id;
+  store.baseline = null;
+  store.baselinePending = true;
+  if (writeStore(store)) location.reload();
+}
+
+function saveNew(name, withAsset) {
+  const prefs = currentPrefs();
+  const t = {
+    id: newId(),
+    name: uniqueName(name, store.list),
+    asset: withAsset ? currentAsset() : null,
+    prefs,
+    savedAt: Date.now(),
+  };
+  store.list.push(t);
+  store.active = t.id;
+  store.baseline = prefs;
+  store.baselinePending = false;
+  persist();
+}
+
+function overwriteActive() {
+  const t = store.list.find((x) => x.id === store.active);
+  if (!t) return;
+  t.prefs = currentPrefs();
+  t.savedAt = Date.now();
+  store.baseline = t.prefs;
+  persist();
+}
+
+function onListClick(e) {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const { act, id } = btn.dataset;
+  const t = store.list.find((x) => x.id === id);
+  if (act === "apply") applyTemplate(id);
+  else if (act === "pin" && t) {
+    t.asset = t.asset ? null : currentAsset();
+    persist();
+  } else if (act === "rename" && t) {
+    const name = prompt("Novo nome do template:", t.name);
+    if (name && name.trim()) {
+      t.name = uniqueName(name, store.list, t.id);
+      persist();
+    }
+  } else if (act === "delete" && t) {
+    if (!confirm(`Excluir o template "${t.name}"? As configurações atuais do gráfico não mudam.`)) return;
+    store.list = store.list.filter((x) => x.id !== id);
+    if (store.active === id) {
+      store.active = null;
+      store.baseline = null;
+    }
+    persist();
+  }
+}
+
+function exportAll() {
+  if (!store.list.length) {
+    alert("Nenhum template salvo para exportar.");
+    return;
+  }
+  const blob = new Blob([JSON.stringify(exportPayload(store.list), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `templates-grafico-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function importFile(file) {
+  try {
+    const added = parseImport(await file.text(), store.list);
+    if (!added.length) {
+      alert("O arquivo não tem templates válidos.");
+      return;
+    }
+    store.list.push(...added);
+    if (persist()) alert(`${added.length} template(s) importado(s): ${added.map((t) => t.name).join(", ")}.`);
+  } catch {
+    alert("Não foi possível ler o arquivo (não é um JSON de templates).");
+  }
+}
+
+// depois de aplicar um template e recarregar, o que está salvo quando o gráfico termina de se ajustar
+// é o "estado do template". Chamado pelo loadChart logo depois de ajustar a vela ao período
+// (fitInterval pode trocar, por exemplo, 1h por 4h num período de 1 ano e gravar a nova vela).
+let settledEarly = false; // o gráfico carregou antes do menu existir
+
+export function chartTimeframeSettled() {
+  if (!els) {
+    settledEarly = true;
+    return;
+  }
+  if (!store.baselinePending) return;
+  store.baseline = currentPrefs();
+  store.baselinePending = false;
+  writeStore(store);
+  renderButton();
+}
+
+// chamado no fim do init do gráfico de preço
+export function initChartTemplates() {
+  const wrap = document.getElementById("price-chart-templates-wrap");
+  if (!wrap) return;
+  els = {
+    btn: document.getElementById("price-chart-templates-btn"),
+    label: document.getElementById("price-chart-templates-label"),
+    dot: document.getElementById("price-chart-templates-dot"),
+    pop: document.getElementById("price-chart-templates"),
+    list: document.getElementById("price-chart-templates-list"),
+    overwrite: document.getElementById("price-chart-templates-overwrite"),
+    newBtn: document.getElementById("price-chart-templates-new"),
+    form: document.getElementById("price-chart-templates-form"),
+    name: document.getElementById("price-chart-templates-name"),
+    saveAssetWrap: document.getElementById("price-chart-templates-asset-wrap"),
+    saveAssetInput: document.getElementById("price-chart-templates-asset"),
+    saveAsset: document.getElementById("price-chart-templates-asset-text"),
+    cancel: document.getElementById("price-chart-templates-cancel"),
+    exportBtn: document.getElementById("price-chart-templates-export"),
+    importBtn: document.getElementById("price-chart-templates-import"),
+    file: document.getElementById("price-chart-templates-file"),
+  };
+  store = readStore();
+  if (settledEarly) chartTimeframeSettled();
+  renderButton();
+
+  els.btn.addEventListener("click", () => setOpen(els.pop.hidden));
+  document.addEventListener("click", (e) => {
+    if (!els.pop.hidden && !e.target.closest("#price-chart-templates-wrap")) setOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !els.pop.hidden) setOpen(false);
+  });
+  els.list.addEventListener("click", onListClick);
+  els.overwrite.addEventListener("click", overwriteActive);
+  els.newBtn.addEventListener("click", () => {
+    els.form.hidden = false;
+    els.name.value = "";
+    els.saveAssetInput.checked = false;
+    els.name.focus();
+  });
+  els.cancel.addEventListener("click", () => (els.form.hidden = true));
+  els.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!els.name.value.trim()) return els.name.focus();
+    saveNew(els.name.value, els.saveAssetInput.checked);
+    els.form.hidden = true;
+  });
+  els.exportBtn.addEventListener("click", exportAll);
+  els.importBtn.addEventListener("click", () => els.file.click());
+  els.file.addEventListener("change", () => {
+    const f = els.file.files?.[0];
+    els.file.value = "";
+    if (f) importFile(f);
+  });
+
+  // aviso de "modificado": as configurações mudam em vários módulos sem um evento comum, então
+  // confere de novo (barato: ~50 chaves) logo depois de qualquer interação na página
+  let timer = null;
+  const recheck = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => (els.pop.hidden ? renderButton() : renderMenu()), 300);
+  };
+  for (const type of ["change", "input", "click", "pointerup", "keyup"]) document.addEventListener(type, recheck, true);
+}

@@ -12,6 +12,7 @@ import { createPriceChart } from "./chart/createChart.js";
 import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimContext, updateSimAvailability } from "./buySimulator.js";
 import { initAssetPicker } from "./assetPicker.js";
 import { initWatchlist } from "./watchlist.js";
+import { chartTimeframeSettled, initChartTemplates } from "./chartTemplates.js";
 import { initSignalsPanel, loadSignals } from "./signals/signalsPanel.js";
 import { buysOf, dcaComparison } from "./dca.js";
 import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQuote.js";
@@ -1617,6 +1618,9 @@ export function initPriceChartPanel() {
       renderInfo();
     }
   });
+
+  // templates do gráfico: no fim, depois que os módulos leram e fixaram as próprias chaves
+  initChartTemplates();
 }
 
 // Abre o gráfico de `asset` na aba "Gráfico de preço" (vindo da tabela de saldos ou do seletor)
@@ -1953,6 +1957,7 @@ async function loadChart({ keepWindow = false } = {}) {
   }
   const interval = view.interval;
   highlightInterval();
+  chartTimeframeSettled(); // templates: depois de aplicar um, a vela já está ajustada ao período
 
   try {
     // página mais recente e, se a janela começar antes dela, as anteriores (até MAX_CANDLES)

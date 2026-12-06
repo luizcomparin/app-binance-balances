@@ -1,0 +1,118 @@
+// Templates do gráfico de preço (public/components/price-chart/chartTemplates.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  applyPrefs,
+  isTemplateKey,
+  normalizeStore,
+  parseImport,
+  samePrefs,
+  snapshotPrefs,
+  uniqueName,
+} from "../../public/components/price-chart/chartTemplates.js";
+
+// localStorage de mentira (mesma interface usada pelo módulo)
+function fakeStorage(init = {}) {
+  const m = new Map(Object.entries(init));
+  return {
+    get length() {
+      return m.size;
+    },
+    key: (i) => [...m.keys()][i] ?? null,
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => m.set(k, String(v)),
+    removeItem: (k) => m.delete(k),
+    dump: () => Object.fromEntries(m),
+  };
+}
+
+test("isTemplateKey: entra pelo prefixo do gráfico, fora as exclusões", () => {
+  assert.ok(isTemplateKey("priceChartInterval"));
+  assert.ok(isTemplateKey("priceChartRsi"));
+  assert.ok(isTemplateKey("price-chart-drawings"));
+  assert.ok(isTemplateKey("priceChartCamadaNovaQualquer")); // camada futura entra sozinha
+  assert.ok(!isTemplateKey("priceChartAsset"));
+  assert.ok(!isTemplateKey("priceChartTemplates"));
+  assert.ok(!isTemplateKey("priceChartWatchlistOrder"));
+  assert.ok(!isTemplateKey("priceChartOrdersTab"));
+  assert.ok(!isTemplateKey("price-chart-draw-toolbar"));
+  assert.ok(!isTemplateKey("balances-simple-view"));
+  assert.ok(!isTemplateKey("pnlChartSort"));
+});
+
+test("snapshotPrefs: só as chaves do gráfico", () => {
+  const s = fakeStorage({
+    priceChartInterval: "4h",
+    "price-chart-drawings": '{"BTC":[]}',
+    priceChartAsset: "BTC",
+    pnlChartSort: "usdt",
+  });
+  assert.deepEqual(snapshotPrefs(s), { priceChartInterval: "4h", "price-chart-drawings": '{"BTC":[]}' });
+});
+
+test("applyPrefs: troca as chaves do gráfico e apaga as que o template não tem", () => {
+  const s = fakeStorage({
+    priceChartInterval: "4h",
+    priceChartRsiPane: "1",
+    priceChartAsset: "ETH",
+    priceChartWatchlistOrder: '["BTC"]',
+    pnlChartSort: "pctDesc",
+  });
+  applyPrefs(s, { priceChartInterval: "1w", priceChartAsset: "XRP", lixo: "x", priceChartMode: 3 });
+  assert.deepEqual(s.dump(), {
+    priceChartInterval: "1w",
+    priceChartAsset: "ETH", // moeda não vem das prefs
+    priceChartWatchlistOrder: '["BTC"]',
+    pnlChartSort: "pctDesc",
+  });
+});
+
+test("applyPrefs com {} = configurações de fábrica (template Padrão)", () => {
+  const s = fakeStorage({ priceChartInterval: "4h", "price-chart-drawings": "{}", priceChartAsset: "BTC" });
+  applyPrefs(s, {});
+  assert.deepEqual(s.dump(), { priceChartAsset: "BTC" });
+});
+
+test("samePrefs: ignora a ordem das chaves", () => {
+  assert.ok(samePrefs({ a: "1", b: "2" }, { b: "2", a: "1" }));
+  assert.ok(!samePrefs({ a: "1" }, { a: "2" }));
+  assert.ok(!samePrefs({ a: "1" }, { a: "1", b: "2" }));
+  assert.ok(samePrefs({}, null));
+});
+
+test("normalizeStore: tolera lixo e descarta ativo inexistente", () => {
+  assert.deepEqual(normalizeStore(null), { active: null, baseline: null, baselinePending: false, list: [] });
+  const s = normalizeStore({
+    active: "zzz",
+    list: [{ id: "a", name: " Swing ", prefs: { priceChartInterval: "1d", priceChartAsset: "BTC", x: "1" } }, { name: "" }, 5],
+  });
+  assert.equal(s.active, null);
+  assert.equal(s.list.length, 1);
+  assert.equal(s.list[0].name, "Swing");
+  assert.equal(s.list[0].asset, null);
+  assert.deepEqual(s.list[0].prefs, { priceChartInterval: "1d" });
+  assert.equal(normalizeStore({ active: "default", baselinePending: true }).active, "default");
+});
+
+test("uniqueName: numera nomes repetidos e reserva Padrão", () => {
+  const list = [{ id: "1", name: "Swing" }, { id: "2", name: "Swing (2)" }];
+  assert.equal(uniqueName("Swing", list), "Swing (3)");
+  assert.equal(uniqueName("swing", list, "1"), "swing"); // renomear o próprio
+  assert.equal(uniqueName("Padrão", []), "Padrão (2)");
+  assert.equal(uniqueName("  ", []), "Template");
+});
+
+test("parseImport: arquivo exportado, ids novos e nomes sem colisão", () => {
+  const file = JSON.stringify({
+    templates: [
+      { id: "x", name: "Swing", asset: "BTC", prefs: { priceChartInterval: "1w" } },
+      { id: "y", name: "Swing", prefs: {} },
+      { nome: "inválido" },
+    ],
+  });
+  const out = parseImport(file, [{ id: "1", name: "Swing" }]);
+  assert.deepEqual(out.map((t) => t.name), ["Swing (2)", "Swing (3)"]);
+  assert.equal(out[0].asset, "BTC");
+  assert.notEqual(out[0].id, "x");
+  assert.throws(() => parseImport("não é json", []));
+});

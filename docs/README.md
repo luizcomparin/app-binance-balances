@@ -94,6 +94,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [grafico-de-preco/liquidacoes-reais.md](funcionalidades/grafico-de-preco/liquidacoes-reais.md): `/liquidations` (Coinalyze).
 - [grafico-de-preco/fear-and-greed.md](funcionalidades/grafico-de-preco/fear-and-greed.md): `/fear-greed` (Alternative.me) e painel do Fear & Greed Index.
 - [grafico-de-preco/custo-de-mineracao.md](funcionalidades/grafico-de-preco/custo-de-mineracao.md): `/mining-cost` (mempool.space) e faixa do custo de mineração do BTC.
+- [grafico-de-preco/templates.md](funcionalidades/grafico-de-preco/templates.md): templates do gráfico (perfis salvos de configurações, exportar/importar).
 - [grafico-de-preco/watchlist-e-seletor.md](funcionalidades/grafico-de-preco/watchlist-e-seletor.md): lista lateral e seletor do título.
 - [grafico-de-preco/abas-de-ordens.md](funcionalidades/grafico-de-preco/abas-de-ordens.md): ordens abertas, histórico de ordens e de trades.
 
