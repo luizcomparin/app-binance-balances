@@ -3,6 +3,8 @@
 // Como no TradingView, são dois controles (regras em timeframe.js):
 //   - tamanho da vela (1h · 4h · D · S · M): redesenha mantendo a janela de tempo que está na tela;
 //   - período (7d, 30d, ..., Tudo, customizado): mostra essa janela e escolhe a vela recomendada.
+// primeiro import, de propósito: grava o template Padrão num navegador sem nada salvo antes de os outros lerem as chaves
+import { chartTimeframeSettled, initChartTemplates } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { BALANCES_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, TAB_CHANGED } from "../../core/events.js";
@@ -12,7 +14,6 @@ import { createPriceChart } from "./chart/createChart.js";
 import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimContext, updateSimAvailability } from "./buySimulator.js";
 import { initAssetPicker } from "./assetPicker.js";
 import { initWatchlist } from "./watchlist.js";
-import { chartTimeframeSettled, initChartTemplates } from "./chartTemplates.js";
 import { initSignalsPanel, loadSignals } from "./signals/signalsPanel.js";
 import { buysOf, dcaComparison } from "./dca.js";
 import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQuote.js";

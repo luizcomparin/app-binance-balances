@@ -68,7 +68,7 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 
 ## Persistência
 
-`priceChartMode`, `priceChartScale` (`"linear"`/`"log"`), `priceChartRange` (validado por `VALID_RANGE`) e `priceChartInterval` (validado por `VALID_INTERVALS`). Sem nada salvo, o padrão é **D + 1 ano**.
+`priceChartMode`, `priceChartScale` (`"linear"`/`"log"`), `priceChartRange` (validado por `VALID_RANGE`) e `priceChartInterval` (validado por `VALID_INTERVALS`). Sem nada salvo, o padrão é **D + 1 ano** (e, num navegador novo, o [template Padrão](templates.md) já grava velas, linear, D e 1 ano).
 
 ## Casos de borda
 

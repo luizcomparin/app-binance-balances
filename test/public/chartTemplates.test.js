@@ -8,6 +8,7 @@ import {
   normalizeStore,
   parseImport,
   samePrefs,
+  seedDefaultTemplate,
   snapshotPrefs,
   uniqueName,
 } from "../../public/components/price-chart/chartTemplates.js";
@@ -49,6 +50,23 @@ test("template Padrão: todas as chaves são aplicáveis e substituem as atuais"
     JSON.parse(DEFAULT_TEMPLATE_PREFS.priceChartIndicators).map((m) => [m.type, m.period, m.color, m.opacity]),
     [["EMA", 20, "#ff1f1f", 0.7], ["EMA", 50, "#ff7b00", 1], ["EMA", 200, "#ffdd00", 1]]
   );
+});
+
+test("seedDefaultTemplate: só num navegador sem configurações do gráfico nem templates", () => {
+  const s = fakeStorage({ priceChartAsset: "ETH", pnlChartSort: "usdt" });
+  assert.equal(seedDefaultTemplate(s), true);
+  assert.deepEqual(snapshotPrefs(s), DEFAULT_TEMPLATE_PREFS);
+  assert.equal(s.getItem("priceChartAsset"), "ETH");
+  const store = normalizeStore(JSON.parse(s.getItem("priceChartTemplates")));
+  assert.equal(store.active, "default");
+  assert.equal(store.baselinePending, true);
+  assert.equal(seedDefaultTemplate(s), false); // segunda carga: não mexe
+
+  for (const init of [{ priceChartInterval: "4h" }, { priceChartTemplates: '{"active":null,"list":[]}' }]) {
+    const used = fakeStorage(init);
+    assert.equal(seedDefaultTemplate(used), false);
+    assert.deepEqual(used.dump(), init);
+  }
 });
 
 test("snapshotPrefs: só as chaves do gráfico", () => {

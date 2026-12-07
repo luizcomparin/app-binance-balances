@@ -22,7 +22,7 @@ O menu tem:
   - camadas: preço médio dinâmico, ordens abertas, ordens realizadas, Volume, RSI, Liquidações (painel) e Fear & Greed Index;
   - indicadores: EMA 20 (`#ff1f1f`, 70%), EMA 50 (`#ff7b00`, 100%) e EMA 200 (`#ffdd00`, 100%).
 
-  O resto fica no padrão de cada módulo. Um navegador sem nada salvo **não** recebe o Padrão sozinho: abre com o padrão dos módulos (linha, sem RSI, sem médias) até o template ser aplicado.
+  O resto fica no padrão de cada módulo. Um navegador **sem nenhuma configuração do gráfico nem templates salvos** já abre com o Padrão ativo: `seedDefaultTemplate` grava as chaves quando `chartTemplates.js` carrega. Por isso ele precisa ser o **primeiro import** de `PriceChartPanel.js` (os outros módulos leem as próprias chaves ao serem importados). Quem já tem algo salvo não é afetado.
 - **Templates salvos:** clicar aplica o template (a página recarrega). O ativo tem ✓ e, se mudou, a etiqueta "modificado". Por linha:
   - 📌 **moeda fixa:** desligado por padrão. Clicar fixa a moeda aberta agora, e o template passa a trocar para ela ao ser aplicado. Clicar de novo solta.
   - ✎ renomear e ✕ excluir. Excluir não muda o gráfico atual.
@@ -34,7 +34,7 @@ Ao aplicar outro template com o ativo modificado, aparece uma confirmação ante
 ## Página (front)
 
 - `chartTemplates.js`:
-  - funções puras (testadas): `isTemplateKey`, `snapshotPrefs`, `applyPrefs`, `samePrefs`, `normalizeStore`, `uniqueName`, `parseImport`, `exportPayload`;
+  - funções puras (testadas): `isTemplateKey`, `snapshotPrefs`, `applyPrefs`, `seedDefaultTemplate`, `samePrefs`, `normalizeStore`, `uniqueName`, `parseImport`, `exportPayload`;
   - menu: `initChartTemplates()`, chamado no fim de `initPriceChartPanel`;
   - `chartTimeframeSettled()`, chamado pelo `loadChart` (ver abaixo).
 - DOM (`PriceChartPanel.html`): `#price-chart-templates-wrap`, `-btn`, `-label`, `-dot`, `-quick-save`, `#price-chart-templates` (menu), `-list`, `-new`, `-form`, `-name`, `-asset`, `-export`, `-import`, `-file`.

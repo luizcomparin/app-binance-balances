@@ -76,6 +76,17 @@ export function applyPrefs(storage, prefs) {
   }
 }
 
+// navegador sem nenhuma configuração do gráfico nem templates: começa com o "Padrão" ativo
+export function seedDefaultTemplate(storage) {
+  if (storage.getItem(TEMPLATES_STORAGE_KEY) !== null || templateKeysIn(storage).length) return false;
+  applyPrefs(storage, DEFAULT_TEMPLATE_PREFS);
+  storage.setItem(
+    TEMPLATES_STORAGE_KEY,
+    JSON.stringify({ active: DEFAULT_TEMPLATE_ID, baseline: null, baselinePending: true, list: [] })
+  );
+  return true;
+}
+
 export function samePrefs(a, b) {
   const ka = Object.keys(a || {}).sort();
   const kb = Object.keys(b || {}).sort();
@@ -188,6 +199,12 @@ function currentAsset() {
     return null;
   }
 }
+
+// roda ao carregar o módulo: os demais módulos do gráfico leem as próprias chaves ao serem importados,
+// por isso este é o primeiro import do PriceChartPanel.js
+try {
+  seedDefaultTemplate(localStorage);
+} catch {} // armazenamento bloqueado (ou testes no Node): segue com o padrão de cada módulo
 
 // ---------------------------------------------------------------------------
 // menu "Template" na barra do gráfico
