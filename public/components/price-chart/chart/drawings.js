@@ -7,6 +7,7 @@
 //   - Del/Backspace apaga o selecionado; Esc cancela o desenho em andamento ou tira a seleção;
 //   - Ctrl+Z desfaz e Ctrl+Y (ou Ctrl+Shift+Z) refaz criar, apagar, mover e editar (histórico por moeda,
 //     só na memória: recarregar a página zera o histórico, os desenhos continuam salvos);
+//   - Ctrl+C copia o selecionado e Ctrl+V cola onde está o mouse, inclusive em outra moeda (em proporção, %);
 //   - os pontos são guardados pelo instante (ms) e preço: valem em qualquer tamanho de vela e
 //     continuam no lugar quando o histórico antigo é carregado; salvos no navegador por moeda;
 //   - escala logarítmica: as linhas continuam retas na tela (entre os dois pontos), o canal feito nela
@@ -22,6 +23,8 @@ const HANDLE_FILL = "#0b1024";
 const HIT = 6; // px: distância do mouse a uma linha para pegar o desenho
 const HANDLE_HIT = 8;
 const HANDLE_R = 5;
+const PASTE_NEAR = 10; // px: cópia a menos disso de um desenho igual ficaria escondida em cima dele...
+const PASTE_NUDGE = 20; // ...então é afastada em passos deste tamanho
 const STORAGE_KEY = "price-chart-drawings";
 const VISIBLE_KEY = "price-chart-drawings-visible"; // olho da barra: "0" = desenhos ocultos
 
@@ -63,6 +66,26 @@ function insidePolygon(p, poly) {
   return inside;
 }
 
+// preço do meio do desenho (na escala log, o meio da tela é a média geométrica)
+export function midPrice(points, log) {
+  const prices = points.map((p) => p.price);
+  const lo = Math.min(...prices);
+  const hi = Math.max(...prices);
+  return log ? Math.sqrt(lo * hi) : (lo + hi) / 2;
+}
+
+/**
+ * Cópia do desenho com o preço do meio em `price`.
+ * log: escala atual do gráfico; ratio: desloca em proporção (%), e não em preço
+ */
+export function copyAtPrice(d, price, { log = false, ratio = false } = {}) {
+  const copy = structuredClone(d);
+  const mid = midPrice(d.points, log);
+  for (const p of copy.points) p.price = ratio ? p.price * (price / mid) : p.price + (price - mid);
+  if (ratio && copy.type === "channel" && !copy.log) copy.dp *= price / mid; // dp em preço acompanha a proporção
+  return copy;
+}
+
 function validDrawing(d) {
   const tool = d && TOOLS[d.type];
   if (!tool || !Array.isArray(d.points) || d.points.length !== tool.stored) return false;
@@ -96,6 +119,8 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
   let tool = null;
   let draft = null; // desenho em andamento: { type, points, cursor }
   let drag = null;
+  let mouse = null; // última posição do mouse no gráfico (px), para colar ali; null = fora dele
+  let clipboard = null; // desenho copiado: { asset, drawing } (só na memória; vale ao trocar de moeda)
   let requestUpdate = null;
   let visible = true;
   const histories = new Map(); // moeda -> histórico de desfazer/refazer (createUndoHistory)
@@ -464,6 +489,73 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     redraw();
   }
 
+  const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+  // seleciona o desenho e desfaz a seleção de texto da página, para o Ctrl+C ser dele
+  function select(id) {
+    selected = id;
+    window.getSelection()?.removeAllRanges();
+  }
+
+  // ---------------------------------------------------------------------------
+  // copiar / colar
+  // ---------------------------------------------------------------------------
+
+  function copy() {
+    const d = items.find((it) => it.id === selected);
+    if (!d) return false;
+    clipboard = { asset, drawing: structuredClone(d) };
+    return true;
+  }
+
+  // meio do desenho: índice da vela (fracionário) e posição em px
+  const midIdx = (d) => d.points.reduce((sum, p) => sum + msToIdx(p.ms), 0) / d.points.length;
+  function midXY(d) {
+    const x = idxToX(midIdx(d));
+    const y = getSeries().priceToCoordinate(midPrice(d.points, logScale()));
+    return x === null || y === null ? null : { x, y };
+  }
+
+  // cola com o meio do desenho no mouse; com o mouse fora do gráfico, junto do original (mesma moeda e
+  // original à vista) ou no meio do gráfico
+  function paste() {
+    const pane = chart.paneSize(0);
+    if (!clipboard || drag || !asset || !ready() || !pane) return;
+    const { drawing } = clipboard;
+    const sameAsset = clipboard.asset === asset;
+    const log = logScale();
+    const origin = sameAsset ? midXY(drawing) : null;
+    const at = { ...[mouse, origin].find((p) => p && inPane(p)) ?? { x: pane.width / 2, y: pane.height / 2 } };
+
+    // não deixa a cópia escondida em cima de um desenho igual (ex.: Ctrl+V repetido): afasta para o lado com espaço
+    const others = items.filter((d) => d.type === drawing.type).map(midXY).filter(Boolean);
+    const covers = (o) => Math.abs(o.y - at.y) < PASTE_NEAR && (drawing.type === "hline" || Math.abs(o.x - at.x) < PASTE_NEAR);
+    const dx = at.x > pane.width / 2 ? -PASTE_NUDGE : PASTE_NUDGE;
+    const dy = at.y > pane.height / 2 ? -PASTE_NUDGE : PASTE_NUDGE;
+    while (others.some(covers)) {
+      at.x += dx;
+      at.y += dy;
+    }
+
+    const logical = ts().coordinateToLogical(at.x);
+    const price = getSeries().coordinateToPrice(at.y);
+    if (logical === null || price === null) return;
+    // outra moeda: em proporção, porque a diferença em preço não faz sentido nela
+    const d = copyAtPrice(drawing, price, { log, ratio: log || !sameAsset });
+    const di = Math.round(logical - midIdx(drawing));
+    for (const p of d.points) p.ms = idxToMs(msToIdx(p.ms) + di);
+    d.id = newId();
+    if (!validDrawing(d)) return;
+
+    if (tool) setTool(null);
+    record(snapshot());
+    items.push(d);
+    select(d.id);
+    save();
+    if (!visible) setVisible(true);
+    else redraw();
+  }
+
   // ---------------------------------------------------------------------------
   // mouse e teclado
   // ---------------------------------------------------------------------------
@@ -476,7 +568,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
 
   function finishDraft() {
     const pts = draft.points;
-    const d = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, type: draft.type };
+    const d = { id: newId(), type: draft.type };
     if (d.type === "channel") {
       d.points = pts.slice(0, 2);
       setOffset(d, channelOffset(pts[0], pts[1], pts[2]));
@@ -485,7 +577,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     }
     record(snapshot());
     items.push(d);
-    selected = d.id;
+    select(d.id);
     save();
     setTool(null);
   }
@@ -531,7 +623,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
       if (!hit) return;
       e.preventDefault();
       e.stopPropagation();
-      selected = hit.d.id;
+      select(hit.d.id);
       drag = {
         d: hit.d,
         handle: hit.handle,
@@ -591,6 +683,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
 
   // mouse em cima de um desenho: mostra as bolinhas e o cursor de mão
   container.addEventListener("pointermove", (e) => {
+    mouse = local(e);
     if (drag || tool || !ready()) return;
     const pt = local(e);
     const hit = inPane(pt) ? hitTest(pt) : null;
@@ -606,6 +699,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     }
   });
   container.addEventListener("pointerleave", () => {
+    mouse = null;
     container.classList.remove("is-draw-hover", "is-draw-resize-ns", "is-draw-resize-ew");
     if (hovered !== null && !drag) {
       hovered = null;
@@ -629,6 +723,17 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
       e.preventDefault();
       if (key === "y" || e.shiftKey) redo();
       else undo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (key === "c" || key === "v")) {
+      if (!container.getClientRects().length) return; // aba do gráfico de preço fechada
+      if (key === "c") {
+        // texto selecionado na página: o Ctrl+C continua sendo do navegador
+        if (!window.getSelection()?.toString() && copy()) e.preventDefault();
+      } else if (clipboard) {
+        e.preventDefault();
+        if (!e.repeat) paste(); // tecla segurada cola uma vez só
+      }
       return;
     }
     if ((e.key === "Delete" || e.key === "Backspace") && drafting()) {

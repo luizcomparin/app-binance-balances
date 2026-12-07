@@ -1,6 +1,6 @@
 ---
 titulo: Ferramentas de desenho e régua de medição
-resumo: Linha de tendência, raio, horizontal, retângulo, canal paralelo e medição de preço, salvos por moeda, com desfazer/refazer (Ctrl+Z/Ctrl+Y); régua temporária com Shift+clique mostrando variação, velas, tempo e volume.
+resumo: Linha de tendência, raio, horizontal, retângulo, canal paralelo e medição de preço, salvos por moeda, com copiar/colar (Ctrl+C/Ctrl+V) e desfazer/refazer (Ctrl+Z/Ctrl+Y); régua temporária com Shift+clique mostrando variação, velas, tempo e volume.
 arquivos: [public/components/price-chart/chart/drawings.js, public/components/price-chart/chart/undoHistory.js, public/components/price-chart/chart/drawingToolbar.js, public/components/price-chart/chart/measureTool.js, public/components/price-chart/chart/createChart.js]
 rotas: []
 eventos: []
@@ -30,9 +30,15 @@ Uso:
 - **Del/Backspace** apaga o selecionado (ignorado dentro de inputs). **Esc** cancela o desenho em andamento ou tira a seleção.
 - **Ctrl+Z** desfaz e **Ctrl+Y** (ou **Ctrl+Shift+Z**; no Mac, Cmd) refaz: criar, apagar, mover pelo corpo e editar pelas bolinhas (inclusive a largura do canal). Também pelos botões **↶ ↷** da barra (`.lwc-draw-undo`/`.lwc-draw-redo`), esmaecidos quando não há passo. Detalhes:
   - O histórico é **por moeda** (`histories`, um `createUndoHistory` de `chart/undoHistory.js` para cada) e **só na memória**: recarregar a página zera o histórico, mas os desenhos continuam salvos. Limite de 100 passos (`UNDO_LIMIT`).
-  - Cada passo é uma cópia inteira de `items` (`snapshot()`, com `structuredClone`) de antes da mudança, gravada por `record()` em `finishDraft`, `remove` e no fim do arraste. O arraste guarda a cópia no `pointerdown` (`drag.before`) e só grava se algo mudou (`drag.moved`): um clique para selecionar não vira passo. Qualquer mudança nova apaga o refazer.
+  - Cada passo é uma cópia inteira de `items` (`snapshot()`, com `structuredClone`) de antes da mudança, gravada por `record()` em `finishDraft`, `paste`, `remove` e no fim do arraste. O arraste guarda a cópia no `pointerdown` (`drag.before`) e só grava se algo mudou (`drag.moved`): um clique para selecionar não vira passo. Qualquer mudança nova apaga o refazer.
   - Desfazer ou refazer (`restore()`) troca `items`, salva em `price-chart-drawings`, mantém a seleção se o desenho ainda existe e volta a exibir os desenhos se o olho os tinha ocultado.
   - Com um desenho pela metade, Ctrl+Z só cancela esse desenho; durante um arraste, nada acontece. As teclas são ignoradas dentro de inputs e com a aba do gráfico de preço fechada (`container.getClientRects()` vazio), para não desfazer o que não se vê.
+- **Ctrl+C** copia o desenho selecionado e **Ctrl+V** cola (no Mac, Cmd). Detalhes:
+  - A cópia entra com o **meio do desenho no mouse** e já selecionada. Com o mouse fora do gráfico, entra ao lado do original (mesma moeda e original à vista) ou no meio do gráfico. Se fosse cair em cima de um desenho do mesmo tipo (Ctrl+V repetido, por exemplo), é afastada em passos de 20 px (`PASTE_NUDGE`).
+  - Vale entre moedas: copie numa, troque de moeda e cole. Em **outra moeda** ou na **escala log**, a altura do desenho é mantida em proporção (%); na mesma moeda em escala linear, em preço (`copyAtPrice`, testada em `test/public/drawings.test.js`). No tempo, o desenho anda em velas inteiras.
+  - O desenho copiado (`clipboard`) fica **só na memória** da página: não usa a área de transferência do sistema e some ao recarregar.
+  - Colar é um passo do Ctrl+Z, cancela um desenho pela metade e volta a exibir os desenhos se o olho os tinha ocultado. Segurar Ctrl+V cola uma vez só.
+  - As teclas são ignoradas dentro de inputs e com a aba do gráfico fechada. Com texto selecionado na página, o Ctrl+C continua copiando o texto; selecionar um desenho (`select()`) desfaz a seleção de texto.
 - Depois do primeiro ponto de um desenho, **botão direito**, **Esc** ou **Del/Backspace** cancelam o desenho em andamento (sem apagar o selecionado) e a ferramenta volta ao cursor (`drafting()` em `drawings.js`).
 - Os pontos são guardados como `{ ms, price }` (instante, não índice). Por isso valem em qualquer tamanho de vela e não se deslocam quando o histórico antigo carrega. Antes ou depois dos dados, o índice é extrapolado pela duração da vela.
 - O desenho é feito num primitive anexado à série principal (`drawings.primitive`).
@@ -74,3 +80,4 @@ Uso:
 6. Clique no olho da barra: todos os desenhos somem (e as etiquetas das horizontais no eixo); recarregue (continuam ocultos); escolha uma ferramenta: voltam a aparecer.
 7. Desenhe uma linha horizontal e um retângulo, arraste o retângulo e apague a linha com Del. Aperte Ctrl+Z três vezes: a linha volta (com a etiqueta no eixo), o retângulo volta ao lugar e depois some. Ctrl+Y (e o botão ↷) refaz tudo. Os botões ↶ ↷ ficam esmaecidos quando não há passo. Troque de moeda: o histórico é o dela; volte e o da anterior continua lá. Clicar num desenho sem arrastar não cria passo. Com um desenho pela metade, Ctrl+Z só cancela o desenho. Dentro de um campo de texto e em outra aba, Ctrl+Z não mexe nos desenhos.
 8. Desenhe um retângulo e passe o mouse: aparecem 8 bolinhas (cantos e meio das arestas); nas do meio o cursor vira seta vertical (cima/baixo) ou horizontal (lados). Arraste a do meio de cima: só a altura muda; arraste a do meio da direita: só a largura muda. Ctrl+Z desfaz.
+9. Selecione um retângulo, aperte Ctrl+C, leve o mouse para outro ponto e aperte Ctrl+V: a cópia aparece centrada no mouse. Ctrl+V de novo sem mexer o mouse: a nova cópia fica ao lado. Troque para uma moeda de preço bem diferente e cole: o retângulo tem a mesma altura em %. Ctrl+Z desfaz cada colagem. Repita com um canal em **Log** (continua paralelo) e com uma linha horizontal (a etiqueta aparece no eixo).

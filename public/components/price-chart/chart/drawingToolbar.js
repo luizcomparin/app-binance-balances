@@ -32,7 +32,7 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
   const bar = document.createElement("div");
   bar.className = "lwc-draw-toolbar";
   bar.innerHTML =
-    `<span class="lwc-draw-grip" title="Arraste para mover · Del apaga o desenho selecionado · Esc cancela · Ctrl+Z desfaz · Ctrl+Y refaz"></span>` +
+    `<span class="lwc-draw-grip" title="Arraste para mover · Del apaga o desenho selecionado · Esc cancela · Ctrl+C copia · Ctrl+V cola · Ctrl+Z desfaz · Ctrl+Y refaz"></span>` +
     `<button type="button" class="lwc-draw-eye" aria-pressed="false"></button>` +
     `<button type="button" class="lwc-draw-undo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>${UNDO_SVG}</button>` +
     `<button type="button" class="lwc-draw-redo" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled>${REDO_SVG}</button>` +
