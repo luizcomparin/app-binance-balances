@@ -3,6 +3,32 @@ import { formatPrice } from "../../../core/format.js";
 import { AVG_HELP } from "./overlays.js";
 import { miningCostHelp } from "./miningCost.js";
 
+const HIDDEN_STORAGE_KEY = "priceChartLegendHidden";
+const TOGGLE_KEYS = ["avg", "avgSell", "breakeven", "myBuys", "mySells", "openBuys", "openSells"];
+
+// itens escondidos pela legenda: { avg: false, myBuys: true, ... } (salvo como a lista dos escondidos)
+export function readHiddenItems() {
+  let saved = [];
+  try {
+    const list = JSON.parse(localStorage.getItem(HIDDEN_STORAGE_KEY) || "[]");
+    if (Array.isArray(list)) saved = list;
+  } catch {
+    // sem armazenamento ou JSON inválido: tudo visível
+  }
+  return Object.fromEntries(TOGGLE_KEYS.map((key) => [key, saved.includes(key)]));
+}
+
+export function saveHiddenItems(hidden) {
+  const list = TOGGLE_KEYS.filter((key) => hidden[key]);
+  try {
+    // tudo visível = sem chave, como no padrão (o template ativo não fica "modificado" à toa)
+    if (list.length) localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(list));
+    else localStorage.removeItem(HIDDEN_STORAGE_KEY);
+  } catch {
+    // sem armazenamento: vale só até recarregar
+  }
+}
+
 /**
  * Liga a legenda ao elemento. handlers = { onToggle(key), onFit() }
  * Devolve render(opts, hidden) para redesenhar quando os dados mudam.

@@ -11,7 +11,7 @@ import {
   offscreenSummary,
   visibleMyOrders,
 } from "./overlays.js";
-import { createLegend } from "./legend.js";
+import { createLegend, readHiddenItems, saveHiddenItems } from "./legend.js";
 import { maColor, maLabel, movingAverage } from "./movingAverage.js";
 import { BandFill, bollinger } from "./bollinger.js";
 import { alignMiningCost, MINING_COLOR, MINING_FILL } from "./miningCost.js";
@@ -69,7 +69,7 @@ export function createPriceChart(els, handlers = {}) {
     precision: 4, // casas decimais do eixo (definidas pela grandeza do preço)
     timeVisible: null, // eixo de tempo mostrando horas (velas intradiárias)
     opts: null,
-    hidden: { avg: false, avgSell: false, breakeven: false, myBuys: false, mySells: false, openBuys: false, openSells: false },
+    hidden: readHiddenItems(), // itens escondidos pela legenda (salvos no navegador)
     priceFormat: null, // formato do eixo (as médias móveis usam o mesmo)
     inds: new Map(), // indicadores: id -> { series: [...], fill?, points, key, times, values }
     mining: null, // faixa do custo de mineração: { series: [baixa, alta], fill, points, data }
@@ -212,6 +212,7 @@ export function createPriceChart(els, handlers = {}) {
     onToggle(key) {
       if (!s.opts) return;
       s.hidden[key] = !s.hidden[key];
+      saveHiddenItems(s.hidden);
       drawOverlays();
       updateOffscreen();
     },

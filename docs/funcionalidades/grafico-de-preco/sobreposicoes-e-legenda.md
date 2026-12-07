@@ -4,7 +4,7 @@ resumo: Linhas de preço (médios, projetados, faixa, DCA, ordens abertas), marc
 arquivos: [public/components/price-chart/chart/overlays.js, public/components/price-chart/chart/legend.js, public/components/price-chart/chart/tooltip.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/holding.js]
 rotas: [GET /executed-orders, GET /orders/:asset, GET /positions]
 eventos: [POSITIONS_UPDATED]
-storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders]
+storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceChartLegendHidden]
 ---
 
 # Sobreposições, legenda e tooltip
@@ -35,7 +35,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders]
 ## Legenda (`legend.js`)
 
 - Fica na barra superior do gráfico. Mostra os valores dos médios, com explicação no hover (`AVG_HELP` para os médios dinâmicos, o empate do ciclo e o fixo; texto próprio em `legend.js` para "Médio após compras abertas", "Médio após vendas abertas" e "Médio mensal fixo").
-- Itens clicáveis (liga/desliga, guardados em `s.hidden`, sem persistência): `avg`, `avgSell`, `breakeven` (médios dinâmicos e empate do ciclo), `myBuys`, `mySells`, `openBuys` e `openSells`. Os três primeiros mantêm a explicação no hover, com o aviso de clique no fim. Escondida, a linha some do gráfico (com a etiqueta) e sai do cálculo do eixo automático; o item continua na legenda, riscado.
+- Itens clicáveis (liga/desliga, guardados em `s.hidden` e salvos em `priceChartLegendHidden` por `readHiddenItems`/`saveHiddenItems`; valem para todas as moedas e entram nos templates): `avg`, `avgSell`, `breakeven` (médios dinâmicos e empate do ciclo), `myBuys`, `mySells`, `openBuys` e `openSells`. Os três primeiros mantêm a explicação no hover, com o aviso de clique no fim. Escondida, a linha some do gráfico (com a etiqueta) e sai do cálculo do eixo automático; o item continua na legenda, riscado.
 - Mostra a nota "● tamanho = valor" quando há 4 ou mais ordens.
 
 ## Tooltip (`tooltip.js` + crosshair em `createChart.js`)
@@ -67,7 +67,7 @@ Com o **simulador de compra ligado**, a caixa do simulador (`simTooltipHtml`) ap
 1. Abra uma moeda com trades: aparecem as bolinhas.
 2. Passe o mouse sobre uma bolinha (detalhes) e sobre a etiqueta "Preço médio dinâmico de compra" (explicação).
 3. Clique em "Compras realizadas" na legenda: as bolinhas de compra somem.
-   - Clique em "Preço médio dinâmico de compra", "de venda" e "Preço de empate do ciclo": cada linha some, o item fica riscado e o eixo se reajusta; outro clique traz de volta.
+   - Clique em "Preço médio dinâmico de compra", "de venda" e "Preço de empate do ciclo": cada linha some, o item fica riscado e o eixo se reajusta; outro clique traz de volta. Esconda alguns itens e recarregue a página: continuam escondidos.
    - Troque o tamanho de vela (ex.: 4h → D → S) com volume e indicadores ligados: as bolinhas continuam sobre as velas das datas das ordens, sem precisar clicar na legenda.
 4. Com ordens abertas fora da faixa visível, aparece o resumo ↑/↓.
 5. Numa moeda com vendas no ciclo atual, aparece a linha turquesa "Preço de empate do ciclo", com o mesmo valor do tooltip do Saldo; numa moeda sem vendas no ciclo, ela não aparece.
