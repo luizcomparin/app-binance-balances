@@ -4,7 +4,7 @@
 // Só entram moedas com preço médio conhecido (sem o USDT).
 import { state } from "../../core/state.js";
 import { on, POSITIONS_UPDATED } from "../../core/events.js";
-import { AXIS_TICKS, brlOf, createTopToggle, fitBarHeight, fmt2, GRID, LABEL_TICKS, openOnClick, pct1, TOOLTIP_STYLE } from "./chartUtils.js";
+import { AXIS_TICKS, brlOf, createTopToggle, drawSignedLabel, fitBarHeight, fmt2, GRID, LABEL_TICKS, openOnClick, pct1, TOOLTIP_STYLE } from "./chartUtils.js";
 
 const TOP = 15;
 const GAIN = "rgba(82, 255, 168, 0.75)";
@@ -96,11 +96,11 @@ export function renderStatus(ids = ["pnlChartStatus", "costChartStatus"]) {
   }
 }
 
-// escreve o valor no fim de cada barra (direita no lucro, esquerda no prejuízo)
+// escreve o valor no fim de cada barra
 const pnlLabels = {
   id: "pnlLabels",
   afterDatasetsDraw(chart, _args, opts) {
-    const { ctx, scales } = chart;
+    const { ctx } = chart;
     ctx.save();
     ctx.font = "600 12px Manrope, sans-serif";
     ctx.textBaseline = "middle";
@@ -108,11 +108,7 @@ const pnlLabels = {
       const p = opts.items[i];
       if (!p) return;
       const text = `${p.unrealizedPnlUSDT >= 0 ? "+" : ""}${fmt2(p.unrealizedPnlUSDT)} (${pct1(p.unrealizedPnlPct ?? 0)})`;
-      const end = scales.x.getPixelForValue(chart.data.datasets[0].data[i]); // ponta da barra (USDT ou %)
-      const gain = p.unrealizedPnlUSDT >= 0;
-      ctx.fillStyle = gain ? "#52ffa8" : "#ff7272";
-      ctx.textAlign = gain ? "left" : "right";
-      ctx.fillText(text, end + (gain ? 8 : -8), bar.y);
+      drawSignedLabel(chart, text, chart.data.datasets[0].data[i], bar.y); // ponta da barra: USDT ou %
     });
     ctx.restore();
   },
@@ -134,6 +130,7 @@ function renderPnlChart() {
   // tamanho da barra: P&L em USDT ou % de valorização, conforme a ordem escolhida
   const byPct = pnlSort.value !== "usdt";
   const valueOf = (p) => (byPct ? (p.unrealizedPnlPct ?? 0) : p.unrealizedPnlUSDT);
+  const oneSided = items.every((p) => valueOf(p) >= 0) || items.every((p) => valueOf(p) <= 0);
 
   pnlChart?.destroy();
   pnlChart = new Chart(canvas, {
@@ -177,7 +174,7 @@ function renderPnlChart() {
       },
       scales: {
         x: {
-          grace: "30%", // espaço para o valor escrito nas pontas
+          grace: oneSided ? "45%" : "30%", // espaço para o valor escrito nas pontas (maior se todas vão para o mesmo lado)
           grid: { ...GRID, color: (c) => (c.tick.value === 0 ? "rgba(255, 255, 255, 0.25)" : GRID.color) },
           ticks: byPct ? PCT_TICKS : AXIS_TICKS,
         },

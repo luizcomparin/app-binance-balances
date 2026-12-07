@@ -1,7 +1,7 @@
 import { state } from "../../core/state.js";
 
 import { BALANCES_UPDATED, on, POSITIONS_UPDATED } from "../../core/events.js";
-import { AXIS_TICKS, brlOf, fmt2, openOnClick, pct1 } from "./chartUtils.js";
+import { AXIS_TICKS, brlOf, drawSignedLabel, fmt2, openOnClick, pct1 } from "./chartUtils.js";
 import { createSortButtons, initPnlCharts, PCT_TICKS, positionsByPct, renderStatus } from "./pnlCharts.js";
 
 let walletChart = null;
@@ -193,18 +193,7 @@ const barValueLabels = {
       const item = opts.items[i];
       if (!item) return;
       if (item.gain !== null) {
-        const up = item.gain >= 0;
-        ctx.fillStyle = up ? "#52ffa8" : "#ff7272";
-        const label = `${fmt2(item.total)} USDT (${pct1(item.gain)})`;
-        const { left, right } = chart.chartArea;
-        const need = ctx.measureText(label).width + 8;
-        const room = Math.abs((up ? right : left) - scales.x.getPixelForValue(item.gain));
-        const otherSide = Math.abs((up ? left : right) - scales.x.getPixelForValue(0));
-        // não cabe depois da ponta da barra: escreve do outro lado do zero, vazio nesta linha (se couber lá)
-        const fits = room >= need || otherSide < need;
-        const toRight = up === fits;
-        ctx.textAlign = toRight ? "left" : "right";
-        ctx.fillText(label, scales.x.getPixelForValue(fits ? item.gain : 0) + (toRight ? 8 : -8), bar.y);
+        drawSignedLabel(chart, `${fmt2(item.total)} USDT (${pct1(item.gain)})`, item.gain, bar.y);
         return;
       }
       const text = `${fmt2(item.total)} USDT · ${item.pct.toFixed(1).replace(".", ",")}%`;

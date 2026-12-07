@@ -31,7 +31,7 @@ Clicar numa fatia, barra ou item da legenda abre a moeda no gráfico de preço (
   - `initPnlCharts()` cria dois `createTopToggle`, dois `createSortButtons` (botões de ordem; o id do grupo é também a chave de `localStorage`) e escuta `POSITIONS_UPDATED`.
   - Usa `positionsWithCost()`, que pega de `state.positions` só as moedas com custo e valor de mercado.
   - Enquanto carrega ou em caso de erro, mostra `#pnlChartStatus` e `#costChartStatus`.
-- `chartUtils.js` tem os estilos compartilhados (`TOOLTIP_STYLE`, `AXIS_TICKS`, `GRID`) e as funções `fmt2`, `brlOf`, `pct1`, `fitBarHeight`, `createTopToggle` e `openOnClick(assetAt)` (clique + cursor de mão).
+- `chartUtils.js` tem os estilos compartilhados (`TOOLTIP_STYLE`, `AXIS_TICKS`, `GRID`) e as funções `fmt2`, `brlOf`, `pct1`, `fitBarHeight`, `createTopToggle`, `drawSignedLabel` (texto na ponta das barras de lucro/prejuízo; se não couber, vai para o outro lado do zero) e `openOnClick(assetAt)` (clique + cursor de mão).
 - Ids: `#walletChart`, `#walletLegend`, `#walletBarChart`, `#walletBarWrap`, `#walletBarToggle`, `#walletBarSort`, `#walletBarStatus`, `#pnlChart`, `#pnlChartWrap`, `#pnlChartToggle`, `#pnlChartSort`, `#pnlChartStatus`, `#costChart`, `#costChartWrap`, `#costChartToggle`, `#costChartSort`, `#costChartStatus`.
 - Cada render faz `chart.destroy()` e cria de novo.
 

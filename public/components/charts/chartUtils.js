@@ -19,6 +19,25 @@ export const AXIS_TICKS = { color: "#9bb0d6", font: { size: 11, family: "Manrope
 export const LABEL_TICKS = { color: "#e5ecff", font: { size: 12, family: "Manrope", weight: "600" } };
 export const GRID = { color: "rgba(255, 255, 255, 0.05)" };
 
+/**
+ * Escreve o texto depois da ponta de uma barra que sai do zero (lucro à direita, verde; prejuízo à esquerda,
+ * vermelho). Se não couber ali, vai para o outro lado do zero, vazio naquela linha (se couber lá).
+ */
+export function drawSignedLabel(chart, text, value, y) {
+  const { ctx, scales, chartArea } = chart;
+  const up = value >= 0;
+  const end = scales.x.getPixelForValue(value);
+  const zero = scales.x.getPixelForValue(0);
+  const need = ctx.measureText(text).width + 8;
+  const room = up ? chartArea.right - end : end - chartArea.left;
+  const otherSide = up ? zero - chartArea.left : chartArea.right - zero;
+  const fits = room >= need || otherSide < need;
+  const toRight = up === fits;
+  ctx.fillStyle = up ? "#52ffa8" : "#ff7272";
+  ctx.textAlign = toRight ? "left" : "right";
+  ctx.fillText(text, (fits ? end : zero) + (toRight ? 8 : -8), y);
+}
+
 // altura do gráfico de barras horizontais conforme a quantidade de barras (~28px cada)
 export function fitBarHeight(wrapId, count, perBar = 28) {
   const wrap = document.getElementById(wrapId);
