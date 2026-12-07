@@ -230,12 +230,8 @@ function renderMenu() {
       ${pin}${tools}
     </li>`;
   };
-  const custom = store.list.find((t) => t.id === store.active);
   els.list.innerHTML =
     item({ id: DEFAULT_TEMPLATE_ID, name: `${DEFAULT_TEMPLATE_NAME} (fábrica)` }, true) + store.list.map((t) => item(t, false)).join("");
-  els.overwrite.hidden = !custom;
-  els.overwrite.disabled = !modified;
-  els.overwrite.textContent = custom ? `Salvar mudanças em "${custom.name}"` : "";
   els.saveAsset.textContent = asset ? `Abrir sempre em ${asset}` : "Abrir sempre na moeda atual";
   els.saveAssetWrap.hidden = !asset;
   renderButton();
@@ -391,7 +387,6 @@ export function initChartTemplates() {
     quickSave: document.getElementById("price-chart-templates-quick-save"),
     pop: document.getElementById("price-chart-templates"),
     list: document.getElementById("price-chart-templates-list"),
-    overwrite: document.getElementById("price-chart-templates-overwrite"),
     newBtn: document.getElementById("price-chart-templates-new"),
     form: document.getElementById("price-chart-templates-form"),
     name: document.getElementById("price-chart-templates-name"),
@@ -415,7 +410,6 @@ export function initChartTemplates() {
     if (e.key === "Escape" && !els.pop.hidden) setOpen(false);
   });
   els.list.addEventListener("click", onListClick);
-  els.overwrite.addEventListener("click", overwriteActive);
   els.quickSave.addEventListener("click", quickSave);
   els.newBtn.addEventListener("click", () => {
     els.form.hidden = false;

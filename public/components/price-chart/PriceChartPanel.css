@@ -1137,6 +1137,7 @@
 
 /* atalho de salvar, colado ao botão do menu (só aparece com um template salvo ativo) */
 #price-chart-templates-quick-save {
+  position: relative;
   margin-left: -1px;
   padding: 7px 10px;
   border-top-left-radius: 0;
@@ -1170,8 +1171,11 @@
   color: var(--accent);
 }
 
-/* ponto amarelo: template ativo com mudanças não salvas */
+/* ponto amarelo no canto do atalho de salvar: template ativo com mudanças não salvas */
 .pc-tpl-dot {
+  position: absolute;
+  top: 6px;
+  right: 5px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -1316,13 +1320,4 @@
   color: #8a93b2;
   font-size: 11px;
   line-height: 1.4;
-}
-
-.pc-templates-pop .pc-btn[hidden] {
-  display: none;
-}
-
-.pc-templates-pop .pc-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
 }

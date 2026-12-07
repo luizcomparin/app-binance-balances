@@ -11,9 +11,9 @@ storage: [priceChartTemplates]
 
 ## O que faz
 
-O botão **Templates** fica na barra do gráfico, ao lado de "Ajustar zoom". Ele mostra o nome do template ativo e um **ponto amarelo** quando há mudanças não salvas.
+O botão **Templates** fica na barra do gráfico, ao lado de "Ajustar zoom". Ele mostra o nome do template ativo.
 
-Colado a ele fica o **atalho de salvar** (só o ícone de disquete): um clique grava as mudanças no template ativo, sem abrir o menu. Como o "Salvar mudanças em…" do menu, fica desabilitado sem mudanças e não aparece com o Padrão (ou nenhum template) ativo. Antes de gravar, `quickSave()` relê os templates do `localStorage`, para não apagar os salvos em outra aba; se o template ativo mudou na outra aba, só atualiza o botão.
+Colado a ele fica o **atalho de salvar** (só o ícone de disquete): um clique grava as mudanças no template ativo. É o único jeito de sobrescrever um template, e o salvamento é sempre explícito: mexer no gráfico **não** altera o template sozinho. Com mudanças não salvas, ele mostra um **ponto amarelo** no canto; sem mudanças, fica desabilitado. Não aparece com o Padrão (ou nenhum template) ativo; nesse caso, as mudanças no Padrão só aparecem na etiqueta "modificado" do menu. Antes de gravar, `quickSave()` relê os templates do `localStorage`, para não apagar os salvos em outra aba; se o template ativo mudou na outra aba, só atualiza o botão.
 
 O menu tem:
 
@@ -21,7 +21,6 @@ O menu tem:
 - **Templates salvos:** clicar aplica o template (a página recarrega). O ativo tem ✓ e, se mudou, a etiqueta "modificado". Por linha:
   - 📌 **moeda fixa:** desligado por padrão. Clicar fixa a moeda aberta agora, e o template passa a trocar para ela ao ser aplicado. Clicar de novo solta.
   - ✎ renomear e ✕ excluir. Excluir não muda o gráfico atual.
-- **Salvar mudanças em "X":** sobrescreve o template ativo. Fica desabilitado sem mudanças e não aparece com o Padrão ativo. O salvamento é sempre explícito: mexer no gráfico **não** altera o template sozinho.
 - **+ Salvar como novo template:** pede o nome. A opção "Abrir sempre em <moeda>" vem desmarcada. O novo template vira o ativo.
 - **Exportar / Importar:** baixa todos os templates num `.json` (backup, troca de computador) ou soma os de um arquivo exportado. Nomes repetidos ganham " (2)".
 
@@ -33,7 +32,7 @@ Ao aplicar outro template com o ativo modificado, aparece uma confirmação ante
   - funções puras (testadas): `isTemplateKey`, `snapshotPrefs`, `applyPrefs`, `samePrefs`, `normalizeStore`, `uniqueName`, `parseImport`, `exportPayload`;
   - menu: `initChartTemplates()`, chamado no fim de `initPriceChartPanel`;
   - `chartTimeframeSettled()`, chamado pelo `loadChart` (ver abaixo).
-- DOM (`PriceChartPanel.html`): `#price-chart-templates-wrap`, `-btn`, `-label`, `-dot`, `-quick-save`, `#price-chart-templates` (menu), `-list`, `-overwrite`, `-new`, `-form`, `-name`, `-asset`, `-export`, `-import`, `-file`.
+- DOM (`PriceChartPanel.html`): `#price-chart-templates-wrap`, `-btn`, `-label`, `-dot`, `-quick-save`, `#price-chart-templates` (menu), `-list`, `-new`, `-form`, `-name`, `-asset`, `-export`, `-import`, `-file`.
 
 ## O que entra num template
 
@@ -78,7 +77,7 @@ Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar 
 
 1. `npm run dev` e abra `/site/grafico-de-preco`.
 2. Mude a vela para S, ligue o RSI e faça um desenho. Em **Templates**, use "+ Salvar como novo template", com nome "Semanal" e "Abrir sempre em BTC" marcado. O botão passa a mostrar "Semanal", sem ponto.
-3. Mude a vela para 4h: aparece o ponto amarelo, e no menu "modificado" e "Salvar mudanças em…" habilitado. Clique no disquete ao lado do botão: o ponto some e o ícone fica apagado. Mude a vela de novo para o próximo passo.
+3. Mude a vela para 4h: aparece o ponto amarelo no disquete ao lado do botão, e no menu a etiqueta "modificado". Clique no disquete: o ponto some e o ícone fica apagado. Mude a vela de novo para o próximo passo.
 4. Aplique "Padrão (fábrica)": aparece a confirmação, a página recarrega com vela D, sem RSI e sem desenhos.
 5. Abra outra moeda e aplique "Semanal": a página recarrega no BTC, com 4h (salvo no passo 3), RSI e o desenho.
 6. Exporte, exclua o template e importe o arquivo: ele volta.

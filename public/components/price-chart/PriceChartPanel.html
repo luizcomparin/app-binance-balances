@@ -245,17 +245,16 @@
           <button type="button" class="pc-btn" id="price-chart-templates-btn" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-templates">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
             <span id="price-chart-templates-label">Templates</span>
-            <span class="pc-tpl-dot" id="price-chart-templates-dot" title="Modificado: há mudanças não salvas no template" hidden></span>
             <span class="pc-caret" aria-hidden="true">▾</span>
           </button>
           <!-- atalho: salva as mudanças no template ativo em 1 clique -->
           <button type="button" class="pc-btn" id="price-chart-templates-quick-save" aria-label="Salvar mudanças no template" hidden disabled>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>
+            <span class="pc-tpl-dot" id="price-chart-templates-dot" aria-hidden="true" hidden></span>
           </button>
           <div class="pc-pop pc-templates-pop" id="price-chart-templates" hidden>
             <span class="pc-label">Templates do gráfico</span>
             <ul class="pc-tpl-list" id="price-chart-templates-list"></ul>
-            <button type="button" class="pc-btn pc-btn-accent" id="price-chart-templates-overwrite" hidden></button>
             <button type="button" class="pc-btn" id="price-chart-templates-new">+ Salvar como novo template</button>
             <form class="pc-tpl-form" id="price-chart-templates-form" hidden>
               <input type="text" id="price-chart-templates-name" maxlength="60" placeholder="Nome do template" autocomplete="off" spellcheck="false" />
