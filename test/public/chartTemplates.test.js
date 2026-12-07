@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyPrefs,
+  DEFAULT_TEMPLATE_PREFS,
   isTemplateKey,
   normalizeStore,
   parseImport,
@@ -38,6 +39,16 @@ test("isTemplateKey: entra pelo prefixo do gráfico, fora as exclusões", () => 
   assert.ok(!isTemplateKey("price-chart-draw-toolbar"));
   assert.ok(!isTemplateKey("balances-simple-view"));
   assert.ok(!isTemplateKey("pnlChartSort"));
+});
+
+test("template Padrão: todas as chaves são aplicáveis e substituem as atuais", () => {
+  const s = fakeStorage({ priceChartMode: "line", priceChartMacdPane: "1", priceChartAsset: "ETH" });
+  applyPrefs(s, DEFAULT_TEMPLATE_PREFS);
+  assert.deepEqual(s.dump(), { priceChartAsset: "ETH", ...DEFAULT_TEMPLATE_PREFS });
+  assert.deepEqual(
+    JSON.parse(DEFAULT_TEMPLATE_PREFS.priceChartIndicators).map((m) => [m.type, m.period, m.color, m.opacity]),
+    [["EMA", 20, "#ff1f1f", 0.7], ["EMA", 50, "#ff7b00", 1], ["EMA", 200, "#ffdd00", 1]]
+  );
 });
 
 test("snapshotPrefs: só as chaves do gráfico", () => {

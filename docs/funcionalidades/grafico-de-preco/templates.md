@@ -17,7 +17,12 @@ Colado a ele fica o **atalho de salvar** (só o ícone de disquete): um clique g
 
 O menu tem:
 
-- **Padrão (fábrica):** fixo, não pode ser excluído. Aplicá-lo apaga todas as configurações do gráfico, e cada uma volta ao padrão.
+- **Padrão (fábrica):** fixo, não pode ser excluído. Aplicá-lo apaga todas as configurações do gráfico (inclusive desenhos) e grava as de `DEFAULT_TEMPLATE_PREFS`:
+  - velas, escala linear, vela D, período de 1 ano;
+  - camadas: preço médio dinâmico, ordens abertas, ordens realizadas, Volume, RSI, Liquidações (painel) e Fear & Greed Index;
+  - indicadores: EMA 20 (`#ff1f1f`, 70%), EMA 50 (`#ff7b00`, 100%) e EMA 200 (`#ffdd00`, 100%).
+
+  O resto fica no padrão de cada módulo. Um navegador sem nada salvo **não** recebe o Padrão sozinho: abre com o padrão dos módulos (linha, sem RSI, sem médias) até o template ser aplicado.
 - **Templates salvos:** clicar aplica o template (a página recarrega). O ativo tem ✓ e, se mudou, a etiqueta "modificado". Por linha:
   - 📌 **moeda fixa:** desligado por padrão. Clicar fixa a moeda aberta agora, e o template passa a trocar para ela ao ser aplicado. Clicar de novo solta.
   - ✎ renomear e ✕ excluir. Excluir não muda o gráfico atual.
@@ -78,6 +83,6 @@ Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar 
 1. `npm run dev` e abra `/site/grafico-de-preco`.
 2. Mude a vela para S, ligue o RSI e faça um desenho. Em **Templates**, use "+ Salvar como novo template", com nome "Semanal" e "Abrir sempre em BTC" marcado. O botão passa a mostrar "Semanal", sem ponto.
 3. Mude a vela para 4h: aparece o ponto amarelo no disquete ao lado do botão, e no menu a etiqueta "modificado". Clique no disquete: o ponto some e o ícone fica apagado. Mude a vela de novo para o próximo passo.
-4. Aplique "Padrão (fábrica)": aparece a confirmação, a página recarrega com vela D, sem RSI e sem desenhos.
+4. Aplique "Padrão (fábrica)": aparece a confirmação, a página recarrega em velas, D, 1 ano, com Volume, RSI, Liquidações, Fear & Greed, as EMAs 20/50/200 e sem desenhos.
 5. Abra outra moeda e aplique "Semanal": a página recarrega no BTC, com 4h (salvo no passo 3), RSI e o desenho.
 6. Exporte, exclua o template e importe o arquivo: ele volta.

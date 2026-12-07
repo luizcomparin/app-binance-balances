@@ -8,9 +8,30 @@
 
 export const TEMPLATES_STORAGE_KEY = "priceChartTemplates";
 export const ASSET_STORAGE_KEY = "priceChartAsset";
-export const DEFAULT_TEMPLATE_ID = "default"; // "Padrão": sem chaves = configurações de fábrica
+export const DEFAULT_TEMPLATE_ID = "default"; // "Padrão": fixo, com as configurações de DEFAULT_TEMPLATE_PREFS
 const DEFAULT_TEMPLATE_NAME = "Padrão";
 const EXPORT_VERSION = 1;
+
+// configurações do template "Padrão"; as chaves que não estão aqui ficam no padrão de cada módulo
+// (demais camadas desligadas, sem desenhos)
+export const DEFAULT_TEMPLATE_PREFS = {
+  priceChartMode: "candle",
+  priceChartScale: "linear",
+  priceChartInterval: "1d",
+  priceChartRange: "1y",
+  priceChartDynamicAvg: "1",
+  priceChartOpenOrders: "1",
+  priceChartMyOrders: "1",
+  priceChartVolumePane: "1",
+  priceChartRsiPane: "1",
+  priceChartRealLiquidations: "1", // painel "Liquidações"
+  priceChartFearGreed: "1",
+  priceChartIndicators: JSON.stringify([
+    { id: "ma-default-20", kind: "ma", period: 20, type: "EMA", color: "#ff1f1f", opacity: 0.7, visible: true },
+    { id: "ma-default-50", kind: "ma", period: 50, type: "EMA", color: "#ff7b00", opacity: 1, visible: true },
+    { id: "ma-default-200", kind: "ma", period: 200, type: "EMA", color: "#ffdd00", opacity: 1, visible: true },
+  ]),
+};
 
 const TEMPLATE_PREFIXES = ["priceChart", "price-chart-"];
 export const EXCLUDED_KEYS = new Set([
@@ -254,7 +275,7 @@ function persist() {
 }
 
 function applyTemplate(id) {
-  const t = id === DEFAULT_TEMPLATE_ID ? { name: DEFAULT_TEMPLATE_NAME, prefs: {}, asset: null } : store.list.find((x) => x.id === id);
+  const t = id === DEFAULT_TEMPLATE_ID ? { name: DEFAULT_TEMPLATE_NAME, prefs: DEFAULT_TEMPLATE_PREFS, asset: null } : store.list.find((x) => x.id === id);
   if (!t) return;
   if (isModified() && !confirm(`O template "${activeName()}" tem mudanças não salvas. Aplicar "${t.name}" e descartá-las?`)) return;
   try {
