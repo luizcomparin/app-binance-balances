@@ -166,7 +166,7 @@
   text-align: center;
 }
 
-/* ordenar o P&L por moeda (USDT ou % de valorização) */
+/* ordenar o P&L por moeda e o custo vs. valor (USDT ou % de valorização) */
 .chart-sort {
   display: flex;
   flex-wrap: wrap;

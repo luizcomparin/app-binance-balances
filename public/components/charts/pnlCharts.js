@@ -10,25 +10,24 @@ const TOP = 15;
 const GAIN = "rgba(82, 255, 168, 0.75)";
 const LOSS = "rgba(255, 114, 114, 0.75)";
 const COST = "rgba(155, 176, 214, 0.45)";
+const PCT_TICKS = { ...AXIS_TICKS, callback: (v) => `${v}%` };
 
 let pnlChart = null;
 let costChart = null;
 let pnlTop = null;
 let costTop = null;
 
-// ordem do P&L por moeda: "usdt" (do maior lucro ao maior prejuízo em USDT), "pctDesc" ou "pctAsc" (% de valorização)
-const SORT_KEY = "pnlChartSort";
+let pnlSort = null;
+let costSort = null;
+
+// ordem dos gráficos: "usdt" (valor em USDT), "pctDesc" ou "pctAsc" (% de valorização)
 const SORT_OPTIONS = ["usdt", "pctDesc", "pctAsc"];
-let pnlSort = "usdt";
-try {
-  const saved = localStorage.getItem(SORT_KEY);
-  if (SORT_OPTIONS.includes(saved)) pnlSort = saved;
-} catch {}
 
 export function initPnlCharts() {
   pnlTop = createTopToggle("pnlChartToggle", TOP, renderPnlChart);
   costTop = createTopToggle("costChartToggle", TOP, renderCostChart);
-  initPnlSort();
+  pnlSort = createSortButtons("pnlChartSort", renderPnlChart);
+  costSort = createSortButtons("costChartSort", renderCostChart);
   on(POSITIONS_UPDATED, () => {
     renderStatus();
     if (state.positionsLoading || state.positionsError) return;
@@ -37,22 +36,36 @@ export function initPnlCharts() {
   });
 }
 
-// botões "Ordenar por: USDT | % ↓ | % ↑" acima do P&L por moeda
-function initPnlSort() {
-  const seg = document.getElementById("pnlChartSort");
-  if (!seg) return;
-  const paint = () => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.sort === pnlSort));
+/**
+ * Botões "Ordenar por: Valor (USDT) | % ↓ | % ↑" de um gráfico. O id do grupo é também a chave de localStorage.
+ * Devolve { value } — a ordem escolhida.
+ */
+function createSortButtons(id, onChange) {
+  const sort = { value: "usdt" };
+  try {
+    const saved = localStorage.getItem(id);
+    if (SORT_OPTIONS.includes(saved)) sort.value = saved;
+  } catch {}
+  const seg = document.getElementById(id);
+  const paint = () => seg?.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.sort === sort.value));
   paint();
-  seg.addEventListener("click", (e) => {
-    const sort = e.target.closest("button")?.dataset.sort;
-    if (!SORT_OPTIONS.includes(sort) || sort === pnlSort) return;
-    pnlSort = sort;
+  seg?.addEventListener("click", (e) => {
+    const value = e.target.closest("button")?.dataset.sort;
+    if (!SORT_OPTIONS.includes(value) || value === sort.value) return;
+    sort.value = value;
     try {
-      localStorage.setItem(SORT_KEY, sort);
+      localStorage.setItem(id, value);
     } catch {}
     paint();
-    if (!state.positionsLoading && !state.positionsError) renderPnlChart();
+    if (!state.positionsLoading && !state.positionsError) onChange();
   });
+  return sort;
+}
+
+// moedas por % de valorização ("pctAsc" = da menor para a maior)
+function positionsByPct(sort) {
+  const dir = sort === "pctAsc" ? 1 : -1;
+  return positionsWithCost().sort((a, b) => dir * ((a.unrealizedPnlPct ?? 0) - (b.unrealizedPnlPct ?? 0)));
 }
 
 // moedas com custo conhecido e valor de mercado (o P&L delas é calculável)
@@ -104,19 +117,17 @@ function renderPnlChart() {
   const canvas = document.getElementById("pnlChart");
   if (!canvas || !pnlTop) return;
   let items;
-  if (pnlSort === "usdt") {
+  if (pnlSort.value === "usdt") {
     // maiores resultados (em módulo) primeiro no corte; exibidos do maior lucro ao maior prejuízo
     const byImpact = positionsWithCost().sort((a, b) => Math.abs(b.unrealizedPnlUSDT) - Math.abs(a.unrealizedPnlUSDT));
     items = pnlTop.slice(byImpact).sort((a, b) => b.unrealizedPnlUSDT - a.unrealizedPnlUSDT);
   } else {
     // por % de valorização: o corte segue a própria ordem (as 15 que mais subiram ou as 15 que mais caíram)
-    const dir = pnlSort === "pctAsc" ? 1 : -1;
-    const sorted = positionsWithCost().sort((a, b) => dir * ((a.unrealizedPnlPct ?? 0) - (b.unrealizedPnlPct ?? 0)));
-    items = pnlTop.slice(sorted);
+    items = pnlTop.slice(positionsByPct(pnlSort.value));
   }
   fitBarHeight("pnlChartWrap", items.length);
   // tamanho da barra: P&L em USDT ou % de valorização, conforme a ordem escolhida
-  const byPct = pnlSort !== "usdt";
+  const byPct = pnlSort.value !== "usdt";
   const valueOf = (p) => (byPct ? (p.unrealizedPnlPct ?? 0) : p.unrealizedPnlUSDT);
 
   pnlChart?.destroy();
@@ -163,7 +174,7 @@ function renderPnlChart() {
         x: {
           grace: "30%", // espaço para o valor escrito nas pontas
           grid: { ...GRID, color: (c) => (c.tick.value === 0 ? "rgba(255, 255, 255, 0.25)" : GRID.color) },
-          ticks: byPct ? { ...AXIS_TICKS, callback: (v) => `${v}%` } : AXIS_TICKS,
+          ticks: byPct ? PCT_TICKS : AXIS_TICKS,
         },
         y: { grid: { display: false }, ticks: LABEL_TICKS },
       },
@@ -174,7 +185,11 @@ function renderPnlChart() {
 function renderCostChart() {
   const canvas = document.getElementById("costChart");
   if (!canvas || !costTop) return;
-  const items = costTop.slice(positionsWithCost().sort((a, b) => b.costBasisUSDT - a.costBasisUSDT));
+  // por USDT: do maior custo ao menor; por %: custo = 100% e valor hoje em % do custo (o corte segue a ordem)
+  const byPct = costSort.value !== "usdt";
+  const items = costTop.slice(
+    byPct ? positionsByPct(costSort.value) : positionsWithCost().sort((a, b) => b.costBasisUSDT - a.costBasisUSDT)
+  );
   fitBarHeight("costChartWrap", items.length, 40);
 
   costChart?.destroy();
@@ -183,10 +198,10 @@ function renderCostChart() {
     data: {
       labels: items.map((p) => p.asset),
       datasets: [
-        { label: "Custo", data: items.map((p) => p.costBasisUSDT), backgroundColor: COST, borderRadius: 4, borderSkipped: false },
+        { label: "Custo", data: items.map((p) => (byPct ? 100 : p.costBasisUSDT)), backgroundColor: COST, borderRadius: 4, borderSkipped: false },
         {
           label: "Valor hoje",
-          data: items.map((p) => p.marketValueUSDT),
+          data: items.map((p) => (byPct ? 100 + (p.unrealizedPnlPct ?? 0) : p.marketValueUSDT)),
           backgroundColor: items.map((p) => (p.marketValueUSDT >= p.costBasisUSDT ? GAIN : LOSS)),
           borderRadius: 4,
           borderSkipped: false,
@@ -218,7 +233,7 @@ function renderCostChart() {
         },
       },
       scales: {
-        x: { grid: GRID, ticks: AXIS_TICKS },
+        x: { grid: GRID, ticks: byPct ? PCT_TICKS : AXIS_TICKS },
         y: { grid: { display: false }, ticks: LABEL_TICKS },
       },
     },
