@@ -10,7 +10,7 @@ const TOP = 15;
 const GAIN = "rgba(82, 255, 168, 0.75)";
 const LOSS = "rgba(255, 114, 114, 0.75)";
 const COST = "rgba(155, 176, 214, 0.45)";
-const PCT_TICKS = { ...AXIS_TICKS, callback: (v) => `${v}%` };
+export const PCT_TICKS = { ...AXIS_TICKS, callback: (v) => `${v}%` };
 
 let pnlChart = null;
 let costChart = null;
@@ -26,8 +26,8 @@ const SORT_OPTIONS = ["usdt", "pctDesc", "pctAsc"];
 export function initPnlCharts() {
   pnlTop = createTopToggle("pnlChartToggle", TOP, renderPnlChart);
   costTop = createTopToggle("costChartToggle", TOP, renderCostChart);
-  pnlSort = createSortButtons("pnlChartSort", renderPnlChart);
-  costSort = createSortButtons("costChartSort", renderCostChart);
+  pnlSort = createSortButtons("pnlChartSort", whenLoaded(renderPnlChart));
+  costSort = createSortButtons("costChartSort", whenLoaded(renderCostChart));
   on(POSITIONS_UPDATED, () => {
     renderStatus();
     if (state.positionsLoading || state.positionsError) return;
@@ -36,11 +36,16 @@ export function initPnlCharts() {
   });
 }
 
+// só redesenha com as posições carregadas (antes disso, quem desenha é o POSITIONS_UPDATED)
+const whenLoaded = (render) => () => {
+  if (!state.positionsLoading && !state.positionsError) render();
+};
+
 /**
  * Botões "Ordenar por: Valor (USDT) | % ↓ | % ↑" de um gráfico. O id do grupo é também a chave de localStorage.
  * Devolve { value } — a ordem escolhida.
  */
-function createSortButtons(id, onChange) {
+export function createSortButtons(id, onChange) {
   const sort = { value: "usdt" };
   try {
     const saved = localStorage.getItem(id);
@@ -57,13 +62,13 @@ function createSortButtons(id, onChange) {
       localStorage.setItem(id, value);
     } catch {}
     paint();
-    if (!state.positionsLoading && !state.positionsError) onChange();
+    onChange();
   });
   return sort;
 }
 
 // moedas por % de valorização ("pctAsc" = da menor para a maior)
-function positionsByPct(sort) {
+export function positionsByPct(sort) {
   const dir = sort === "pctAsc" ? 1 : -1;
   return positionsWithCost().sort((a, b) => dir * ((a.unrealizedPnlPct ?? 0) - (b.unrealizedPnlPct ?? 0)));
 }
@@ -75,14 +80,14 @@ function positionsWithCost() {
   );
 }
 
-// "Calculando P&L..." / erro, no lugar dos dois gráficos
-function renderStatus() {
+// "Calculando P&L..." / erro, no lugar dos gráficos (ids dos avisos)
+export function renderStatus(ids = ["pnlChartStatus", "costChartStatus"]) {
   const msg = state.positionsLoading
     ? "Calculando P&L... (busca o histórico de trades)"
     : state.positionsError
       ? `Não foi possível calcular o P&L: ${state.positionsError}`
       : "";
-  for (const id of ["pnlChartStatus", "costChartStatus"]) {
+  for (const id of ids) {
     const el = document.getElementById(id);
     if (!el) continue;
     el.textContent = msg;

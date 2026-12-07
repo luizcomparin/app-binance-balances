@@ -1,16 +1,21 @@
 import { state } from "../../core/state.js";
 
-import { BALANCES_UPDATED, on } from "../../core/events.js";
-import { brlOf, fmt2, openOnClick } from "./chartUtils.js";
-import { initPnlCharts } from "./pnlCharts.js";
+import { BALANCES_UPDATED, on, POSITIONS_UPDATED } from "../../core/events.js";
+import { AXIS_TICKS, brlOf, fmt2, openOnClick, pct1 } from "./chartUtils.js";
+import { createSortButtons, initPnlCharts, PCT_TICKS, positionsByPct, renderStatus } from "./pnlCharts.js";
 
 let walletChart = null;
 let walletBarChart = null;
 
 export function initChartsPanel() {
+  barSort = createSortButtons("walletBarSort", () => renderWalletBarChart(lastAssets));
   on(BALANCES_UPDATED, (data) => {
     renderWalletChart(data.assets);
     renderWalletBarChart(data.assets);
+  });
+  // a ordem por % de valorização depende do P&L, que chega depois dos saldos
+  on(POSITIONS_UPDATED, () => {
+    if (barSort.value !== "usdt") renderWalletBarChart(lastAssets);
   });
   initPnlCharts();
   // legenda da rosca: clicar numa moeda abre o gráfico de preço
@@ -171,10 +176,11 @@ export function renderWalletChart(assets) {
 const TOP_BARS = 15; // sem "mostrar todas", só as maiores
 let showAllBars = false;
 let lastAssets = [];
+let barSort = { value: "usdt" }; // "usdt", "pctDesc" ou "pctAsc" (% de valorização)
 
 const lighter = (rgba) => rgba.replace(/[\d.]+\)$/, "0.32)");
 
-// escreve "1.053,34 USDT · 28,1%" no fim de cada barra
+// escreve "1.053,34 USDT · 28,1%" (% da carteira) no fim de cada barra; na ordem por %, a % é a valorização
 const barValueLabels = {
   id: "barValueLabels",
   afterDatasetsDraw(chart, _args, opts) {
@@ -186,6 +192,21 @@ const barValueLabels = {
     meta.data.forEach((bar, i) => {
       const item = opts.items[i];
       if (!item) return;
+      if (item.gain !== null) {
+        const up = item.gain >= 0;
+        ctx.fillStyle = up ? "#52ffa8" : "#ff7272";
+        const label = `${fmt2(item.total)} USDT (${pct1(item.gain)})`;
+        const { left, right } = chart.chartArea;
+        const need = ctx.measureText(label).width + 8;
+        const room = Math.abs((up ? right : left) - scales.x.getPixelForValue(item.gain));
+        const otherSide = Math.abs((up ? left : right) - scales.x.getPixelForValue(0));
+        // não cabe depois da ponta da barra: escreve do outro lado do zero, vazio nesta linha (se couber lá)
+        const fits = room >= need || otherSide < need;
+        const toRight = up === fits;
+        ctx.textAlign = toRight ? "left" : "right";
+        ctx.fillText(label, scales.x.getPixelForValue(fits ? item.gain : 0) + (toRight ? 8 : -8), bar.y);
+        return;
+      }
       const text = `${fmt2(item.total)} USDT · ${item.pct.toFixed(1).replace(".", ",")}%`;
       const start = scales.x.getPixelForValue(0);
       const freeEnd = scales.x.getPixelForValue(item.free);
@@ -211,14 +232,26 @@ export function renderWalletBarChart(assets) {
   if (!ctx) return;
   lastAssets = assets;
 
-  const allSorted = [...assets].filter((a) => a.totalUSDT > 0).sort((a, b) => b.totalUSDT - a.totalUSDT);
+  // por %: só moedas com preço médio conhecido (sem o USDT), na ordem da valorização
+  const byPct = barSort.value !== "usdt";
+  if (byPct) renderStatus(["walletBarStatus"]);
+  else document.getElementById("walletBarStatus").hidden = true;
+  const gains = new Map(byPct ? positionsByPct(barSort.value).map((p) => [p.asset, p.unrealizedPnlPct ?? 0]) : []);
+  const held = assets.filter((a) => a.totalUSDT > 0);
+  const allSorted = byPct
+    ? [...gains.keys()].map((asset) => held.find((a) => a.asset === asset)).filter(Boolean)
+    : held.sort((a, b) => b.totalUSDT - a.totalUSDT);
+  // tamanho da barra: o valor em USDT ou, por %, a valorização dividida na proporção livre / em ordens
+  const sizeOf = (a, usdt) => (byPct ? (gains.get(a.asset) * usdt) / a.totalUSDT : usdt);
   const sortedAssets = showAllBars ? allSorted : allSorted.slice(0, TOP_BARS);
   const totalWalletUsdt = assets.reduce((acc, a) => acc + a.totalUSDT, 0);
   const pctOf = (v) => (totalWalletUsdt ? (v / totalWalletUsdt) * 100 : 0);
 
   const colorOf = new Map(HIGHLIGHT);
   const colors = sortedAssets.map((a) => colorOf.get(a.asset) || OTHERS_COLOR);
-  const items = sortedAssets.map((a) => ({ total: a.totalUSDT, free: a.freeUSDT, pct: pctOf(a.totalUSDT) }));
+  const items = sortedAssets.map((a) => ({ total: a.totalUSDT, free: a.freeUSDT, pct: pctOf(a.totalUSDT), gain: gains.get(a.asset) ?? null }));
+
+  const oneSided = items.every((i) => i.gain >= 0) || items.every((i) => i.gain <= 0);
 
   // botão "mostrar todas / só as maiores" (só aparece se houver mais moedas que o limite)
   const toggle = document.getElementById("walletBarToggle");
@@ -242,8 +275,8 @@ export function renderWalletBarChart(assets) {
     data: {
       labels: sortedAssets.map((a) => a.asset),
       datasets: [
-        { label: "Livre", data: sortedAssets.map((a) => a.freeUSDT), backgroundColor: colors, ...bar },
-        { label: "Em ordens", data: sortedAssets.map((a) => a.lockedUSDT), backgroundColor: colors.map(lighter), ...bar },
+        { label: "Livre", data: sortedAssets.map((a) => sizeOf(a, a.freeUSDT)), backgroundColor: colors, ...bar },
+        { label: "Em ordens", data: sortedAssets.map((a) => sizeOf(a, a.lockedUSDT)), backgroundColor: colors.map(lighter), ...bar },
       ],
     },
     plugins: [barValueLabels],
@@ -274,6 +307,7 @@ export function renderWalletBarChart(assets) {
                 ` Livre: ${fmt2(a.freeUSDT)} USDT`,
                 ` Em ordens: ${fmt2(a.lockedUSDT)} USDT`,
                 ` BRL: ${brlOf(a.totalUSDT)}`,
+                ...(byPct ? [` Valorização: ${pct1(gains.get(a.asset))}`] : []),
               ];
             },
           },
@@ -282,9 +316,10 @@ export function renderWalletBarChart(assets) {
       scales: {
         x: {
           stacked: true,
-          grace: "8%", // espaço para o valor escrito depois das barras pequenas
-          grid: { color: "rgba(255, 255, 255, 0.05)" },
-          ticks: { color: "#9bb0d6", font: { size: 11, family: "Manrope" } },
+          // espaço para o valor escrito depois das barras (por %, maior se todas vão para o mesmo lado)
+          grace: !byPct ? "8%" : oneSided ? "60%" : "30%",
+          grid: { color: (c) => (byPct && c.tick.value === 0 ? "rgba(255, 255, 255, 0.25)" : "rgba(255, 255, 255, 0.05)") },
+          ticks: byPct ? PCT_TICKS : AXIS_TICKS,
         },
         y: {
           stacked: true,
