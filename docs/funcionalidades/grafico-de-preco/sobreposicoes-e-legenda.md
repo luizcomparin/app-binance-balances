@@ -24,7 +24,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders]
 | Resumo fora da tela | `offscreenSummary` → `{ top, bottom }` (texto de cada borda da tela) | "↑ 3 vendas acima" / "↓ 1 compra abaixo". Com o eixo invertido, os lados trocam: "↑ 1 compra abaixo" em cima e "↓ 3 vendas acima" embaixo (seta = direção na tela, palavra = preço) |
 
 - O **preço de empate do ciclo** é (custo no médio dinâmico − realizado no ciclo) ÷ quantidade: o preço em que o resultado do ciclo atual zera, já contando as vendas do ciclo (o mesmo do tooltip do Saldo, ver [README](README.md#cabeçalho-de-informações-renderinfo)). `breakevenLine` (em `PriceChartPanel.js`) só desenha quando ele é positivo e diferente do médio de compra (sem vendas no ciclo, as duas coincidem).
-- As linhas do preço médio dinâmico (compra e venda) e a do preço de empate do ciclo são ligadas/desligadas juntas pelo checkbox "Preço médio dinâmico" (`#price-chart-avg`, `view.showAvg`) em ⚙ Camadas. Começa ligado. Enquanto as posições carregam, mostra spinner e "Calculando preço médio..." (`updateAvgAvailability`). Desligado, `render()` passa `avg`/`avgSell`/`breakeven` nulos ao gráfico (linhas, legenda e etiquetas somem). O painel de informações não muda.
+- As linhas do preço médio dinâmico (compra e venda) e a do preço de empate do ciclo são ligadas/desligadas juntas pelo checkbox "Preço médio dinâmico" (`#price-chart-avg`, `view.showAvg`) em ⚙ Camadas. Começa ligado. Enquanto as posições carregam, mostra spinner e "Calculando preço médio..." (`updateAvgAvailability`). Desligado, `render()` passa `avg`/`avgSell`/`breakeven` nulos ao gráfico (linhas, legenda e etiquetas somem). O liga/desliga individual de cada linha fica na legenda. O painel de informações não muda.
 - Os checkboxes "Ordens abertas" (`#price-chart-open-orders`, `view.showOpenOrders`) e "Ordens realizadas" (`#price-chart-my-orders`, `view.showMyOrders`) em ⚙ Camadas ligam/desligam juntas as compras e vendas de cada conjunto. Começam ligados. Enquanto as ordens carregam, mostram spinner e "Carregando ordens abertas/realizadas..." (`updateOrdersAvailability`; as executadas via `reloadMyOrders`). Desligados, `render()` passa `openOrders: null` / `orders` vazio ao gráfico (linhas ou bolinhas, itens da legenda, resumo fora da tela e tooltip somem). O liga/desliga individual pela legenda continua valendo.
 - O eixo automático **inclui** os preços médios e projetados, mas **não** as ordens abertas (`autoscaleInfoProvider` em `createChart.js`).
 - `drawPriceLines(series, previousLines, opts, hidden)` remove e recria todas as linhas a cada `update`.
@@ -35,7 +35,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders]
 ## Legenda (`legend.js`)
 
 - Fica na barra superior do gráfico. Mostra os valores dos médios, com explicação no hover (`AVG_HELP` para os médios dinâmicos, o empate do ciclo e o fixo; texto próprio em `legend.js` para "Médio após compras abertas", "Médio após vendas abertas" e "Médio mensal fixo").
-- Itens clicáveis (liga/desliga, guardados em `s.hidden`, sem persistência): `myBuys`, `mySells`, `openBuys` e `openSells`.
+- Itens clicáveis (liga/desliga, guardados em `s.hidden`, sem persistência): `avg`, `avgSell`, `breakeven` (médios dinâmicos e empate do ciclo), `myBuys`, `mySells`, `openBuys` e `openSells`. Os três primeiros mantêm a explicação no hover, com o aviso de clique no fim. Escondida, a linha some do gráfico (com a etiqueta) e sai do cálculo do eixo automático; o item continua na legenda, riscado.
 - Mostra a nota "● tamanho = valor" quando há 4 ou mais ordens.
 
 ## Tooltip (`tooltip.js` + crosshair em `createChart.js`)
@@ -67,6 +67,7 @@ Com o **simulador de compra ligado**, a caixa do simulador (`simTooltipHtml`) ap
 1. Abra uma moeda com trades: aparecem as bolinhas.
 2. Passe o mouse sobre uma bolinha (detalhes) e sobre a etiqueta "Preço médio dinâmico de compra" (explicação).
 3. Clique em "Compras realizadas" na legenda: as bolinhas de compra somem.
+   - Clique em "Preço médio dinâmico de compra", "de venda" e "Preço de empate do ciclo": cada linha some, o item fica riscado e o eixo se reajusta; outro clique traz de volta.
    - Troque o tamanho de vela (ex.: 4h → D → S) com volume e indicadores ligados: as bolinhas continuam sobre as velas das datas das ordens, sem precisar clicar na legenda.
 4. Com ordens abertas fora da faixa visível, aparece o resumo ↑/↓.
 5. Numa moeda com vendas no ciclo atual, aparece a linha turquesa "Preço de empate do ciclo", com o mesmo valor do tooltip do Saldo; numa moeda sem vendas no ciclo, ela não aparece.

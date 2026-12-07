@@ -69,7 +69,7 @@ export function createPriceChart(els, handlers = {}) {
     precision: 4, // casas decimais do eixo (definidas pela grandeza do preço)
     timeVisible: null, // eixo de tempo mostrando horas (velas intradiárias)
     opts: null,
-    hidden: { myBuys: false, mySells: false, openBuys: false, openSells: false },
+    hidden: { avg: false, avgSell: false, breakeven: false, myBuys: false, mySells: false, openBuys: false, openSells: false },
     priceFormat: null, // formato do eixo (as médias móveis usam o mesmo)
     inds: new Map(), // indicadores: id -> { series: [...], fill?, points, key, times, values }
     mining: null, // faixa do custo de mineração: { series: [baixa, alta], fill, points, data }
@@ -229,11 +229,14 @@ export function createPriceChart(els, handlers = {}) {
   // séries e dados
   // ---------------------------------------------------------------------------
 
-  // o eixo inclui o preço médio (e o projetado), mas não as ordens abertas
+  // preço da linha (avg, avgSell ou breakeven), ou null se ela foi escondida pela legenda
+  const visibleLine = (key) => (s.hidden[key] ? null : s.opts?.[key]);
+
+  // o eixo inclui o preço médio (e o projetado), mas não as ordens abertas nem as linhas escondidas
   const autoscaleInfoProvider = (original) => {
     const res = original();
     if (!res?.priceRange) return res;
-    for (const v of [s.opts?.avg, s.opts?.avgSell, s.opts?.breakeven, s.opts?.projectedAvg, s.opts?.projectedSellAvg, s.opts?.fixedAvg, s.opts?.dcaAvg]) {
+    for (const v of [visibleLine("avg"), visibleLine("avgSell"), visibleLine("breakeven"), s.opts?.projectedAvg, s.opts?.projectedSellAvg, s.opts?.fixedAvg, s.opts?.dcaAvg]) {
       if (v === null || v === undefined) continue;
       res.priceRange.minValue = Math.min(res.priceRange.minValue, v);
       res.priceRange.maxValue = Math.max(res.priceRange.maxValue, v);
@@ -669,7 +672,7 @@ export function createPriceChart(els, handlers = {}) {
     const width = chart.paneSize(0)?.width;
     if (!width) return null;
     for (const key of ["avg", "avgSell", "breakeven", "fixedAvg"]) {
-      const price = s.opts?.[key];
+      const price = visibleLine(key);
       if (!price) continue;
       const y = s.series.priceToCoordinate(price);
       const labelWidth = AVG_HELP[key].title.length * 7 + 16; // ≈ largura do texto da etiqueta

@@ -476,6 +476,15 @@
   text-underline-offset: 3px;
 }
 
+/* com explicação e liga/desliga: cursor de clique e, escondido, texto riscado como os outros */
+.price-chart-legend .lg-item.toggle[data-tip] {
+  cursor: pointer;
+}
+
+.price-chart-legend .lg-item.off[data-tip] {
+  text-decoration: line-through;
+}
+
 .price-chart-legend .lg-note {
   color: var(--muted);
   font-size: 11px;

@@ -1,4 +1,4 @@
-// Legenda acima do gráfico: valores do preço médio e liga/desliga das ordens realizadas e ordens abertas.
+// Legenda acima do gráfico: valores do preço médio e liga/desliga dos médios dinâmicos, do empate do ciclo e das ordens.
 import { formatPrice } from "../../../core/format.js";
 import { AVG_HELP } from "./overlays.js";
 import { miningCostHelp } from "./miningCost.js";
@@ -16,20 +16,19 @@ export function createLegend(el, { onToggle, onFit }) {
 
   return function render({ avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, orders, openOrders, miningCost }, hidden) {
     if (!el) return;
-    // help = texto explicativo mostrado no hover (itens sem liga/desliga)
+    // help = texto explicativo mostrado no hover (nos itens com liga/desliga, junto do aviso de clique)
     const item = (swatch, text, key, help) => {
       const off = key && hidden[key];
-      const attrs = key
-        ? ` data-toggle="${key}" title="Clique para ${off ? "mostrar" : "esconder"}"`
-        : help
-          ? ` data-tip="${help}"`
-          : "";
+      const click = `Clique para ${off ? "mostrar" : "esconder"}`;
+      const toggle = key ? ` data-toggle="${key}"` : "";
+      const tip = help ? ` data-tip="${key ? `${help} ${click}.` : help}"` : key ? ` title="${click}"` : "";
+      const attrs = toggle + tip;
       return `<span class="lg-item${key ? " toggle" : ""}${off ? " off" : ""}"${attrs}><i class="sw ${swatch}"></i>${text}</span>`;
     };
     const items = [];
-    if (avg) items.push(item("sw-avg", `${AVG_HELP.avg.title}: ${formatPrice(avg)}`, null, AVG_HELP.avg.text));
-    if (avgSell) items.push(item("sw-avg-sell", `${AVG_HELP.avgSell.title}: ${formatPrice(avgSell)}`, null, AVG_HELP.avgSell.text));
-    if (breakeven) items.push(item("sw-breakeven", `${AVG_HELP.breakeven.title}: ${formatPrice(breakeven)}`, null, AVG_HELP.breakeven.text));
+    if (avg) items.push(item("sw-avg", `${AVG_HELP.avg.title}: ${formatPrice(avg)}`, "avg", AVG_HELP.avg.text));
+    if (avgSell) items.push(item("sw-avg-sell", `${AVG_HELP.avgSell.title}: ${formatPrice(avgSell)}`, "avgSell", AVG_HELP.avgSell.text));
+    if (breakeven) items.push(item("sw-breakeven", `${AVG_HELP.breakeven.title}: ${formatPrice(breakeven)}`, "breakeven", AVG_HELP.breakeven.text));
     if (projectedAvg) items.push(item("sw-projected", `Médio após compras abertas: ${formatPrice(projectedAvg)}`, null, "Preço médio de compra após as ordens de compra abertas serem realizadas."));
     if (projectedSellAvg) items.push(item("sw-projected-sell", `Médio após vendas abertas: ${formatPrice(projectedSellAvg)}`, null, "Preço médio de venda após as ordens de venda abertas serem realizadas."));
     if (fixedAvg) items.push(item("sw-fixed-avg", `${AVG_HELP.fixedAvg.title}: ${formatPrice(fixedAvg)}`, null, AVG_HELP.fixedAvg.text));

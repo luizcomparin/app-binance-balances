@@ -51,7 +51,7 @@ function openOrderTitle(prefix, it) {
 
 /**
  * Recria as linhas de preço da série (remove as anteriores) e devolve as novas.
- * opts = { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }   hidden = { openBuys, openSells }
+ * opts = { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }   hidden = { avg, avgSell, breakeven, openBuys, openSells }
  */
 export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }, hidden) {
   for (const line of previousLines) series.removePriceLine(line);
@@ -65,9 +65,9 @@ export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven,
     add({ ...style, price: statBand.low, title: `Faixa ${statBand.days}d (baixa)` });
   }
 
-  if (avg) add({ price: avg, color: COLORS.avg, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.avg.title });
-  if (avgSell) add({ price: avgSell, color: COLORS.avgSell, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.avgSell.title });
-  if (breakeven) add({ price: breakeven, color: COLORS.breakeven, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.breakeven.title });
+  if (avg && !hidden.avg) add({ price: avg, color: COLORS.avg, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.avg.title });
+  if (avgSell && !hidden.avgSell) add({ price: avgSell, color: COLORS.avgSell, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.avgSell.title });
+  if (breakeven && !hidden.breakeven) add({ price: breakeven, color: COLORS.breakeven, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.breakeven.title });
   if (projectedAvg) {
     add({
       price: projectedAvg,
