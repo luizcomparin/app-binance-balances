@@ -1132,6 +1132,29 @@
 /* templates do gráfico (chartTemplates.js): botão na barra e menu aberto à direita */
 .pc-templates {
   position: relative;
+  display: flex;
+}
+
+/* atalho de salvar, colado ao botão do menu (só aparece com um template salvo ativo) */
+#price-chart-templates-quick-save {
+  margin-left: -1px;
+  padding: 7px 10px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+#price-chart-templates-quick-save[hidden] {
+  display: none;
+}
+
+#price-chart-templates-quick-save:disabled {
+  color: rgba(229, 236, 255, 0.35);
+  cursor: default;
+}
+
+#price-chart-templates-btn:has(+ #price-chart-templates-quick-save:not([hidden])) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .pc-templates #price-chart-templates-label {

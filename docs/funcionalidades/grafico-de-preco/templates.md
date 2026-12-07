@@ -11,7 +11,11 @@ storage: [priceChartTemplates]
 
 ## O que faz
 
-O botão **Templates** fica na barra do gráfico, ao lado de "Ajustar zoom". Ele mostra o nome do template ativo e um **ponto amarelo** quando há mudanças não salvas. O menu tem:
+O botão **Templates** fica na barra do gráfico, ao lado de "Ajustar zoom". Ele mostra o nome do template ativo e um **ponto amarelo** quando há mudanças não salvas.
+
+Colado a ele fica o **atalho de salvar** (só o ícone de disquete): um clique grava as mudanças no template ativo, sem abrir o menu. Como o "Salvar mudanças em…" do menu, fica desabilitado sem mudanças e não aparece com o Padrão (ou nenhum template) ativo. Antes de gravar, `quickSave()` relê os templates do `localStorage`, para não apagar os salvos em outra aba; se o template ativo mudou na outra aba, só atualiza o botão.
+
+O menu tem:
 
 - **Padrão (fábrica):** fixo, não pode ser excluído. Aplicá-lo apaga todas as configurações do gráfico, e cada uma volta ao padrão.
 - **Templates salvos:** clicar aplica o template (a página recarrega). O ativo tem ✓ e, se mudou, a etiqueta "modificado". Por linha:
@@ -29,7 +33,7 @@ Ao aplicar outro template com o ativo modificado, aparece uma confirmação ante
   - funções puras (testadas): `isTemplateKey`, `snapshotPrefs`, `applyPrefs`, `samePrefs`, `normalizeStore`, `uniqueName`, `parseImport`, `exportPayload`;
   - menu: `initChartTemplates()`, chamado no fim de `initPriceChartPanel`;
   - `chartTimeframeSettled()`, chamado pelo `loadChart` (ver abaixo).
-- DOM (`PriceChartPanel.html`): `#price-chart-templates-wrap`, `-btn`, `-label`, `-dot`, `#price-chart-templates` (menu), `-list`, `-overwrite`, `-new`, `-form`, `-name`, `-asset`, `-export`, `-import`, `-file`.
+- DOM (`PriceChartPanel.html`): `#price-chart-templates-wrap`, `-btn`, `-label`, `-dot`, `-quick-save`, `#price-chart-templates` (menu), `-list`, `-overwrite`, `-new`, `-form`, `-name`, `-asset`, `-export`, `-import`, `-file`.
 
 ## O que entra num template
 
@@ -74,7 +78,7 @@ Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar 
 
 1. `npm run dev` e abra `/site/grafico-de-preco`.
 2. Mude a vela para S, ligue o RSI e faça um desenho. Em **Templates**, use "+ Salvar como novo template", com nome "Semanal" e "Abrir sempre em BTC" marcado. O botão passa a mostrar "Semanal", sem ponto.
-3. Mude a vela para 4h: aparece o ponto amarelo, e no menu "modificado" e "Salvar mudanças em…" habilitado.
+3. Mude a vela para 4h: aparece o ponto amarelo, e no menu "modificado" e "Salvar mudanças em…" habilitado. Clique no disquete ao lado do botão: o ponto some e o ícone fica apagado. Mude a vela de novo para o próximo passo.
 4. Aplique "Padrão (fábrica)": aparece a confirmação, a página recarrega com vela D, sem RSI e sem desenhos.
-5. Abra outra moeda e aplique "Semanal": a página recarrega no BTC, com S, RSI e o desenho.
+5. Abra outra moeda e aplique "Semanal": a página recarrega no BTC, com 4h (salvo no passo 3), RSI e o desenho.
 6. Exporte, exclua o template e importe o arquivo: ele volta.

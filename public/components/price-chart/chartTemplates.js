@@ -197,6 +197,10 @@ function renderButton() {
   els.btn.title = name
     ? `Template ativo: ${name}${modified ? " (modificado, não salvo)" : ""}`
     : "Templates do gráfico: salvar e trocar conjuntos de configurações";
+  // atalho de salvar: só com um template salvo ativo (o Padrão não pode ser sobrescrito)
+  els.quickSave.hidden = !store.list.some((t) => t.id === store.active);
+  els.quickSave.disabled = !modified;
+  els.quickSave.title = modified ? `Salvar mudanças em "${name}"` : "Nenhuma mudança para salvar";
 }
 
 function renderMenu() {
@@ -297,6 +301,15 @@ function overwriteActive() {
   persist();
 }
 
+// atalho ao lado do botão: relê os templates antes, para não apagar os salvos em outra aba do navegador.
+// Se o template ativo mudou na outra aba, só atualiza o botão (não salva num template que não estava à vista)
+function quickSave() {
+  const shownId = store.active;
+  store = readStore();
+  if (store.active === shownId && isModified()) overwriteActive();
+  else renderMenu();
+}
+
 function onListClick(e) {
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
@@ -375,6 +388,7 @@ export function initChartTemplates() {
     btn: document.getElementById("price-chart-templates-btn"),
     label: document.getElementById("price-chart-templates-label"),
     dot: document.getElementById("price-chart-templates-dot"),
+    quickSave: document.getElementById("price-chart-templates-quick-save"),
     pop: document.getElementById("price-chart-templates"),
     list: document.getElementById("price-chart-templates-list"),
     overwrite: document.getElementById("price-chart-templates-overwrite"),
@@ -402,6 +416,7 @@ export function initChartTemplates() {
   });
   els.list.addEventListener("click", onListClick);
   els.overwrite.addEventListener("click", overwriteActive);
+  els.quickSave.addEventListener("click", quickSave);
   els.newBtn.addEventListener("click", () => {
     els.form.hidden = false;
     els.name.value = "";
