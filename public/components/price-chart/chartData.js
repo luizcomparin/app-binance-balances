@@ -89,18 +89,23 @@ export function invalidateAssetCache(asset) {
 
 /**
  * Encaixa cada ordem da moeda na vela/ponto do gráfico em que ela aconteceu.
- * Retorna { buys, sells }, cada item = { idx (índice da vela), y (preço na cotação do gráfico), order }.
+ * Retorna { buys, sells, totals }, cada item de buys/sells = { idx (índice da vela), y (preço na cotação do
+ * gráfico), order }; totals = valores em USDT de todas as ordens da moeda, inclusive as fora do período
+ * carregado (referência do tamanho das bolinhas, ver markerSizeScale).
  */
 export function ordersOnChart(points, asset) {
-  if (!myOrders.list || !points.length) return { buys: [], sells: [] };
+  if (!myOrders.list || !points.length) return { buys: [], sells: [], totals: [] };
   const buys = [];
   const sells = [];
+  const totals = [];
   const first = points[0].time;
   const step = points.length > 1 ? points[1].time - points[0].time : 0;
   const last = points.at(-1).time + step;
 
   for (const o of myOrders.list) {
-    if (o.baseAsset !== asset || !o.qty || o.time < first || o.time > last) continue;
+    if (o.baseAsset !== asset || !o.qty) continue;
+    if (o.totalUSDT > 0) totals.push(o.totalUSDT);
+    if (o.time < first || o.time > last) continue;
     // sem valor na cotação do gráfico (sem cotação) não há preço para posicionar o marcador
     const total = executedTotalOnChart(asset, o, state.usdtBrlPrice);
     if (total == null) continue;
@@ -114,5 +119,5 @@ export function ordersOnChart(points, asset) {
     }
     (o.side === "BUY" ? buys : sells).push({ idx: lo, y: total / o.qty, order: o });
   }
-  return { buys, sells };
+  return { buys, sells, totals };
 }

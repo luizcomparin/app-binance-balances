@@ -32,7 +32,7 @@ const DEFAULT_MARGINS = { top: 0.2, bottom: 0.1 };
  * Cria o gráfico uma única vez; depois é só chamar update(opts) a cada mudança.
  * els = { container, wrap, legend }   handlers = { onNeedOlder, mountPaneSettings(key, el) }
  *
- * update(opts): opts = { asset, points, interval, mode, logScale (eixo de preço logarítmico), avg, orders: { buys, sells },
+ * update(opts): opts = { asset, points, interval, mode, logScale (eixo de preço logarítmico), avg, orders: { buys, sells, totals },
  *                        openOrders: { buys, sells } | null, projectedAvg, fixedAvg, dcaAvg, window, prepended,
  *                        indicators: [{ id, kind: "ma"|"bb", period, type?, mult?, color, opacity, visible }],
  *                        volume: painel de volume ligado, volumeAverages: médias do volume ([{ id, kind: "vma", ... }]),
@@ -601,7 +601,7 @@ export function createPriceChart(els, handlers = {}) {
   // séries (indicadores e painéis) receberam os dados: ao trocar o tamanho de vela, elas ainda têm os
   // instantes da vela anterior, e as bolinhas ficariam deslocadas.
   function drawMarkers() {
-    s.sizeOf = markerSizeScale(s.opts.orders);
+    s.sizeOf = markerSizeScale(s.opts.orders.totals);
     s.markersApi.setMarkers(buildMarkers(visibleMyOrders(s.opts.orders, s.hidden), s.points, s.interval, s.sizeOf));
   }
 

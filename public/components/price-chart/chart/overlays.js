@@ -107,21 +107,25 @@ export function visibleMyOrders(orders, hidden) {
   return [...(hidden.myBuys ? [] : orders.buys), ...(hidden.mySells ? [] : orders.sells)];
 }
 
-// Tamanhos das bolinhas por faixa de valor (USDT) da ordem: do 1º ao 4º quartil
-const MARKER_SIZES = [0.6, 1, 1.6, 2.4];
+// Limites do tamanho das bolinhas (1 = ordem de valor igual à mediana da moeda)
+const MARKER_MIN_SIZE = 0.6;
+const MARKER_MAX_SIZE = 2.4;
 
 /**
- * Escala de tamanho por valor da ordem, relativa às ordens desta moeda (compras e vendas juntas):
- * os limites são os quartis dos totais em USDT, então a diferença aparece mesmo quando todas
- * as ordens são pequenas. Com menos de 4 ordens, todas ficam com o tamanho padrão.
- * Retorna (m) => size.
+ * Escala de tamanho proporcional ao valor da ordem: a área da bolinha acompanha totalUSDT ÷ mediana, então
+ * ordens de valor parecido ficam com tamanho parecido. totals = valores em USDT de todas as ordens
+ * executadas da moeda (não só as do período carregado), para o tamanho não mudar com o período.
+ * Retorna (m) => size (1 quando a ordem não tem valor em USDT).
  */
-export function markerSizeScale(orders) {
-  const totals = [...orders.buys, ...orders.sells].map((m) => m.order.totalUSDT).sort((a, b) => a - b);
-  if (totals.length < 4) return () => 1;
-  const q = (p) => totals[Math.min(totals.length - 1, Math.floor(p * totals.length))];
-  const limits = [q(0.25), q(0.5), q(0.75)];
-  return (m) => MARKER_SIZES[limits.filter((l) => m.order.totalUSDT >= l).length];
+export function markerSizeScale(totals = []) {
+  const sorted = totals.filter((t) => t > 0).sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return (m) => {
+    const total = m.order.totalUSDT;
+    if (!(total > 0) || !(median > 0)) return 1;
+    return Math.min(MARKER_MAX_SIZE, Math.max(MARKER_MIN_SIZE, Math.sqrt(total / median)));
+  };
 }
 
 // Marcadores (bolinhas) das suas ordens, no preço exato de execução; tamanho = valor da ordem

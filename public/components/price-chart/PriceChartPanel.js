@@ -356,7 +356,7 @@ function render(extra = {}) {
     avgSell: view.showAvg ? state.positions?.[view.asset]?.avgSellPriceUSDT ?? null : null,
     // preço de empate do ciclo: junto com as linhas do médio dinâmico (mesmo checkbox)
     breakeven: view.showAvg ? breakevenLine(view.asset) : null,
-    orders: view.showMyOrders ? ordersOnChart(view.points, view.asset) : { buys: [], sells: [] },
+    orders: view.showMyOrders ? ordersOnChart(view.points, view.asset) : { buys: [], sells: [], totals: [] },
     openOrders: view.showOpenOrders ? view.openOrders : null,
     projectedAvg: projectedAvg(),
     projectedSellAvg: projectedSellAvg(),

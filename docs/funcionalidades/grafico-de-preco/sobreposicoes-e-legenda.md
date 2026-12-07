@@ -20,7 +20,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceC
 | Preço médio fixo e médio mensal fixo | camada DCA ([comparacao-dca](comparacao-dca.md)) | rosa / amarelo |
 | Faixa ±1σ | camada estatística ([faixa-estatistica](faixa-estatistica.md)) | cinza pontilhado |
 | Ordens abertas | `/orders/:asset` → `chartData.loadOpenOrders` | verde/vermelho pontilhado. Etiqueta `C 0,5 · 49,30 USDT` |
-| Compras/Vendas realizadas (suas ordens executadas) | `/executed-orders` → `chartData.loadMyOrders` + `ordersOnChart` | bolinhas verdes/vermelhas **no preço exato**. O tamanho segue os quartis do valor |
+| Compras/Vendas realizadas (suas ordens executadas) | `/executed-orders` → `chartData.loadMyOrders` + `ordersOnChart` | bolinhas verdes/vermelhas **no preço exato**. O tamanho é proporcional ao valor da ordem |
 | Resumo fora da tela | `offscreenSummary` → `{ top, bottom }` (texto de cada borda da tela) | "↑ 3 vendas acima" / "↓ 1 compra abaixo". Com o eixo invertido, os lados trocam: "↑ 1 compra abaixo" em cima e "↓ 3 vendas acima" embaixo (seta = direção na tela, palavra = preço) |
 
 - O **preço de empate do ciclo** é (custo no médio dinâmico − realizado no ciclo) ÷ quantidade: o preço em que o resultado do ciclo atual zera, já contando as vendas do ciclo (o mesmo do tooltip do Saldo, ver [README](README.md#cabeçalho-de-informações-renderinfo)). `breakevenLine` (em `PriceChartPanel.js`) só desenha quando ele é positivo e diferente do médio de compra (sem vendas no ciclo, as duas coincidem).
@@ -29,14 +29,14 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceC
 - O eixo automático **inclui** os preços médios e projetados, mas **não** as ordens abertas (`autoscaleInfoProvider` em `createChart.js`).
 - `drawPriceLines(series, previousLines, opts, hidden)` remove e recria todas as linhas a cada `update`.
 - `ordersOnChart(points, asset)` encaixa cada ordem executada na vela que a contém (busca binária). `y = totalUSDT / qty`, ou seja, o preço em USDT na data.
-- `markerSizeScale`: com 4 ou mais ordens, os limites são os quartis dos totais em USDT e os tamanhos vão de 0,6 a 2,4. Com menos, o tamanho é 1.
+- `markerSizeScale(totals)`: tamanho = √(valor em USDT ÷ mediana), limitado entre 0,6 e 2,4, para a área da bolinha acompanhar o valor. Ordens de valor parecido ficam com tamanho parecido; acima de ~5,8x a mediana, todas ficam no máximo. A mediana usa `totals` (de `ordersOnChart`): todas as ordens executadas da moeda, não só as do período carregado, então o tamanho não muda ao trocar o período. Ordem sem valor em USDT: tamanho 1. Alternativa avaliada: [faixas fixas em USDT](../../backlog/ideias-futuras.md#tamanho-das-bolinhas-por-faixas-fixas-em-usdt).
 - `drawMarkers()` (em `createChart.js`) entrega as bolinhas à biblioteca duas vezes em cada `update`: em `drawOverlays()` e de novo no fim, depois que indicadores e painéis receberam os dados. A biblioteca guarda a posição de cada marcador no eixo de tempo ao recebê-lo, e o eixo junta os instantes de todas as séries; ao trocar o tamanho de vela, as outras séries ainda têm os instantes da vela anterior, e sem a segunda entrega as bolinhas ficam deslocadas.
 
 ## Legenda (`legend.js`)
 
 - Fica na barra superior do gráfico. Mostra os valores dos médios, com explicação no hover (`AVG_HELP` para os médios dinâmicos, o empate do ciclo e o fixo; texto próprio em `legend.js` para "Médio após compras abertas", "Médio após vendas abertas" e "Médio mensal fixo").
 - Itens clicáveis (liga/desliga, guardados em `s.hidden` e salvos em `priceChartLegendHidden` por `readHiddenItems`/`saveHiddenItems`; valem para todas as moedas e entram nos templates): `avg`, `avgSell`, `breakeven` (médios dinâmicos e empate do ciclo), `myBuys`, `mySells`, `openBuys` e `openSells`. Os três primeiros mantêm a explicação no hover, com o aviso de clique no fim. Escondida, a linha some do gráfico (com a etiqueta) e sai do cálculo do eixo automático; o item continua na legenda, riscado.
-- Mostra a nota "● tamanho = valor" quando há 4 ou mais ordens.
+- Mostra a nota "● tamanho = valor" quando há 2 ou mais ordens no gráfico.
 
 ## Tooltip (`tooltip.js` + crosshair em `createChart.js`)
 
@@ -64,7 +64,7 @@ Com o **simulador de compra ligado**, a caixa do simulador (`simTooltipHtml`) ap
 
 ## Como verificar
 
-1. Abra uma moeda com trades: aparecem as bolinhas.
+1. Abra uma moeda com trades: aparecem as bolinhas. Ordens de valor parecido têm o mesmo tamanho, que não muda ao trocar o período.
 2. Passe o mouse sobre uma bolinha (detalhes) e sobre a etiqueta "Preço médio dinâmico de compra" (explicação).
 3. Clique em "Compras realizadas" na legenda: as bolinhas de compra somem.
    - Clique em "Preço médio dinâmico de compra", "de venda" e "Preço de empate do ciclo": cada linha some, o item fica riscado e o eixo se reajusta; outro clique traz de volta. Esconda alguns itens e recarregue a página: continuam escondidos.

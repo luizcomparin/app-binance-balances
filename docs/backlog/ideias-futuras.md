@@ -15,6 +15,16 @@ Mostrar, no gráfico de preço, onde há grandes ordens limite paradas agora: bl
   - É uma foto do momento. Paredes podem ser canceladas a qualquer hora, e algumas são falsas (*spoofing*).
   - Para um mapa de calor ao longo do tempo (estilo Bookmap), o servidor precisaria gravar fotos periódicas do livro, e o histórico só existiria a partir daí.
 
+## Tamanho das bolinhas por faixas fixas em USDT
+
+Alternativa à regra atual das bolinhas das ordens realizadas (`markerSizeScale`, proporcional à mediana das ordens da moeda; ver [sobreposicoes-e-legenda](../funcionalidades/grafico-de-preco/sobreposicoes-e-legenda.md)): um tamanho para cada faixa fixa de valor, por exemplo até 25, até 100, até 500 e acima de 500 USDT.
+
+- **Prós:** o mesmo tamanho significa o mesmo valor em qualquer moeda, então dá para comparar moedas diferentes.
+- **Contras:**
+  - Quem opera sempre na mesma faixa vê todas as bolinhas iguais.
+  - Valores próximos de um limite mudam de tamanho (24,90 e 25,10).
+  - As faixas teriam de ser escolhidas ou configuráveis.
+
 ## Mais dados da Coinalyze no gráfico de preço
 
 Hoje o app usa da Coinalyze só `/exchanges`, `/future-markets` e `/liquidation-history` (camada de liquidações reais). Os painéis de OI, long/short e funding vêm da Binance fapi, que guarda só 30 dias nas séries `/futures/data/*` e não junta outras corretoras. A Coinalyze tem mais dados gratuitos que poderíamos usar.

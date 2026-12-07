@@ -63,8 +63,8 @@ export function createLegend(el, { onToggle, onFit }) {
     if (mc) items.push(item("sw-mining", `Custo de mineração: ${formatPrice(mc.low)} – ${formatPrice(mc.high)}`, null, miningCostHelp(miningCost.assumptions)));
     if (orders.buys.length) items.push(item("sw-buy", `Compras realizadas (${orders.buys.length})`, "myBuys"));
     if (orders.sells.length) items.push(item("sw-sell", `Vendas realizadas (${orders.sells.length})`, "mySells"));
-    if (orders.buys.length + orders.sells.length >= 4) {
-      items.push(`<span class="lg-note" title="Bolinhas maiores = ordens de maior valor em USDT (por faixa, comparando as ordens desta moeda)">● tamanho = valor</span>`);
+    if (orders.buys.length + orders.sells.length >= 2) {
+      items.push(`<span class="lg-note" title="Tamanho proporcional ao valor da ordem em USDT, comparado com a mediana de todas as suas ordens desta moeda (há um tamanho mínimo e um máximo)">● tamanho = valor</span>`);
     }
     if (openOrders?.buys.length) items.push(item("sw-open-buy", `Compras abertas (${openOrders.buys.length})`, "openBuys"));
     if (openOrders?.sells.length) items.push(item("sw-open-sell", `Vendas abertas (${openOrders.sells.length})`, "openSells"));
