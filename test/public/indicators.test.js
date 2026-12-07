@@ -1,7 +1,7 @@
 // Médias móveis e Bandas de Bollinger (public/components/price-chart/chart/movingAverage.js e bollinger.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { maColor, maLabel, movingAverage } from "../../public/components/price-chart/chart/movingAverage.js";
+import { maColor, maLabel, maLabelColor, movingAverage } from "../../public/components/price-chart/chart/movingAverage.js";
 import { bollinger } from "../../public/components/price-chart/chart/bollinger.js";
 
 const closes = (values) => values.map((close, i) => ({ time: i, close, volume: close * 10 }));
@@ -30,6 +30,12 @@ test("maColor e maLabel", () => {
   assert.equal(maColor({ color: "#ffd166", opacity: 0.5 }), "rgba(255, 209, 102, 0.5)");
   assert.equal(maColor({ color: "#000000" }), "rgba(0, 0, 0, 1)");
   assert.equal(maLabel({ type: "EMA", period: 50 }), "EMA 50");
+});
+
+test("maLabelColor: mistura a cor com o fundo do gráfico conforme a opacidade", () => {
+  assert.equal(maLabelColor({ color: "#ffd166" }), "rgb(255, 209, 102)");
+  assert.equal(maLabelColor({ color: "#ffffff", opacity: 0.5 }), "rgb(136, 139, 151)");
+  assert.equal(maLabelColor({ color: "#ffffff", opacity: 0 }), "rgb(17, 23, 46)");
 });
 
 test("Bollinger: média simples ± k desvios padrão populacionais", () => {

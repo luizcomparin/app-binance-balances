@@ -41,6 +41,7 @@ Cada indicador vira uma pílula. Clicar no nome abre o editor (tipo, período 2�
 - `chart/movingAverage.js`:
   - `movingAverage(points, period, type, field)`: o resultado fica alinhado às velas, com `null` no aquecimento. A EMA começa pela SMA das primeiras `period` velas.
   - `maColor({ color, opacity })` → `rgba`. `maLabel` → `"SMA 20"`.
+  - `maLabelColor({ color, opacity })`: cor da etiqueta da média no eixo (preço e volume), com a mesma opacidade da linha. O Lightweight Charts ignora a transparência nas etiquetas, então a cor vai já misturada com o fundo do gráfico (`CHART_BG`, igual ao `--card` de `core/base.css`), pela opção `priceLineColor` da série. O texto da etiqueta continua opaco.
 - `chart/bollinger.js`: `bollinger(points, period, mult)` → `{ basis, upper, lower }`. A classe `BandFill` é um primitive do Lightweight Charts que preenche entre as duas curvas, porque a biblioteca não tem esse recurso.
 - `createChart.drawIndicators()` cria, atualiza e remove as séries por `id`. Só recalcula quando mudam as velas ou os parâmetros (`key`). Ao trocar Linha/Velas, os indicadores são recriados por cima da nova série.
 - `futuresPanes.setVolumeAverages(list)` desenha as médias do volume no painel 1, e os valores aparecem no título do painel de volume.

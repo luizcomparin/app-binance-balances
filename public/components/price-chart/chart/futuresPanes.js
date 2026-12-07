@@ -7,7 +7,7 @@
 // Os de futuros vêm em períodos próprios (1h/4h/1d e funding a cada 8h) e são encaixados nas velas do gráfico.
 import { formatUsdShort } from "../../../core/format.js";
 import { toChartTime } from "./axis.js";
-import { movingAverage, maColor, maLabel } from "./movingAverage.js";
+import { movingAverage, maColor, maLabel, maLabelColor } from "./movingAverage.js";
 import { volumeDelta } from "./cvd.js";
 import { rsi, rsiMovingAverage } from "./rsi.js";
 import { macd, macdHistogramTones } from "./macd.js";
@@ -629,7 +629,7 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
         st.vmas.set(m.id, v);
       }
       v.m = m;
-      v.series.applyOptions({ color: maColor(m), title: maLabel(m) });
+      v.series.applyOptions({ color: maColor(m), priceLineColor: maLabelColor(m), title: maLabel(m) });
       const key = `${m.type}|${m.period}`;
       if (v.points === st.points && v.key === key) continue;
       v.points = st.points;

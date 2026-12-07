@@ -33,5 +33,16 @@ export function maColor({ color, opacity = 1 }) {
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${opacity})`;
 }
 
+// fundo do gráfico (--card em core/base.css)
+const CHART_BG = 0x11172e;
+
+// cor da etiqueta no eixo, com a mesma opacidade da linha. O Lightweight Charts ignora o alfa nas etiquetas,
+// então a cor já vai misturada com o fundo do gráfico: "#ffffff" + 0.5 → "rgb(136, 139, 151)"
+export function maLabelColor({ color, opacity = 1 }) {
+  const n = parseInt(color.slice(1), 16);
+  const mix = (shift) => Math.round(((n >> shift) & 255) * opacity + ((CHART_BG >> shift) & 255) * (1 - opacity));
+  return `rgb(${mix(16)}, ${mix(8)}, ${mix(0)})`;
+}
+
 // "EMA 50"
 export const maLabel = (ma) => `${ma.type} ${ma.period}`;

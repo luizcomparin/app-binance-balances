@@ -12,7 +12,7 @@ import {
   visibleMyOrders,
 } from "./overlays.js";
 import { createLegend, readHiddenItems, saveHiddenItems } from "./legend.js";
-import { maColor, maLabel, movingAverage } from "./movingAverage.js";
+import { maColor, maLabel, maLabelColor, movingAverage } from "./movingAverage.js";
 import { BandFill, bollinger } from "./bollinger.js";
 import { alignMiningCost, MINING_COLOR, MINING_FILL } from "./miningCost.js";
 import { LiquidationOverlay } from "./liquidationOverlay.js";
@@ -469,7 +469,7 @@ export function createPriceChart(els, handlers = {}) {
         upper.applyOptions({ color, ...priceFormat });
         lower.applyOptions({ color, ...priceFormat });
       } else {
-        ind.series[0].applyOptions({ color, title: maLabel(m), ...priceFormat });
+        ind.series[0].applyOptions({ color, priceLineColor: maLabelColor(m), title: maLabel(m), ...priceFormat });
       }
 
       // recalcula só quando mudam as velas ou os parâmetros; a cor do preenchimento muda sempre
