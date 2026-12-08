@@ -1,7 +1,7 @@
 /* diálogo de configurações do desenho selecionado (drawingSettings.js) */
 .ds-dialog {
   position: fixed;
-  z-index: 40;
+  z-index: 60; /* acima das divisórias dos painéis do gráfico (a biblioteca usa 50 nelas) */
   display: flex;
   flex-direction: column;
   width: 340px;

@@ -56,7 +56,7 @@ Uso:
   - **Não use `priceAxisViews` no primitive.** O Lightweight Charts 5.0.8 não encaixa essas etiquetas no arranjo que afasta as etiquetas sobrepostas, e com elas presentes as outras (ordens abertas, preços médios, médias) iam parar empilhadas no topo do eixo, longe das suas linhas. O problema aparecia só nas moedas com linhas horizontais desenhadas.
 - `createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange, onHistoryChange, getDefaultStyle, onSelectionChange, onOpenSettings })` devolve `{ primitive, setTool, setVisible, isVisible, undo, redo, editStyle, move(param), setAsset(asset) }`. `onHistoryChange({ canUndo, canRedo })` avisa a barra a cada mudança e ao trocar de moeda.
 
-**Barra** (`chart/drawingToolbar.js`): flutua sobre o gráfico e pode ser arrastada pela alça. A posição fica em `price-chart-draw-toolbar`. `createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo, onSettings })` devolve `{ setActive, setVisible, setHistory, setConfigurable }`. Ordem dos botões: alça, olho, ↶, ↷, as ferramentas e a engrenagem.
+**Barra** (`chart/drawingToolbar.js`): flutua sobre o gráfico e pode ser arrastada pela alça. A posição fica em `price-chart-draw-toolbar`. `createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo, onSettings })` devolve `{ setActive, setVisible, setHistory, setConfigurable }`. Ordem dos botões: alça, olho, ↶, ↷, engrenagem, divisória (`.lwc-draw-sep`) e as ferramentas.
 
 **Persistência:** `price-chart-drawings` = `{ MOEDA: [desenhos] }`. Cada desenho é validado ao carregar (`validDrawing`).
 

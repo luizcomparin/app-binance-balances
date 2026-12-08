@@ -653,7 +653,16 @@
   background: rgba(255, 255, 255, 0.07);
 }
 
-/* desfazer/refazer sem passos: esmaecidos */
+/* divisória entre as opções (olho, ↶ ↷, engrenagem) e as ferramentas de desenho */
+.lwc-draw-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* desfazer/refazer sem passos e engrenagem sem desenho configurável: esmaecidos */
 .lwc-draw-toolbar button:disabled {
   opacity: 0.35;
   cursor: default;

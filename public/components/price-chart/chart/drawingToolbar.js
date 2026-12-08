@@ -40,14 +40,15 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
     `<button type="button" class="lwc-draw-eye" aria-pressed="false"></button>` +
     `<button type="button" class="lwc-draw-undo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>${UNDO_SVG}</button>` +
     `<button type="button" class="lwc-draw-redo" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled>${REDO_SVG}</button>` +
+    `<button type="button" class="lwc-draw-settings" aria-label="Configurações do desenho" disabled>${GEAR_SVG}</button>` +
+    `<span class="lwc-draw-sep" aria-hidden="true"></span>` +
     Object.entries(TOOLS)
       .map(
         ([key, t]) =>
           `<button type="button" data-tool="${key}" title="${t.label}" aria-label="${t.label}" aria-pressed="false">` +
           `<svg viewBox="0 0 28 28" width="24" height="24">${ICONS[key]}</svg></button>`
       )
-      .join("") +
-    `<button type="button" class="lwc-draw-settings" aria-label="Configurações do desenho" disabled>${GEAR_SVG}</button>`;
+      .join("");
   wrap.append(bar);
 
   let active = null;
