@@ -203,7 +203,7 @@ export function createPriceChart(els, handlers = {}) {
     const underCrosshair = crosshairY !== null && y !== null && crosshairY > y && crosshairY < y + 34;
     const show = y !== null && y >= 0 && y <= height && closeMs !== null && !underCrosshair;
     const width = show ? chart.priceScale("right").width() : 0;
-    const up = s.mode !== "candle" ? null : last.close >= last.open;
+    const up = s.mode !== "candle" || !last ? null : last.close >= last.open;
     const color = up === null ? COLORS.line : up ? COLORS.up : COLORS.down;
     const text = show ? formatCountdown(closeMs - Date.now()) : "";
     const key = show ? `${Math.round(y)}|${width}|${color}|${text}` : "";
