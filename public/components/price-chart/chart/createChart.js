@@ -352,11 +352,17 @@ export function createPriceChart(els, handlers = {}) {
   }
 
   // Mostra a janela [fromMs, toMs] (toMs null = até a última vela); fromMs <= início dos dados = tudo
+  function setSummary(text) {
+    summary.textContent = text || "";
+    summary.hidden = !text;
+  }
+
   function showWindow(win) {
     const first = s.points?.[0]?.time;
     const last = s.points?.at(-1)?.time;
     if (first === undefined) return;
     lastFrom = null; // enquadrar não é arrastar
+    lastInteraction = -Infinity; // nem conta como rolagem da pessoa (onUserRange)
     const toEnd = !win?.toMs || win.toMs >= last;
     const points = s.points;
     // a biblioteca pode reajustar o espaçamento das velas no quadro seguinte (ex.: ao trocar
@@ -654,7 +660,7 @@ export function createPriceChart(els, handlers = {}) {
   // Perto do começo dos dados, indo para trás *e* com o usuário mexendo no gráfico: pede mais histórico.
   // (enquadrar/ajustar também leva a visão ao início dos dados, mas isso não é arrastar)
   let lastFrom = null;
-  let lastInteraction = 0;
+  let lastInteraction = -Infinity;
   for (const type of ["pointerdown", "pointermove", "mousedown", "mousemove", "wheel", "touchmove"]) {
     container.addEventListener(
       type,
@@ -671,6 +677,7 @@ export function createPriceChart(els, handlers = {}) {
     const goingBack = lastFrom !== null && range.from < lastFrom - 0.01;
     lastFrom = range.from;
     const userMoving = performance.now() - lastInteraction < 1000;
+    if (userMoving) handlers.onUserRange?.();
     if (goingBack && userMoving && range.from < 10) handlers.onNeedOlder?.();
   });
 
@@ -768,8 +775,7 @@ export function createPriceChart(els, handlers = {}) {
       drawIndicators();
       drawMaProjection();
       drawMiningCost();
-      summary.textContent = opts.summary || "";
-      summary.hidden = !opts.summary;
+      setSummary(opts.summary);
       liquidation.setData(opts.liquidation || null, opts.liquidationSettings);
       bubbles.setData(opts.liquidationBubbles || null);
       // primeiro a altura final do gráfico, depois os painéis (as alturas deles partem dela)
@@ -805,6 +811,18 @@ export function createPriceChart(els, handlers = {}) {
       const toMs = fromChartTime(r.to, s.interval);
       return { fromMs, toMs: toMs >= s.points.at(-1).time ? null : toMs };
     },
+
+    // trecho de velas na tela, sem os vazios antes da primeira e depois da última: { bars, whole }
+    // (whole = todas as velas carregadas estão visíveis)
+    getVisibleBars() {
+      const r = chart.timeScale().getVisibleLogicalRange();
+      if (!r || !s.points?.length) return null;
+      const last = s.points.length - 1;
+      const bars = Math.min(r.to, last) - Math.max(r.from, 0);
+      return bars > 0 ? { bars, whole: r.from <= 1 && r.to >= last - 1 } : null;
+    },
+
+    setSummary,
 
     // limpa ao trocar de moeda (sem destruir o gráfico)
     clear() {

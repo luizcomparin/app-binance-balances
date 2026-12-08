@@ -45,10 +45,12 @@ import { initTradeHistory, setTradesAsset, showTrades, reloadTrades } from "./tr
 import { annualizedPct, dailyVolatility, priceBand, touchProbability } from "./volatility.js";
 import {
   clampWindow,
+  DAY,
   fitInterval,
   INTERVAL_MS,
   MAX_CANDLES,
   rangeDays,
+  rangeForSpan,
   rangeWindow,
   recommendedInterval,
 } from "./timeframe.js";
@@ -114,6 +116,7 @@ const view = {
   interval: readStoredInterval(),
   requestId: 0,
   points: null,
+  loading: false, // velas da moeda/período/vela escolhidos a caminho (as da tela são as anteriores)
   loadingOlder: false,
   reachedStart: false, // já chegou na primeira vela da moeda
   mode: readStoredMode(),
@@ -1228,6 +1231,20 @@ function selectRange(range) {
   loadChart();
 }
 
+// Rolou/deu zoom no gráfico: o período selecionado acompanha o trecho visível. A vela não muda e nada é
+// gravado (senão cada rolagem marcaria o layout como modificado); vale ao trocar de moeda, até recarregar.
+function syncRangeToView() {
+  if (view.loading) return;
+  const visible = chart?.getVisibleBars();
+  if (!visible) return;
+  const days = (visible.bars * INTERVAL_MS[view.interval]) / DAY;
+  const range = rangeForSpan(days, view.range, visible.whole && view.reachedStart);
+  if (range === view.range) return;
+  view.range = range;
+  highlightRange();
+  chart.setSummary(chartSummary());
+}
+
 function highlightMode() {
   document.querySelectorAll("#price-chart-mode button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.mode === view.mode);
@@ -1303,7 +1320,11 @@ export function initPriceChartPanel() {
     chart = createPriceChart(
       { container, wrap, legend: document.getElementById("price-chart-legend") },
       {
-        onNeedOlder: loadOlder,
+        onUserRange: syncRangeToView,
+        onNeedOlder: async () => {
+          await loadOlder();
+          syncRangeToView(); // com mais velas, o trecho visível pode ter crescido
+        },
         // engrenagem nos títulos dos painéis de volume, CVD, RSI, MACD e liquidações
         mountPaneSettings: (key, el) =>
           mountPaneSettings(key, el, () => {
@@ -1933,6 +1954,7 @@ function renderInfo() {
  */
 async function loadChart({ keepWindow = false } = {}) {
   const requestId = ++view.requestId;
+  view.loading = true;
   view.loadingOlder = false;
   view.reachedStart = false;
   const wrap = document.getElementById("price-chart-canvas-wrap");
@@ -1995,6 +2017,9 @@ async function loadChart({ keepWindow = false } = {}) {
       error.textContent = `Não foi possível carregar o gráfico: ${e.message}`;
     }
   } finally {
-    if (requestId === view.requestId) wrap?.classList.remove("is-loading");
+    if (requestId === view.requestId) {
+      view.loading = false;
+      wrap?.classList.remove("is-loading");
+    }
   }
 }

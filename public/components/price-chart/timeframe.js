@@ -22,6 +22,20 @@ export function rangeDays(range) {
   return m ? Number(m[1]) * CUSTOM_UNIT_DAYS[m[2]] : 30;
 }
 
+// Período que corresponde ao trecho visível depois de rolar/dar zoom: o botão mais próximo (em proporção)
+// ou, de ~2,5 anos para cima, "<n>y". "all" só com o histórico inteiro na tela (whole).
+// Perto do período atual (±15%) ele é mantido, para não piscar nem descartar um personalizado.
+export function rangeForSpan(days, current, whole = false) {
+  const currentDays = rangeDays(current);
+  // moeda com menos histórico que o período atual: já está tudo na tela, o período continua valendo
+  if (whole) return currentDays >= days * 1.1 ? current : "all";
+  if (Math.abs(currentDays / days - 1) <= 0.15) return current;
+  const years = Math.round(days / 365);
+  if (years > 2) return `${years}y`;
+  const distance = (range) => Math.abs(Math.log(PRESET_DAYS[range] / days));
+  return Object.keys(PRESET_DAYS).reduce((best, range) => (distance(range) < distance(best) ? range : best));
+}
+
 // Vela recomendada para um período: a menor que deixa o gráfico com até ~500 velas
 export function recommendedInterval(days) {
   if (days === Infinity) return "1w";

@@ -16,6 +16,7 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 - **⇅ Inverter** (`#price-chart-invert`, `view.invertScale`, `toggleInvert()`): inverte o eixo de preço, e as quedas passam a apontar para cima (útil para checar o próprio viés). Usa a opção `invertScale` do Lightweight Charts, então velas, linhas, médias, Bollinger, desenhos, régua, mapa de liquidação e bolhas invertem sozinhos (tudo passa por `priceToCoordinate`/`coordinateToPrice`). As cores das velas não mudam. Também invertem os painéis que seguem a direção do preço: **CVD/Delta, RSI e MACD** (`invertsWithPrice` em `futuresPanes.js`). Volume, OI, long/short, funding, liquidações e Fear & Greed ficam normais, porque não indicam direção do preço. Quem aplica é `syncPriceScales()`, que acerta `invertScale` painel a painel a cada `update`, pelo mesmo vazamento de padrão descrito acima. O resumo de ordens fora da tela troca de lado (ver [sobreposicoes-e-legenda](sobreposicoes-e-legenda.md)). Persistido em `priceChartInvert`; o botão fica aceso enquanto o gráfico está invertido.
 - **Tamanho da vela** (`#price-chart-interval`: 1h · 4h · D · S · M): redesenha **mantendo a janela de tempo** que está na tela.
 - **Período** (`#price-chart-ranges`: 7d · 30d · 90d · 6 meses · 1 ano · 2 anos · Tudo · Personalizado `<n>` dias/meses/anos): mostra essa janela e escolhe a vela recomendada.
+- **O período acompanha a rolagem:** ao dar zoom (roda do mouse) ou arrastar o gráfico, o período selecionado e o resumo no canto passam a ser os do trecho visível. O tamanho da vela não muda.
 - **Ajustar zoom** (`#price-chart-fit`): enquadra todo o período carregado e volta a escala de preço para automática.
 - **Arrastar para o passado:** ao chegar perto do início dos dados, a página anterior de velas é carregada.
 - O resumo no canto do gráfico mostra, por exemplo, "BTC/USDT · Diário · 1 ano".
@@ -55,6 +56,12 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 - `loadOlder` busca a página anterior a `points[0].time` e chama `render({ prepended: n })`. O gráfico desloca o range lógico em `n` para não "pular".
 - `ensureWarmup()`: ao adicionar ou aumentar uma média móvel, carrega mais histórico se faltarem velas antes da janela.
 
+### Período acompanha a rolagem (`syncRangeToView`)
+
+- O mesmo listener chama `onUserRange` em toda mudança da janela feita pela pessoa; enquadramentos do próprio app (`showWindow`) não contam, e nada muda enquanto `view.loading`.
+- `chart.getVisibleBars()` conta as velas na tela (sem os vazios das pontas) e `rangeForSpan(dias, atual, tudoVisível)` (`timeframe.js`) escolhe o período: o botão mais próximo em proporção; acima de ~2,5 anos, `<n>y` (aparece no Personalizado); "Tudo" só com o histórico inteiro na tela. A até 15% do período atual, ele é mantido.
+- Muda só `view.range`, **sem gravar** em `priceChartRange`: senão cada rolagem marcaria o [layout](templates.md) como modificado. O período rolado vale ao trocar de moeda e é gravado se a pessoa trocar a vela; ao recarregar a página, volta o último gravado.
+
 ### Cache (`chartData.getKlines`)
 
 Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas antigas, 10 min. Trocar Linha/Velas nunca refaz a requisição.
@@ -81,8 +88,9 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 1. Período "Tudo": a vela vira S.
 2. Escolha 1h com "Tudo": a janela encurta para cerca de 125 dias.
 3. Arraste para a esquerda: uma borda de carregamento aparece e mais velas chegam.
-4. Abaixo da etiqueta do preço atual (eixo direito), a contagem regressiva diminui a cada segundo; em 1h fica abaixo de `60:00`, em D chega a `00:00:00` na meia-noite UTC (21h em Brasília). Arraste o eixo de preço: ela acompanha a etiqueta.
-4. Em 1h, a hora do tooltip deve ser local.
-5. Com "Tudo" numa moeda que subiu muito (ex.: BTC), clique em **Log**: o começo do histórico deixa de ficar achatado embaixo e o eixo mostra níveis espaçados por %. Recarregue (continua em Log) e volte para **Linear**.
-6. Em **Log**, ligue e desligue volume, RSI, MACD, liquidações e os painéis de futuros, e troque de moeda: os painéis de baixo seguem lineares (barras de volume com alturas diferentes, RSI com 30/50/70 igualmente espaçados, liquidações acima e abaixo do zero).
-7. Clique em **⇅ Inverter**: o botão acende, os preços maiores ficam embaixo no eixo, e médias, desenhos e régua acompanham. CVD, RSI (70 embaixo, 30 em cima) e MACD invertem; volume, OI, funding, liquidações e Fear & Greed não. Ligue um painel novo com o gráfico invertido: ele nasce no sentido certo. Com ordens abertas fora da tela, as vendas acima aparecem embaixo ("↓ … acima"). Recarregue (continua invertido) e clique de novo para voltar.
+4. Em D + 1 ano, role a roda do mouse: o botão aceso passa por 6 meses, 90d… (ou, afastando, 2 anos, 3 anos…), a vela segue em D e o layout não fica "modificado".
+5. Abaixo da etiqueta do preço atual (eixo direito), a contagem regressiva diminui a cada segundo; em 1h fica abaixo de `60:00`, em D chega a `00:00:00` na meia-noite UTC (21h em Brasília). Arraste o eixo de preço: ela acompanha a etiqueta.
+6. Em 1h, a hora do tooltip deve ser local.
+7. Com "Tudo" numa moeda que subiu muito (ex.: BTC), clique em **Log**: o começo do histórico deixa de ficar achatado embaixo e o eixo mostra níveis espaçados por %. Recarregue (continua em Log) e volte para **Linear**.
+8. Em **Log**, ligue e desligue volume, RSI, MACD, liquidações e os painéis de futuros, e troque de moeda: os painéis de baixo seguem lineares (barras de volume com alturas diferentes, RSI com 30/50/70 igualmente espaçados, liquidações acima e abaixo do zero).
+9. Clique em **⇅ Inverter**: o botão acende, os preços maiores ficam embaixo no eixo, e médias, desenhos e régua acompanham. CVD, RSI (70 embaixo, 30 em cima) e MACD invertem; volume, OI, funding, liquidações e Fear & Greed não. Ligue um painel novo com o gráfico invertido: ele nasce no sentido certo. Com ordens abertas fora da tela, as vendas acima aparecem embaixo ("↓ … acima"). Recarregue (continua invertido) e clique de novo para voltar.
