@@ -40,7 +40,7 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 | `timeframe.js`, `chart/axis.js` | Período × vela; tempo/fuso e formato de preço | [velas-e-timeframe](velas-e-timeframe.md) |
 | `chart/overlays.js`, `chart/legend.js`, `chart/tooltip.js` | Linhas de preço, marcadores, legenda, tooltip | [sobreposicoes-e-legenda](sobreposicoes-e-legenda.md) |
 | `indicatorControls.js`, `chart/movingAverage.js`, `chart/bollinger.js` | Indicadores | [indicadores](indicadores.md) |
-| `chart/drawings.js`, `chart/undoHistory.js`, `chart/drawingToolbar.js`, `chart/measureTool.js` | Desenhos (com copiar/colar e desfazer/refazer) e régua | [desenhos-e-regua](desenhos-e-regua.md) |
+| `chart/drawings.js`, `chart/fibonacci.js`, `chart/undoHistory.js`, `chart/drawingToolbar.js`, `chart/measureTool.js` | Desenhos (com copiar/colar e desfazer/refazer) e régua | [desenhos-e-regua](desenhos-e-regua.md) |
 | `buySimulator.js` | Simulador de compra e médios projetados | [simulador-e-projecoes](simulador-e-projecoes.md) |
 | `volatility.js` | Faixa estatística | [faixa-estatistica](faixa-estatistica.md) |
 | `maProjection.js` | Projetor de médias: caminho suposto do preço, médias projetadas, encontro e curva de encontro (o formulário da engrenagem fica em `paneSettings.js`) | [projetor-de-medias](projetor-de-medias.md) |

@@ -1,5 +1,5 @@
-// Ferramentas de desenho no gráfico: linha de tendência, raio, linha horizontal, retângulo, canal paralelo
-// e medição de preço (a mesma régua do Shift + clique, mas durável: fica salva como os outros desenhos).
+// Ferramentas de desenho no gráfico: linha de tendência, raio, linha horizontal, retângulo, canal paralelo,
+// retração de Fibonacci e medição de preço (a mesma régua do Shift + clique, mas durável: fica salva como os outros desenhos).
 //   - com uma ferramenta escolhida, cada clique marca um ponto (horizontal: 1, canal: 3, demais: 2);
 //     terminado o desenho, a ferramenta volta ao cursor (igual ao TradingView);
 //   - clicar num desenho seleciona; arrastar move (pelo corpo) ou edita (pelas bolinhas);
@@ -14,6 +14,7 @@
 //     guarda a distância em log do preço (log: true) para ficar paralelo, e arrastar pelo corpo move
 //     em proporção (%), não em preço.
 import { INTERVAL_MS } from "../timeframe.js";
+import { fibPrices, paintFib } from "./fibonacci.js";
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { createUndoHistory } from "./undoHistory.js";
 
@@ -41,6 +42,7 @@ export const TOOLS = {
     handles: [[0, 0], [1, 1], [0, 1], [1, 0], [null, 0], [null, 1], [0, null], [1, null]],
   },
   channel: { label: "Canal paralelo", clicks: 3, stored: 2, handles: [[0, 0], [1, 1], [0, 0, true], [1, 1, true]] },
+  fib: { label: "Retração de Fibonacci", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
   measure: { label: "Medição de preço", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
 };
 
@@ -266,6 +268,13 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
         const poly = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
         return { segs: poly.map((p, i) => [p, poly[(i + 1) % 4]]), poly };
       }
+      case "fib": {
+        // sem polígono: pega só pelas linhas, para a área (grande) não atrapalhar arrastar o gráfico
+        const prices = fibPrices(d.points[0].price, d.points[1].price);
+        const ys = prices.map((p) => getSeries().priceToCoordinate(p));
+        if (ys.includes(null)) return null;
+        return { segs: [[a, b], ...ys.map((y) => [{ x: a.x, y }, { x: b.x, y }])], prices, ys };
+      }
       case "channel": {
         const a2 = toXY(d.points[0].ms, shifted(d.points[0].price, d));
         const b2 = toXY(d.points[1].ms, shifted(d.points[1].price, d));
@@ -339,6 +348,10 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
           const [a, b] = g.poly.filter((_, i) => i % 2 === 0); // cantos do início e do fim
           const [i1, i2] = d.points.map((p) => Math.round(msToIdx(p.ms)));
           paintMeasure(scope, a.x, a.y, b.x, b.y, measureLines(getPoints(), i1, i2, d.points[0].price, d.points[1].price, getInterval()));
+        } else if (d.type === "fib") {
+          const format = getSeries().priceFormatter();
+          paintFib(scope, ...g.segs[0], g.ys, g.prices.map((p) => format.format(p)));
+          ctx.strokeStyle = COLOR; // bolinhas
         } else {
           if (g.poly) {
             ctx.fillStyle = FILL;

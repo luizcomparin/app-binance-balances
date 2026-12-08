@@ -1,7 +1,7 @@
 ---
 titulo: Ferramentas de desenho e régua de medição
-resumo: Linha de tendência, raio, horizontal, retângulo, canal paralelo e medição de preço, salvos por moeda, com copiar/colar (Ctrl+C/Ctrl+V) e desfazer/refazer (Ctrl+Z/Ctrl+Y); régua temporária com Shift+clique mostrando variação, velas, tempo e volume.
-arquivos: [public/components/price-chart/chart/drawings.js, public/components/price-chart/chart/undoHistory.js, public/components/price-chart/chart/drawingToolbar.js, public/components/price-chart/chart/measureTool.js, public/components/price-chart/chart/createChart.js]
+resumo: Linha de tendência, raio, horizontal, retângulo, canal paralelo, retração de Fibonacci e medição de preço, salvos por moeda, com copiar/colar (Ctrl+C/Ctrl+V) e desfazer/refazer (Ctrl+Z/Ctrl+Y); régua temporária com Shift+clique mostrando variação, velas, tempo e volume.
+arquivos: [public/components/price-chart/chart/drawings.js, public/components/price-chart/chart/fibonacci.js, public/components/price-chart/chart/undoHistory.js, public/components/price-chart/chart/drawingToolbar.js, public/components/price-chart/chart/measureTool.js, public/components/price-chart/chart/createChart.js]
 rotas: []
 eventos: []
 storage: [price-chart-drawings, price-chart-drawings-visible, price-chart-draw-toolbar]
@@ -20,6 +20,7 @@ Ferramentas (`TOOLS`):
 | `hline` (linha horizontal) | 1 |
 | `rect` (retângulo) | 2 |
 | `channel` (canal paralelo) | 3 (2 pontos + deslocamento `dp`; `log: true` quando `dp` está em log do preço) |
+| `fib` (retração de Fibonacci) | 2 (início e fim do movimento) |
 | `measure` (medição de preço) | 2 |
 
 Uso:
@@ -43,6 +44,11 @@ Uso:
 - Os pontos são guardados como `{ ms, price }` (instante, não índice). Por isso valem em qualquer tamanho de vela e não se deslocam quando o histórico antigo carrega. Antes ou depois dos dados, o índice é extrapolado pela duração da vela.
 - O desenho é feito num primitive anexado à série principal (`drawings.primitive`).
 - **Escala logarítmica** (`isLog()`, vindo de `createChart`): as linhas são retas na tela entre os pontos, em qualquer escala. O canal criado ou editado na escala log guarda `dp` como distância em log do preço (`log: true`, `channelOffset`/`shifted`), e a base dele (`priceOnLine`) é interpolada no log, para as duas linhas ficarem paralelas na tela. Visto na outra escala, o canal deixa de ser paralelo, como no TradingView. Arrastar um desenho pelo corpo na escala log move os pontos em proporção (%), não em preço.
+- **Retração de Fibonacci** (`fib`, em `chart/fibonacci.js`): clique no início do movimento (nível 1) e depois no fim (nível 0), como no TradingView. Detalhes:
+  - Níveis fixos (`FIB_LEVELS`): 0, 0,236, 0,382, 0,5, 0,618, 0,786 e 1, cada um com cor, faixa e etiqueta "nível (preço)". Só os dois pontos são salvos; os preços são recalculados por `fibPrices`.
+  - Os níveis são proporção do **preço**, também na escala log: o preço de cada nível não muda ao trocar de escala (só o espaçamento na tela).
+  - As etiquetas ficam à esquerda das linhas ou, sem espaço ali, dentro do desenho. Com os níveis muito juntos, `fibLabels` mostra só os mais importantes (0, 1, 0,618, 0,5…).
+  - Para selecionar ou mover, pegue por uma das linhas (níveis ou a diagonal tracejada). A área entre elas não captura o mouse, para não atrapalhar arrastar o gráfico.
 - **Medição de preço** (`measure`): é a mesma régua do Shift + clique, só que durável (salva, selecionável, arrastável e apagável como os outros desenhos). Usa `measureLines` e `paintMeasure` de `measureTool.js`. O texto (variação, barras, tempo, volume) é recalculado a cada desenho, então reflete o tamanho de vela atual. Para selecionar, clique dentro da área.
 - A etiqueta de preço no eixo de cada linha horizontal é uma **linha de preço nativa invisível** (`createPriceLine` com `lineVisible: false`), mantida por `syncAxisLabels()`: criada, movida (ao arrastar) e removida junto com o desenho, e recriada na série nova quando o modo Linha/Velas muda (no `attached` do primitive).
   - **Não use `priceAxisViews` no primitive.** O Lightweight Charts 5.0.8 não encaixa essas etiquetas no arranjo que afasta as etiquetas sobrepostas, e com elas presentes as outras (ordens abertas, preços médios, médias) iam parar empilhadas no topo do eixo, longe das suas linhas. O problema aparecia só nas moedas com linhas horizontais desenhadas.
@@ -81,3 +87,4 @@ Uso:
 7. Desenhe uma linha horizontal e um retângulo, arraste o retângulo e apague a linha com Del. Aperte Ctrl+Z três vezes: a linha volta (com a etiqueta no eixo), o retângulo volta ao lugar e depois some. Ctrl+Y (e o botão ↷) refaz tudo. Os botões ↶ ↷ ficam esmaecidos quando não há passo. Troque de moeda: o histórico é o dela; volte e o da anterior continua lá. Clicar num desenho sem arrastar não cria passo. Com um desenho pela metade, Ctrl+Z só cancela o desenho. Dentro de um campo de texto e em outra aba, Ctrl+Z não mexe nos desenhos.
 8. Desenhe um retângulo e passe o mouse: aparecem 8 bolinhas (cantos e meio das arestas); nas do meio o cursor vira seta vertical (cima/baixo) ou horizontal (lados). Arraste a do meio de cima: só a altura muda; arraste a do meio da direita: só a largura muda. Ctrl+Z desfaz.
 9. Selecione um retângulo, aperte Ctrl+C, leve o mouse para outro ponto e aperte Ctrl+V: a cópia aparece centrada no mouse. Ctrl+V de novo sem mexer o mouse: a nova cópia fica ao lado. Troque para uma moeda de preço bem diferente e cole: o retângulo tem a mesma altura em %. Ctrl+Z desfaz cada colagem. Repita com um canal em **Log** (continua paralelo) e com uma linha horizontal (a etiqueta aparece no eixo).
+10. Escolha "Retração de Fibonacci", clique num fundo e depois num topo: o nível 0 fica no topo e o 1 no fundo, com o preço de cada nível. Arraste uma bolinha (os níveis se ajustam) e uma linha (move tudo); arrastar entre as linhas move o gráfico. Alterne para **Log**: os preços dos níveis não mudam. Recarregue (continua lá) e apague com Del.

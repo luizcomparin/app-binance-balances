@@ -129,7 +129,7 @@ export function createPriceChart(els, handlers = {}) {
   // painéis de volume, open interest, long/short e funding (mesmo eixo de tempo)
   const futures = createFuturesPanes(chart, wrap, { mountSettings: handlers.mountPaneSettings });
 
-  // ferramentas de desenho (linha de tendência, raio, horizontal, retângulo, canal) e a barra delas;
+  // ferramentas de desenho (linha de tendência, raio, horizontal, retângulo, canal, Fibonacci, medição) e a barra delas;
   // criadas antes da régua: nos cliques, a régua em andamento tem prioridade
   const toolbar = createDrawingToolbar(wrap, (tool) => drawings.setTool(tool), () => drawings.setVisible(!drawings.isVisible()), {
     onUndo: () => drawings.undo(),
