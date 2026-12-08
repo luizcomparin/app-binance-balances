@@ -40,13 +40,12 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 
 - `rangeDays(range)`: presets (`6m` = 182, `all` = ∞) ou `<n>d|m|y` (m = 30, y = 365 dias).
 - `recommendedInterval(days)`: a menor vela entre 1h/4h/1d/1w que deixa a janela com até cerca de 500 velas. `all` → 1w.
-- `fitInterval(interval, fromMs)`: **sobe** a vela enquanto a janela pedir mais de `MAX_CANDLES = 3000` (3 páginas). O "Tudo" conta a partir de jul/2017 (início da Binance).
-- `clampWindow(win, interval)`: com a vela escolhida pela pessoa, **encurta** a janela para caber em 3000 velas.
+- `clampWindow(win, interval)`: **encurta** a janela para caber em `MAX_CANDLES = 3000` velas (3 páginas). A vela escolhida nunca é trocada.
 - `rangeWindow(range)` → `{ fromMs, toMs: null }`. `fromMs = 0` significa tudo.
 
 ### Carga (`PriceChartPanel.loadChart`)
 
-1. `requestId++`. A janela vem de `rangeWindow(range)` ou, com `keepWindow`, de `chart.getVisibleWindow()` passada por `clampWindow`. Sem `keepWindow`, a vela pode subir via `fitInterval` (e é salva).
+1. `requestId++`. A janela vem de `rangeWindow(range)` ou, com `keepWindow`, de `chart.getVisibleWindow()`, sempre passada por `clampWindow`. Se a troca de vela (`keepWindow`) encurtou a janela, o período passa a ser o dela (`rangeForSpan`) e é salvo.
 2. Loop: `getKlines(asset, interval, before)`, páginas de **1000**, de trás para frente, até cobrir `win.fromMs − aquecimento` (o maior período de média móvel visível × duração da vela) ou atingir `MAX_CANDLES + aquecimento`. Uma página incompleta significa o início do histórico (`reachedStart`).
 3. `render({ window })` → `createChart.showWindow()` (`setVisibleRange` reaplicado no frame seguinte, porque a biblioteca pode desfazer).
 
@@ -60,7 +59,7 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 
 - O mesmo listener chama `onUserRange` em toda mudança da janela feita pela pessoa; enquadramentos do próprio app (`showWindow`) não contam, e nada muda enquanto `view.loading`.
 - `chart.getVisibleBars()` conta as velas na tela (sem os vazios das pontas) e `rangeForSpan(dias, atual, tudoVisível)` (`timeframe.js`) escolhe o período: o botão mais próximo em proporção; acima de ~2,5 anos, `<n>y` (aparece no Personalizado); "Tudo" só com o histórico inteiro na tela. A até 15% do período atual, ele é mantido.
-- Muda só `view.range`, **sem gravar** em `priceChartRange`: senão cada rolagem marcaria o [layout](templates.md) como modificado. O período rolado vale ao trocar de moeda e é gravado se a pessoa trocar a vela; ao recarregar a página, volta o último gravado.
+- Muda só `view.range`, **sem gravar** em `priceChartRange`: senão cada rolagem marcaria o [layout](templates.md) como modificado. O período rolado vale ao trocar de moeda e é gravado se a pessoa trocar a vela ou salvar o layout; ao recarregar a página, volta o último gravado.
 
 ### Cache (`chartData.getKlines`)
 
@@ -86,7 +85,7 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 ## Como verificar
 
 1. Período "Tudo": a vela vira S.
-2. Escolha 1h com "Tudo": a janela encurta para cerca de 125 dias.
+2. Escolha 1h com "Tudo": a janela encurta para cerca de 125 dias e o período vira 90d. Recarregue: continua em 1h.
 3. Arraste para a esquerda: uma borda de carregamento aparece e mais velas chegam.
 4. Em D + 1 ano, role a roda do mouse: o botão aceso passa por 6 meses, 90d… (ou, afastando, 2 anos, 3 anos…), a vela segue em D e o layout não fica "modificado".
 5. Abaixo da etiqueta do preço atual (eixo direito), a contagem regressiva diminui a cada segundo; em 1h fica abaixo de `60:00`, em D chega a `00:00:00` na meia-noite UTC (21h em Brasília). Arraste o eixo de preço: ela acompanha a etiqueta.

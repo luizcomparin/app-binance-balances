@@ -204,6 +204,9 @@ try {
 
 let store = null;
 let els = null;
+// período mudado pela rolagem do gráfico: não fica no localStorage (nem conta como "modificado"),
+// mas entra no layout ao salvar
+let timeframe = { hasUnsavedRange: () => false, saveRange() {} };
 
 function activeName() {
   if (store.active === DEFAULT_TEMPLATE_ID) return DEFAULT_TEMPLATE_NAME;
@@ -229,8 +232,9 @@ function renderButton() {
     : "Layouts do gráfico: salvar e trocar conjuntos de configurações";
   // atalho de salvar: só com um template salvo ativo (o Padrão não pode ser sobrescrito)
   els.quickSave.hidden = !store.list.some((t) => t.id === store.active);
-  els.quickSave.disabled = !modified;
-  els.quickSave.title = modified ? `Salvar mudanças em "${name}"` : "Nenhuma mudança para salvar";
+  const canSave = modified || timeframe.hasUnsavedRange();
+  els.quickSave.disabled = !canSave;
+  els.quickSave.title = canSave ? `Salvar mudanças em "${name}"` : "Nenhuma mudança para salvar";
 }
 
 function renderMenu() {
@@ -303,6 +307,7 @@ function applyTemplate(id) {
 }
 
 function saveNew(name, withAsset) {
+  timeframe.saveRange();
   const prefs = currentPrefs();
   const t = {
     id: newId(),
@@ -332,8 +337,14 @@ function overwriteActive() {
 function quickSave() {
   const shownId = store.active;
   store = readStore();
+  if (store.active === shownId) timeframe.saveRange();
   if (store.active === shownId && isModified()) overwriteActive();
   else renderMenu();
+}
+
+// a rolagem do gráfico mudou o período (não há clique para o recheck perceber)
+export function refreshTemplateButton() {
+  if (els) renderButton();
 }
 
 function onListClick(e) {
@@ -399,8 +410,7 @@ async function importFile(file) {
 }
 
 // depois de aplicar um template e recarregar, o que está salvo quando o gráfico termina de se ajustar
-// é o "estado do template". Chamado pelo loadChart logo depois de ajustar a vela ao período
-// (fitInterval pode trocar, por exemplo, 1h por 4h num período de 1 ano e gravar a nova vela).
+// é o "estado do template". Chamado pelo loadChart, depois que os módulos gravaram os próprios padrões.
 let settledEarly = false; // o gráfico carregou antes do menu existir
 
 export function chartTimeframeSettled() {
@@ -416,9 +426,11 @@ export function chartTimeframeSettled() {
 }
 
 // chamado no fim do init do gráfico de preço
-export function initChartTemplates() {
+// timeframeHooks = { hasUnsavedRange(), saveRange() } (período mudado pela rolagem)
+export function initChartTemplates(timeframeHooks) {
   const wrap = document.getElementById("price-chart-templates-wrap");
   if (!wrap) return;
+  if (timeframeHooks) timeframe = timeframeHooks;
   els = {
     btn: document.getElementById("price-chart-templates-btn"),
     label: document.getElementById("price-chart-templates-label"),

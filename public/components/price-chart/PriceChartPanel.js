@@ -4,7 +4,7 @@
 //   - tamanho da vela (1h · 4h · D · S · M): redesenha mantendo a janela de tempo que está na tela;
 //   - período (7d, 30d, ..., Tudo, customizado): mostra essa janela e escolhe a vela recomendada.
 // primeiro import, de propósito: grava o template Padrão num navegador sem nada salvo antes de os outros lerem as chaves
-import { chartTimeframeSettled, initChartTemplates } from "./chartTemplates.js";
+import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { BALANCES_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, TAB_CHANGED } from "../../core/events.js";
@@ -46,7 +46,6 @@ import { annualizedPct, dailyVolatility, priceBand, touchProbability } from "./v
 import {
   clampWindow,
   DAY,
-  fitInterval,
   INTERVAL_MS,
   MAX_CANDLES,
   rangeDays,
@@ -1232,7 +1231,7 @@ function selectRange(range) {
 }
 
 // Rolou/deu zoom no gráfico: o período selecionado acompanha o trecho visível. A vela não muda e nada é
-// gravado (senão cada rolagem marcaria o layout como modificado); vale ao trocar de moeda, até recarregar.
+// gravado até salvar o layout (senão cada rolagem marcaria o layout como modificado).
 function syncRangeToView() {
   if (view.loading) return;
   const visible = chart?.getVisibleBars();
@@ -1243,6 +1242,7 @@ function syncRangeToView() {
   view.range = range;
   highlightRange();
   chart.setSummary(chartSummary());
+  refreshTemplateButton(); // o disquete do layout passa a poder salvar o novo período
 }
 
 function highlightMode() {
@@ -1642,7 +1642,8 @@ export function initPriceChartPanel() {
   });
 
   // templates do gráfico: no fim, depois que os módulos leram e fixaram as próprias chaves
-  initChartTemplates();
+  // período mudado pela rolagem: só é gravado ao salvar um layout
+  initChartTemplates({ hasUnsavedRange: () => view.range !== readStoredRange(), saveRange: saveTimeframe });
 }
 
 // Abre o gráfico de `asset` na aba "Gráfico de preço" (vindo da tabela de saldos ou do seletor)
@@ -1966,21 +1967,18 @@ async function loadChart({ keepWindow = false } = {}) {
   // de esperar as velas chegarem para o render pedir
   if (view.asset && futPanesOn().length && view.fut?.key !== futKey()) loadFutures();
 
-  let win = (keepWindow && chart?.getVisibleWindow()) || rangeWindow(view.range);
-  if (keepWindow) {
-    // usuário escolheu a vela: respeita e, se a janela for grande demais pra ela, encurta a janela
-    win = clampWindow(win, view.interval);
-  } else {
-    // janela escolhida pelo período: se a vela atual for fina demais pra ela, sobe a vela
-    const fitted = fitInterval(view.interval, win.fromMs);
-    if (fitted !== view.interval) {
-      view.interval = fitted;
-      saveTimeframe();
-    }
+  // a vela escolhida é sempre respeitada: se a janela for grande demais pra ela, encurta a janela
+  const wanted = (keepWindow && chart?.getVisibleWindow()) || rangeWindow(view.range);
+  const win = clampWindow(wanted, view.interval);
+  if (keepWindow && win.fromMs > wanted.fromMs) {
+    // trocou para uma vela fina demais: o período passa a ser o da janela encurtada
+    view.range = rangeForSpan(((win.toMs ?? Date.now()) - win.fromMs) / DAY, view.range);
+    saveTimeframe();
+    highlightRange();
   }
   const interval = view.interval;
   highlightInterval();
-  chartTimeframeSettled(); // templates: depois de aplicar um, a vela já está ajustada ao período
+  chartTimeframeSettled(); // templates: depois de aplicar um, os módulos já gravaram os próprios padrões
 
   try {
     // página mais recente e, se a janela começar antes dela, as anteriores (até MAX_CANDLES)

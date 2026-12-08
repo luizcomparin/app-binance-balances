@@ -15,7 +15,7 @@ storage: [priceChartTemplates]
 
 O botão **Layouts** fica na barra do gráfico, ao lado de "Ajustar zoom". Ele mostra o nome do layout ativo.
 
-Colado a ele fica o **atalho de salvar** (só o ícone de disquete): um clique grava as mudanças no layout ativo. É o único jeito de sobrescrever um layout, e o salvamento é sempre explícito: mexer no gráfico **não** altera o layout sozinho. Com mudanças não salvas, ele mostra um **ponto amarelo** no canto; sem mudanças, fica desabilitado. Não aparece com o Padrão (ou nenhum layout) ativo; nesse caso, as mudanças no Padrão só aparecem na etiqueta "modificado" do menu. Antes de gravar, `quickSave()` relê os layouts do `localStorage`, para não apagar os salvos em outra aba; se o layout ativo mudou na outra aba, só atualiza o botão.
+Colado a ele fica o **atalho de salvar** (só o ícone de disquete): um clique grava as mudanças no layout ativo. É o único jeito de sobrescrever um layout, e o salvamento é sempre explícito: mexer no gráfico **não** altera o layout sozinho. Com mudanças não salvas, ele mostra um **ponto amarelo** no canto; sem mudanças, fica desabilitado (só rolar o gráfico também o habilita, sem o ponto: ver Casos de borda). Não aparece com o Padrão (ou nenhum layout) ativo; nesse caso, as mudanças no Padrão só aparecem na etiqueta "modificado" do menu. Antes de gravar, `quickSave()` relê os layouts do `localStorage`, para não apagar os salvos em outra aba; se o layout ativo mudou na outra aba, só atualiza o botão.
 
 O menu tem:
 
@@ -62,7 +62,7 @@ Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar 
 
 1. **Salvar:** `snapshotPrefs(localStorage)` → `{ chave: valor }`, guardado em `prefs`. Esse snapshot também vira a `baseline`, o estado de referência do aviso de "modificado".
 2. **Aplicar:** `applyPrefs` apaga as chaves do gráfico e grava as do layout. As chaves que o layout não tem voltam ao padrão, o que deixa layouts antigos coerentes quando surgem camadas novas. Com 📌, também grava `priceChartAsset`. Depois marca `baselinePending` e chama `location.reload()`. Cada módulo do gráfico lê as próprias chaves ao carregar, então nenhum módulo precisou mudar.
-3. **Depois da recarga:** o primeiro `loadChart` chama `chartTimeframeSettled()` logo após `fitInterval`, e então a `baseline` é tirada. Não dá para tirá-la no init, porque o carregamento ainda pode gravar chaves: com o período "1 ano", por exemplo, a vela 1h sobe para 4h e é salva.
+3. **Depois da recarga:** o primeiro `loadChart` chama `chartTimeframeSettled()` e então a `baseline` é tirada, quando os módulos já gravaram os próprios padrões.
 4. **Aviso de modificado:** não existe um evento comum de "configuração mudou". Por isso o módulo compara `snapshotPrefs` com a `baseline` 300 ms depois de qualquer `change`, `input`, `click`, `pointerup` ou `keyup` na página. São ~50 chaves, então a comparação é barata.
 
 ## Cache e estado persistido
@@ -72,7 +72,7 @@ Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar 
 ## Casos de borda e armadilhas
 
 - **O localStorage é por origem (`localhost:<PORT>`).** Se o `PORT` mudar ou os dados do navegador forem limpos, os layouts somem, como as demais preferências. Use **Exportar** como backup.
-- **Vela fina com período longo:** um layout salvo com vela 1h e período "1 ano" volta como 4h, porque o `loadChart` ajusta a vela ao período em qualquer carga da página, não só nos layouts. Para guardar 1h, salve com um período que caiba (por exemplo, 30d). Ver débito B16 em [debitos-tecnicos.md](../../debitos-tecnicos.md).
+- **Período mudado pela rolagem:** rolar o gráfico muda o período selecionado sem gravar, então não acende o ponto amarelo nem pede confirmação ao trocar de layout. O disquete fica habilitado mesmo assim, e salvar (disquete ou novo layout) grava esse período (`hasUnsavedRange`/`saveRange`, passados a `initChartTemplates`). O layout guarda a duração, não as datas: ao aplicar, a janela termina na vela atual.
 - Layouts de versões futuras com chaves desconhecidas são aplicados como estão, e os módulos ignoram valores inválidos.
 - Armazenamento cheio (muitos desenhos) faz o salvamento falhar com um alerta, e nada é perdido.
 
@@ -88,4 +88,5 @@ Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar 
 3. Mude a vela para 4h: aparece o ponto amarelo no disquete ao lado do botão, e no menu a etiqueta "modificado". Clique no disquete: o ponto some e o ícone fica apagado. Mude a vela de novo para o próximo passo.
 4. Aplique "Padrão (fábrica)": aparece a confirmação, a página recarrega em velas, D, 1 ano, com Volume, RSI, Liquidações, Fear & Greed, as EMAs 20/50/200 e sem desenhos.
 5. Abra outra moeda e aplique "Semanal": a página recarrega no BTC, com 4h (salvo no passo 3), RSI e o desenho.
-6. Exporte, exclua o layout e importe o arquivo: ele volta.
+6. Com um layout salvo ativo e sem mudanças, dê zoom até o período mudar: o disquete habilita, sem ponto. Salve e recarregue: o período volta.
+7. Exporte, exclua o layout e importe o arquivo: ele volta.
