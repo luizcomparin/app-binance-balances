@@ -21,6 +21,8 @@ import { createFuturesPanes } from "./futuresPanes.js";
 import { createMeasureTool } from "./measureTool.js";
 import { createDrawings } from "./drawings.js";
 import { createDrawingToolbar } from "./drawingToolbar.js";
+import { createDrawingSettings } from "../drawingSettings.js";
+import { defaultStyle } from "../drawingStyleLibrary.js";
 import { candleTooltipHtml, createTooltip, lineHelpTooltipHtml, ordersTooltipHtml, simTooltipHtml } from "./tooltip.js";
 import { quoteOf } from "../chartQuote.js";
 
@@ -134,7 +136,9 @@ export function createPriceChart(els, handlers = {}) {
   const toolbar = createDrawingToolbar(wrap, (tool) => drawings.setTool(tool), () => drawings.setVisible(!drawings.isVisible()), {
     onUndo: () => drawings.undo(),
     onRedo: () => drawings.redo(),
+    onSettings: () => (drawingSettings.isOpen() ? drawingSettings.commit() : drawingSettings.open(drawings.editStyle())),
   });
+  const drawingSettings = createDrawingSettings(wrap);
   const drawings = createDrawings(chart, {
     container,
     getSeries: () => s.series,
@@ -145,6 +149,12 @@ export function createPriceChart(els, handlers = {}) {
     onToolChange: (tool) => toolbar.setActive(tool),
     onVisibleChange: (visible) => toolbar.setVisible(visible),
     onHistoryChange: (h) => toolbar.setHistory(h),
+    getDefaultStyle: defaultStyle,
+    onSelectionChange: ({ id, configurable }) => {
+      toolbar.setConfigurable(configurable);
+      drawingSettings.selectionChanged(id);
+    },
+    onOpenSettings: () => drawingSettings.open(drawings.editStyle()),
   });
   toolbar.setVisible(drawings.isVisible());
 

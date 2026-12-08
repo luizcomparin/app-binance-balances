@@ -17,6 +17,8 @@ const ICONS = {
 const UNDO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
 const REDO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>';
 
+const GEAR_SVG = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.08l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.2 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.8 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/><circle cx="12" cy="12" r="3"/></svg>';
+
 const EYE_SVG = (on) =>
   `<svg class="lwc-draw-eye-icon" viewBox="0 0 24 24" width="20" height="20">${
     on
@@ -27,9 +29,10 @@ const EYE_SVG = (on) =>
 /**
  * onSelect(tool): botão clicado (o mesmo de novo = desligar). onToggleVisible(): olho clicado.
  * onUndo() / onRedo(): botões ↶ ↷ clicados.
- * Devolve { setActive(tool|null), setVisible(visible), setHistory({ canUndo, canRedo }) }
+ * onSettings(): engrenagem clicada (configurações do desenho selecionado).
+ * Devolve { setActive(tool|null), setVisible(visible), setHistory({ canUndo, canRedo }), setConfigurable(on) }
  */
-export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo } = {}) {
+export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo, onSettings } = {}) {
   const bar = document.createElement("div");
   bar.className = "lwc-draw-toolbar";
   bar.innerHTML =
@@ -43,7 +46,8 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
           `<button type="button" data-tool="${key}" title="${t.label}" aria-label="${t.label}" aria-pressed="false">` +
           `<svg viewBox="0 0 28 28" width="24" height="24">${ICONS[key]}</svg></button>`
       )
-      .join("");
+      .join("") +
+    `<button type="button" class="lwc-draw-settings" aria-label="Configurações do desenho" disabled>${GEAR_SVG}</button>`;
   wrap.append(bar);
 
   let active = null;
@@ -51,6 +55,7 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
     if (e.target.closest(".lwc-draw-eye")) return onToggleVisible?.();
     if (e.target.closest(".lwc-draw-undo")) return onUndo?.();
     if (e.target.closest(".lwc-draw-redo")) return onRedo?.();
+    if (e.target.closest(".lwc-draw-settings")) return onSettings?.();
     const btn = e.target.closest("button[data-tool]");
     if (btn) onSelect(btn.dataset.tool === active ? null : btn.dataset.tool);
   });
@@ -92,8 +97,16 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
   const eye = bar.querySelector(".lwc-draw-eye");
   const undoBtn = bar.querySelector(".lwc-draw-undo");
   const redoBtn = bar.querySelector(".lwc-draw-redo");
+  const settingsBtn = bar.querySelector(".lwc-draw-settings");
+  // engrenagem: só com um desenho configurável selecionado
+  const setConfigurable = (on) => {
+    settingsBtn.disabled = !on;
+    settingsBtn.title = on ? "Configurações do desenho" : "Configurações do desenho (selecione uma retração de Fibonacci)";
+  };
+  setConfigurable(false);
 
   return {
+    setConfigurable,
     setVisible(visible) {
       eye.innerHTML = EYE_SVG(visible);
       eye.title = visible ? "Ocultar todos os desenhos" : "Exibir os desenhos";

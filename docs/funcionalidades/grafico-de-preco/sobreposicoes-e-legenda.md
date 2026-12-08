@@ -35,7 +35,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceC
 ## Legenda (`legend.js`)
 
 - Fica na barra superior do gráfico. Mostra os valores dos médios, com explicação no hover (`AVG_HELP` para os médios dinâmicos, o empate do ciclo e o fixo; texto próprio em `legend.js` para "Médio após compras abertas", "Médio após vendas abertas" e "Médio mensal fixo").
-- Itens clicáveis (liga/desliga, guardados em `s.hidden` e salvos em `priceChartLegendHidden` por `readHiddenItems`/`saveHiddenItems`; valem para todas as moedas e entram nos templates): `avg`, `avgSell`, `breakeven` (médios dinâmicos e empate do ciclo), `myBuys`, `mySells`, `openBuys` e `openSells`. Os três primeiros mantêm a explicação no hover, com o aviso de clique no fim. Escondida, a linha some do gráfico (com a etiqueta) e sai do cálculo do eixo automático; o item continua na legenda, riscado.
+- Itens clicáveis (liga/desliga, guardados em `s.hidden` e salvos em `priceChartLegendHidden` por `readHiddenItems`/`saveHiddenItems`; valem para todas as moedas e entram nos layouts): `avg`, `avgSell`, `breakeven` (médios dinâmicos e empate do ciclo), `myBuys`, `mySells`, `openBuys` e `openSells`. Os três primeiros mantêm a explicação no hover, com o aviso de clique no fim. Escondida, a linha some do gráfico (com a etiqueta) e sai do cálculo do eixo automático; o item continua na legenda, riscado.
 - Mostra a nota "● tamanho = valor" quando há 2 ou mais ordens no gráfico.
 
 ## Tooltip (`tooltip.js` + crosshair em `createChart.js`)

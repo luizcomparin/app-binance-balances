@@ -240,25 +240,25 @@
         </div>
       </div>
       <div class="pc-chart-actions">
-        <!-- templates: conjuntos salvos de configurações do gráfico (chartTemplates.js) -->
+        <!-- layouts (no código, templates): conjuntos salvos de configurações do gráfico (chartTemplates.js) -->
         <div class="pc-templates" id="price-chart-templates-wrap">
           <button type="button" class="pc-btn" id="price-chart-templates-btn" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-templates">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-            <span id="price-chart-templates-label">Templates</span>
+            <span id="price-chart-templates-label">Layouts</span>
             <span class="pc-caret" aria-hidden="true">▾</span>
           </button>
           <!-- atalho: salva as mudanças no template ativo em 1 clique -->
-          <button type="button" class="pc-btn" id="price-chart-templates-quick-save" aria-label="Salvar mudanças no template" hidden disabled>
+          <button type="button" class="pc-btn" id="price-chart-templates-quick-save" aria-label="Salvar mudanças no layout" hidden disabled>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>
             <span class="pc-tpl-dot" id="price-chart-templates-dot" aria-hidden="true" hidden></span>
           </button>
           <div class="pc-pop pc-templates-pop" id="price-chart-templates" hidden>
-            <span class="pc-label">Templates do gráfico</span>
+            <span class="pc-label">Layouts do gráfico</span>
             <ul class="pc-tpl-list" id="price-chart-templates-list"></ul>
-            <button type="button" class="pc-btn" id="price-chart-templates-new">+ Salvar como novo template</button>
+            <button type="button" class="pc-btn" id="price-chart-templates-new">+ Salvar como novo layout</button>
             <form class="pc-tpl-form" id="price-chart-templates-form" hidden>
-              <input type="text" id="price-chart-templates-name" maxlength="60" placeholder="Nome do template" autocomplete="off" spellcheck="false" />
-              <label class="pc-tpl-asset" id="price-chart-templates-asset-wrap" title="Ao aplicar o template, troca para esta moeda">
+              <input type="text" id="price-chart-templates-name" maxlength="60" placeholder="Nome do layout" autocomplete="off" spellcheck="false" />
+              <label class="pc-tpl-asset" id="price-chart-templates-asset-wrap" title="Ao aplicar o layout, troca para esta moeda">
                 <input type="checkbox" id="price-chart-templates-asset" />
                 <span id="price-chart-templates-asset-text">Abrir sempre na moeda atual</span>
               </label>
@@ -268,8 +268,8 @@
               </div>
             </form>
             <div class="pc-pop-row pc-tpl-io">
-              <button type="button" class="pc-btn" id="price-chart-templates-export" title="Baixar todos os templates num arquivo JSON (backup)">Exportar</button>
-              <button type="button" class="pc-btn" id="price-chart-templates-import" title="Somar os templates de um arquivo JSON exportado">Importar</button>
+              <button type="button" class="pc-btn" id="price-chart-templates-export" title="Baixar todos os layouts e os estilos de desenho num arquivo JSON (backup)">Exportar</button>
+              <button type="button" class="pc-btn" id="price-chart-templates-import" title="Somar os layouts e os estilos de desenho de um arquivo JSON exportado">Importar</button>
               <input type="file" id="price-chart-templates-file" accept="application/json,.json" hidden />
             </div>
             <p class="pc-tpl-hint">Guarda tempo gráfico, camadas, indicadores, painéis e desenhos. Aplicar recarrega a página.</p>

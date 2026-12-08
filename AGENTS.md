@@ -85,7 +85,7 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Velas, período, tamanho de vela, histórico antigo | [grafico-de-preco/velas-e-timeframe.md](docs/funcionalidades/grafico-de-preco/velas-e-timeframe.md) | `services/priceChart.js`, `timeframe.js`, `chartData.js` |
 | Linhas de preço médio, ordens no gráfico, legenda, tooltip | [grafico-de-preco/sobreposicoes-e-legenda.md](docs/funcionalidades/grafico-de-preco/sobreposicoes-e-legenda.md) | `chart/overlays.js`, `chart/legend.js`, `chart/tooltip.js` |
 | Médias móveis, Bollinger, média do volume | [grafico-de-preco/indicadores.md](docs/funcionalidades/grafico-de-preco/indicadores.md) | `indicatorControls.js`, `chart/movingAverage.js`, `chart/bollinger.js` |
-| Desenhos e régua de medição | [grafico-de-preco/desenhos-e-regua.md](docs/funcionalidades/grafico-de-preco/desenhos-e-regua.md) | `chart/drawings.js`, `chart/measureTool.js` |
+| Desenhos (com configurações e estilos salvos) e régua de medição | [grafico-de-preco/desenhos-e-regua.md](docs/funcionalidades/grafico-de-preco/desenhos-e-regua.md) | `chart/drawings.js`, `chart/drawingStyles.js`, `drawingSettings.js`, `drawingStyleLibrary.js`, `chart/measureTool.js` |
 | Camadas: preços médios projetados e simulador de compra | [grafico-de-preco/simulador-e-projecoes.md](docs/funcionalidades/grafico-de-preco/simulador-e-projecoes.md) | `buySimulator.js` |
 | Camada: faixa estatística (volatilidade) | [grafico-de-preco/faixa-estatistica.md](docs/funcionalidades/grafico-de-preco/faixa-estatistica.md) | `volatility.js` |
 | Camada: projetor de médias (onde as médias estariam se o preço fosse até a média de foco) | [grafico-de-preco/projetor-de-medias.md](docs/funcionalidades/grafico-de-preco/projetor-de-medias.md) | `maProjection.js`, `paneSettings.js`, `chart/createChart.js` |
@@ -97,7 +97,7 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Camada: liquidações reais (Coinalyze) | [grafico-de-preco/liquidacoes-reais.md](docs/funcionalidades/grafico-de-preco/liquidacoes-reais.md) | `services/liquidations.js`, `chart/liquidationBubbles.js` |
 | Camada: Fear & Greed Index (sentimento do mercado, Alternative.me) | [grafico-de-preco/fear-and-greed.md](docs/funcionalidades/grafico-de-preco/fear-and-greed.md) | `services/fearGreed.js`, `chart/fearGreed.js`, `chart/futuresPanes.js` |
 | Camada: custo de mineração do Bitcoin (faixa com dois cenários de energia, mempool.space) | [grafico-de-preco/custo-de-mineracao.md](docs/funcionalidades/grafico-de-preco/custo-de-mineracao.md) | `services/miningCost.js`, `chart/miningCost.js` |
-| Templates do gráfico (perfis salvos com tempo gráfico, camadas, indicadores, desenhos) | [grafico-de-preco/templates.md](docs/funcionalidades/grafico-de-preco/templates.md) | `chartTemplates.js` |
+| Layouts do gráfico (no código, "templates": perfis salvos com tempo gráfico, camadas, indicadores, desenhos) | [grafico-de-preco/templates.md](docs/funcionalidades/grafico-de-preco/templates.md) | `chartTemplates.js` |
 | Watchlist e seletor de moeda | [grafico-de-preco/watchlist-e-seletor.md](docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md) | `watchlist.js`, `assetPicker.js` |
 | Abas abaixo do gráfico (ordens abertas, históricos) | [grafico-de-preco/abas-de-ordens.md](docs/funcionalidades/grafico-de-preco/abas-de-ordens.md) | `*Table.js`, `periodFilter.js` |
 | **Sinais de compra e venda** (visão, catálogo, etapas e calibração) | [sinais/README.md](docs/sinais/README.md) | `components/price-chart/signals/*` |

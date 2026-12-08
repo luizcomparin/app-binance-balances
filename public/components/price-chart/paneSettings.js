@@ -119,8 +119,8 @@ function mountCvd(el, onChange) {
 // Cada controle tem data-k = chave das configurações. Número: vale ao confirmar (Enter/sair do campo);
 // select e checkbox: ao mudar; cor e faixas de opacidade: enquanto escolhe.
 
-/** construtores de campos sobre as configurações atuais (values) */
-function fieldBuilders(values) {
+/** construtores de campos sobre as configurações atuais (values); usados também por drawingSettings.js */
+export function fieldBuilders(values) {
   return {
     num: (k, min, max, title) =>
       `<input type="number" data-k="${k}" min="${min}" max="${max}" step="1" value="${values[k]}" title="${title}" />`,
@@ -147,7 +147,7 @@ function fieldBuilders(values) {
  * Liga um formulário de campos data-k: el recebe html; set(changes) aplica e devolve as configurações
  * normalizadas (o campo numérico mostra o valor já dentro dos limites).
  */
-function mountKeyedForm(el, html, set) {
+export function mountKeyedForm(el, html, set) {
   el.innerHTML = html;
   el.addEventListener("click", (e) => handleColorClick(e, ".pcm-color"));
   watchColorPickerClose(el, "pcm-color");

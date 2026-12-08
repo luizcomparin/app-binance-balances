@@ -1,15 +1,18 @@
-// Templates do gráfico de preço: perfis com todas as configurações do gráfico (tempo gráfico, camadas,
+// Layouts do gráfico de preço (na tela, "Layout"; no código e no localStorage, "template"): perfis com todas as configurações do gráfico (tempo gráfico, camadas,
 // indicadores, painéis, engrenagens e desenhos), salvos no localStorage. Aplicar um template grava as
 // chaves dele e recarrega a página: cada módulo do gráfico lê as próprias chaves ao carregar.
 //
 // Captura por prefixo: entra toda chave `priceChart*` / `price-chart-*`, menos as de EXCLUDED_KEYS
-// (moeda aberta, aba de ordens, watchlist, posição da barra de desenho e os próprios templates).
+// (moeda aberta, aba de ordens, watchlist, posição da barra de desenho, estilos de desenho e os próprios templates).
 // Assim, uma camada nova entra nos templates sem precisar ser registrada aqui.
+
+import { countStyles, importLibrary, readLibrary, STYLES_STORAGE_KEY } from "./drawingStyleLibrary.js";
+import { FACTORY_NAME, uniqueName } from "./uniqueName.js";
 
 export const TEMPLATES_STORAGE_KEY = "priceChartTemplates";
 export const ASSET_STORAGE_KEY = "priceChartAsset";
 export const DEFAULT_TEMPLATE_ID = "default"; // "Padrão": fixo, com as configurações de DEFAULT_TEMPLATE_PREFS
-const DEFAULT_TEMPLATE_NAME = "Padrão";
+const DEFAULT_TEMPLATE_NAME = FACTORY_NAME;
 const EXPORT_VERSION = 1;
 
 // configurações do template "Padrão"; as chaves que não estão aqui ficam no padrão de cada módulo
@@ -42,6 +45,7 @@ export const EXCLUDED_KEYS = new Set([
   "priceChartWatchlistOpen",
   "priceChartWatchlistColors",
   "price-chart-draw-toolbar",
+  STYLES_STORAGE_KEY, // estilos de desenho: globais, os mesmos em todos os layouts
 ]);
 
 // ---------------------------------------------------------------------------
@@ -127,19 +131,6 @@ export function normalizeStore(raw) {
   };
 }
 
-// nome livre: "Nome", "Nome (2)", "Nome (3)"…
-export function uniqueName(name, list, ignoreId = null) {
-  const base = String(name || "").trim().slice(0, 60) || "Template";
-  const taken = new Set(
-    list.filter((t) => t.id !== ignoreId).map((t) => t.name.toLowerCase()).concat(DEFAULT_TEMPLATE_NAME.toLowerCase())
-  );
-  if (!taken.has(base.toLowerCase())) return base;
-  for (let n = 2; ; n++) {
-    const candidate = `${base} (${n})`;
-    if (!taken.has(candidate.toLowerCase())) return candidate;
-  }
-}
-
 // templates de um arquivo exportado (ou um template solto) → lista pronta para somar à atual
 export function parseImport(json, list) {
   const data = typeof json === "string" ? JSON.parse(json) : json;
@@ -154,8 +145,9 @@ export function parseImport(json, list) {
   return out;
 }
 
-export function exportPayload(list) {
-  return { app: "binance-balances", kind: "price-chart-templates", version: EXPORT_VERSION, templates: list };
+// drawingStyles = biblioteca de estilos de desenho (drawingStyleLibrary.js)
+export function exportPayload(list, drawingStyles) {
+  return { app: "binance-balances", kind: "price-chart-templates", version: EXPORT_VERSION, templates: list, drawingStyles };
 }
 
 function newId() {
@@ -179,7 +171,7 @@ function writeStore(store) {
     localStorage.setItem(TEMPLATES_STORAGE_KEY, JSON.stringify(store));
     return true;
   } catch {
-    alert("Não foi possível salvar os templates (armazenamento do navegador cheio ou bloqueado).");
+    alert("Não foi possível salvar os layouts (armazenamento do navegador cheio ou bloqueado).");
     return false;
   }
 }
@@ -230,11 +222,11 @@ function escapeHtml(s) {
 function renderButton() {
   const name = activeName();
   const modified = isModified();
-  els.label.textContent = name ?? "Templates";
+  els.label.textContent = name ?? "Layouts";
   els.dot.hidden = !modified;
   els.btn.title = name
-    ? `Template ativo: ${name}${modified ? " (modificado, não salvo)" : ""}`
-    : "Templates do gráfico: salvar e trocar conjuntos de configurações";
+    ? `Layout ativo: ${name}${modified ? " (modificado, não salvo)" : ""}`
+    : "Layouts do gráfico: salvar e trocar conjuntos de configurações";
   // atalho de salvar: só com um template salvo ativo (o Padrão não pode ser sobrescrito)
   els.quickSave.hidden = !store.list.some((t) => t.id === store.active);
   els.quickSave.disabled = !modified;
@@ -251,7 +243,7 @@ function renderMenu() {
       : `<button type="button" class="pc-tpl-pin${t.asset ? " on" : ""}" data-act="pin" data-id="${t.id}" title="${
           t.asset
             ? `Abre sempre em ${escapeHtml(t.asset)}. Clique para não trocar a moeda ao aplicar`
-            : `Abrir sempre em ${escapeHtml(asset || "na moeda atual")} ao aplicar este template`
+            : `Abrir sempre em ${escapeHtml(asset || "na moeda atual")} ao aplicar este layout`
         }">${t.asset ? `📌 ${escapeHtml(t.asset)}` : "📌"}</button>`;
     const tools = fixed
       ? ""
@@ -259,7 +251,7 @@ function renderMenu() {
          <button type="button" class="pc-tpl-tool" data-act="delete" data-id="${t.id}" title="Excluir">✕</button>`;
     return `<li class="pc-tpl-item${active ? " active" : ""}">
       <button type="button" class="pc-tpl-apply" data-act="apply" data-id="${t.id}" title="${
-        active ? "Template ativo: clique para reaplicar (descarta as mudanças)" : "Aplicar (recarrega a página)"
+        active ? "Layout ativo: clique para reaplicar (descarta as mudanças)" : "Aplicar (recarrega a página)"
       }">
         <span class="pc-tpl-check" aria-hidden="true">${active ? "✓" : ""}</span>
         <span class="pc-tpl-name">${escapeHtml(t.name)}</span>
@@ -294,12 +286,12 @@ function persist() {
 function applyTemplate(id) {
   const t = id === DEFAULT_TEMPLATE_ID ? { name: DEFAULT_TEMPLATE_NAME, prefs: DEFAULT_TEMPLATE_PREFS, asset: null } : store.list.find((x) => x.id === id);
   if (!t) return;
-  if (isModified() && !confirm(`O template "${activeName()}" tem mudanças não salvas. Aplicar "${t.name}" e descartá-las?`)) return;
+  if (isModified() && !confirm(`O layout "${activeName()}" tem mudanças não salvas. Aplicar "${t.name}" e descartá-las?`)) return;
   try {
     applyPrefs(localStorage, t.prefs);
     if (t.asset) localStorage.setItem(ASSET_STORAGE_KEY, t.asset);
   } catch {
-    alert("Não foi possível aplicar o template (armazenamento do navegador bloqueado).");
+    alert("Não foi possível aplicar o layout (armazenamento do navegador bloqueado).");
     return;
   }
   // o "estado salvo" para o aviso de modificado é tirado depois da recarga, quando os módulos já
@@ -354,13 +346,13 @@ function onListClick(e) {
     t.asset = t.asset ? null : currentAsset();
     persist();
   } else if (act === "rename" && t) {
-    const name = prompt("Novo nome do template:", t.name);
+    const name = prompt("Novo nome do layout:", t.name);
     if (name && name.trim()) {
       t.name = uniqueName(name, store.list, t.id);
       persist();
     }
   } else if (act === "delete" && t) {
-    if (!confirm(`Excluir o template "${t.name}"? As configurações atuais do gráfico não mudam.`)) return;
+    if (!confirm(`Excluir o layout "${t.name}"? As configurações atuais do gráfico não mudam.`)) return;
     store.list = store.list.filter((x) => x.id !== id);
     if (store.active === id) {
       store.active = null;
@@ -371,29 +363,38 @@ function onListClick(e) {
 }
 
 function exportAll() {
-  if (!store.list.length) {
-    alert("Nenhum template salvo para exportar.");
+  const styles = readLibrary();
+  if (!store.list.length && !countStyles(styles)) {
+    alert("Nenhum layout nem estilo de desenho salvo para exportar.");
     return;
   }
-  const blob = new Blob([JSON.stringify(exportPayload(store.list), null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(exportPayload(store.list, styles), null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `templates-grafico-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `layouts-grafico-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 async function importFile(file) {
   try {
-    const added = parseImport(await file.text(), store.list);
-    if (!added.length) {
-      alert("O arquivo não tem templates válidos.");
+    const data = JSON.parse(await file.text());
+    const added = parseImport(data, store.list);
+    if (!added.length && !data?.drawingStyles) {
+      alert("O arquivo não tem layouts nem estilos de desenho válidos.");
       return;
     }
-    store.list.push(...added);
-    if (persist()) alert(`${added.length} template(s) importado(s): ${added.map((t) => t.name).join(", ")}.`);
+    const lines = [];
+    if (added.length) {
+      store.list.push(...added);
+      if (persist()) lines.push(`${added.length} layout(s) importado(s): ${added.map((t) => t.name).join(", ")}.`);
+    }
+    const styles = data.drawingStyles ? importLibrary(data.drawingStyles) : null;
+    if (styles?.length) lines.push(`${styles.length} estilo(s) de desenho importado(s): ${styles.join(", ")}.`);
+    else if (styles && !added.length) lines.push("Nada novo para importar.");
+    if (lines.length) alert(lines.join("\n"));
   } catch {
-    alert("Não foi possível ler o arquivo (não é um JSON de templates).");
+    alert("Não foi possível ler o arquivo (não é um JSON de layouts).");
   }
 }
 

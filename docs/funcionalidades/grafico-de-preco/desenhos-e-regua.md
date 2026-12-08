@@ -1,10 +1,10 @@
 ---
 titulo: Ferramentas de desenho e régua de medição
-resumo: Linha de tendência, raio, horizontal, retângulo, canal paralelo, retração de Fibonacci e medição de preço, salvos por moeda, com copiar/colar (Ctrl+C/Ctrl+V) e desfazer/refazer (Ctrl+Z/Ctrl+Y); régua temporária com Shift+clique mostrando variação, velas, tempo e volume.
-arquivos: [public/components/price-chart/chart/drawings.js, public/components/price-chart/chart/fibonacci.js, public/components/price-chart/chart/undoHistory.js, public/components/price-chart/chart/drawingToolbar.js, public/components/price-chart/chart/measureTool.js, public/components/price-chart/chart/createChart.js]
+resumo: Linha de tendência, raio, horizontal, retângulo, canal paralelo, retração de Fibonacci e medição de preço, salvos por moeda, com copiar/colar (Ctrl+C/Ctrl+V) e desfazer/refazer (Ctrl+Z/Ctrl+Y); configurações por desenho e estilos salvos (Fibonacci); régua temporária com Shift+clique mostrando variação, velas, tempo e volume.
+arquivos: [public/components/price-chart/chart/drawings.js, public/components/price-chart/chart/fibonacci.js, public/components/price-chart/chart/drawingStyles.js, public/components/price-chart/drawingSettings.js, public/components/price-chart/drawingSettings.css, public/components/price-chart/drawingStyleLibrary.js, public/components/price-chart/chart/undoHistory.js, public/components/price-chart/chart/drawingToolbar.js, public/components/price-chart/chart/measureTool.js, public/components/price-chart/chart/createChart.js]
 rotas: []
 eventos: []
-storage: [price-chart-drawings, price-chart-drawings-visible, price-chart-draw-toolbar]
+storage: [priceChartDrawingStyles, price-chart-drawings, price-chart-drawings-visible, price-chart-draw-toolbar]
 ---
 
 # Desenhos e régua
@@ -45,18 +45,41 @@ Uso:
 - O desenho é feito num primitive anexado à série principal (`drawings.primitive`).
 - **Escala logarítmica** (`isLog()`, vindo de `createChart`): as linhas são retas na tela entre os pontos, em qualquer escala. O canal criado ou editado na escala log guarda `dp` como distância em log do preço (`log: true`, `channelOffset`/`shifted`), e a base dele (`priceOnLine`) é interpolada no log, para as duas linhas ficarem paralelas na tela. Visto na outra escala, o canal deixa de ser paralelo, como no TradingView. Arrastar um desenho pelo corpo na escala log move os pontos em proporção (%), não em preço.
 - **Retração de Fibonacci** (`fib`, em `chart/fibonacci.js`): clique no início do movimento (nível 1) e depois no fim (nível 0), como no TradingView. Detalhes:
-  - Níveis fixos (`FIB_LEVELS`): 0, 0,236, 0,382, 0,5, 0,618, 0,786 e 1, cada um com cor, faixa e etiqueta "nível (preço)". Só os dois pontos são salvos; os preços são recalculados por `fibPrices`.
+  - No estilo Padrão (`FIB_DEFAULT`): 0, 0,236, 0,382, 0,5, 0,618, 0,786 e 1, cada um com cor, faixa e etiqueta "nível (preço)". São salvos os dois pontos e o `style`; os preços são recalculados por `fibRows`.
+  - São 16 níveis, todos com valor e cor editáveis. Os desligados no Padrão são 1,272, 1,618, 2,618, 3,618, 4,236, 1,414, 2, -0,272 e -0,618.
+  - **Projeção:** acima de 1, o nível passa do **início** do movimento; abaixo de 0, passa do **fim**. Para projetar além do fim com 1,272, 1,618 etc., ligue **Inverter** (troca o 0 com o 1). Projeção que daria preço zero ou negativo não aparece, sem esconder os outros níveis.
   - Os níveis são proporção do **preço**, também na escala log: o preço de cada nível não muda ao trocar de escala (só o espaçamento na tela).
   - As etiquetas ficam à esquerda das linhas ou, sem espaço ali, dentro do desenho. Com os níveis muito juntos, `fibLabels` mostra só os mais importantes (0, 1, 0,618, 0,5…).
   - Para selecionar ou mover, pegue por uma das linhas (níveis ou a diagonal tracejada). A área entre elas não captura o mouse, para não atrapalhar arrastar o gráfico.
 - **Medição de preço** (`measure`): é a mesma régua do Shift + clique, só que durável (salva, selecionável, arrastável e apagável como os outros desenhos). Usa `measureLines` e `paintMeasure` de `measureTool.js`. O texto (variação, barras, tempo, volume) é recalculado a cada desenho, então reflete o tamanho de vela atual. Para selecionar, clique dentro da área.
 - A etiqueta de preço no eixo de cada linha horizontal é uma **linha de preço nativa invisível** (`createPriceLine` com `lineVisible: false`), mantida por `syncAxisLabels()`: criada, movida (ao arrastar) e removida junto com o desenho, e recriada na série nova quando o modo Linha/Velas muda (no `attached` do primitive).
   - **Não use `priceAxisViews` no primitive.** O Lightweight Charts 5.0.8 não encaixa essas etiquetas no arranjo que afasta as etiquetas sobrepostas, e com elas presentes as outras (ordens abertas, preços médios, médias) iam parar empilhadas no topo do eixo, longe das suas linhas. O problema aparecia só nas moedas com linhas horizontais desenhadas.
-- `createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange, onHistoryChange })` devolve `{ primitive, setTool, setVisible, isVisible, undo, redo, move(param), setAsset(asset) }`. `onHistoryChange({ canUndo, canRedo })` avisa a barra a cada mudança e ao trocar de moeda.
+- `createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange, onHistoryChange, getDefaultStyle, onSelectionChange, onOpenSettings })` devolve `{ primitive, setTool, setVisible, isVisible, undo, redo, editStyle, move(param), setAsset(asset) }`. `onHistoryChange({ canUndo, canRedo })` avisa a barra a cada mudança e ao trocar de moeda.
 
-**Barra** (`chart/drawingToolbar.js`): flutua sobre o gráfico e pode ser arrastada pela alça. A posição fica em `price-chart-draw-toolbar`. `createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo })` devolve `{ setActive, setVisible, setHistory }`. Ordem dos botões: alça, olho, ↶, ↷ e as ferramentas.
+**Barra** (`chart/drawingToolbar.js`): flutua sobre o gráfico e pode ser arrastada pela alça. A posição fica em `price-chart-draw-toolbar`. `createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo, onSettings })` devolve `{ setActive, setVisible, setHistory, setConfigurable }`. Ordem dos botões: alça, olho, ↶, ↷, as ferramentas e a engrenagem.
 
 **Persistência:** `price-chart-drawings` = `{ MOEDA: [desenhos] }`. Cada desenho é validado ao carregar (`validDrawing`).
+
+## Configurações e estilos dos desenhos
+
+**Engrenagem** da barra (`.lwc-draw-settings`): habilitada só com um desenho configurável selecionado (hoje, a retração de Fibonacci). Ela, ou um duplo clique no desenho, abre o diálogo de `drawingSettings.js`.
+
+- O desenho muda enquanto se edita. **Ok**, **Enter** ou clicar fora confirmam, num único passo do Ctrl+Z. **Cancelar**, **✕** ou **Esc** voltam ao que era. Só o que foi confirmado é salvo (`drawings.editStyle()` devolve `set`, `commit` e `cancel`).
+- O diálogo abre do lado oposto ao desenho e pode ser arrastado pelo título. Com ele aberto, as teclas não chegam aos desenhos (Del não apaga, Ctrl+Z não desfaz). Se o desenho deixa de estar selecionado (troca de moeda), a edição é cancelada.
+- As configurações ficam em `style`, dentro de cada desenho em `price-chart-drawings`. Desenho sem `style` usa o Padrão.
+
+**Estilos** (menu "Estilo" no rodapé do diálogo, `drawingStyleLibrary.js`): conjuntos de configurações salvos por ferramenta.
+
+- **Padrão** é fixo. Nos salvos: ⟳ regrava com as configurações atuais, ✎ renomeia e ✕ exclui. Essas ações valem na hora, mesmo se a edição for cancelada.
+- **★** marca o estilo dos próximos desenhos (sem escolha, o Padrão).
+- Aplicar **copia** as configurações: mudar ou excluir um estilo não altera os desenhos já feitos.
+- São **globais**: valem para todas as moedas e todos os [layouts](templates.md). Por isso `priceChartDrawingStyles` está em `EXCLUDED_KEYS`. Entram no Exportar/Importar do menu Layouts.
+
+**Tornar outra ferramenta configurável:**
+
+1. Registre-a em `DRAWING_STYLES` (`chart/drawingStyles.js`) com `defaults`, `normalize` e `fields`. O diálogo, os estilos e o exportador passam a atendê-la sozinhos.
+2. Use `styleOf(d)` ao desenhá-la em `drawings.js`.
+3. Ajuste a dica da engrenagem desabilitada (`setConfigurable` em `drawingToolbar.js`).
 
 ## Régua (`chart/measureTool.js`)
 
@@ -88,3 +111,4 @@ Uso:
 8. Desenhe um retângulo e passe o mouse: aparecem 8 bolinhas (cantos e meio das arestas); nas do meio o cursor vira seta vertical (cima/baixo) ou horizontal (lados). Arraste a do meio de cima: só a altura muda; arraste a do meio da direita: só a largura muda. Ctrl+Z desfaz.
 9. Selecione um retângulo, aperte Ctrl+C, leve o mouse para outro ponto e aperte Ctrl+V: a cópia aparece centrada no mouse. Ctrl+V de novo sem mexer o mouse: a nova cópia fica ao lado. Troque para uma moeda de preço bem diferente e cole: o retângulo tem a mesma altura em %. Ctrl+Z desfaz cada colagem. Repita com um canal em **Log** (continua paralelo) e com uma linha horizontal (a etiqueta aparece no eixo).
 10. Escolha "Retração de Fibonacci", clique num fundo e depois num topo: o nível 0 fica no topo e o 1 no fundo, com o preço de cada nível. Arraste uma bolinha (os níveis se ajustam) e uma linha (move tudo); arrastar entre as linhas move o gráfico. Alterne para **Log**: os preços dos níveis não mudam. Recarregue (continua lá) e apague com Del.
+11. Sem seleção, a engrenagem da barra fica esmaecida; selecione um Fibonacci e clique nela. Ligue o 1,618, mude a espessura e aperte Esc (volta ao que era). Repita e confirme com Ok; Ctrl+Z desfaz tudo num passo. Salve como novo estilo, marque ★ e faça outro Fibonacci: já nasce com ele. Aplique um layout: o estilo continua no menu. Em **Layouts**, exporte e importe: o arquivo leva os estilos.

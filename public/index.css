@@ -12,4 +12,5 @@
 @import "./components/executed/ExecutedOrdersPanel.css";
 @import "./components/price-chart/PriceChartPanel.css";
 @import "./components/price-chart/chart/chart.css";
+@import "./components/price-chart/drawingSettings.css";
 @import "./components/price-chart/signals/signals.css";

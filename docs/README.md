@@ -82,7 +82,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [grafico-de-preco/velas-e-timeframe.md](funcionalidades/grafico-de-preco/velas-e-timeframe.md): `/price-chart`, período × vela, histórico antigo, fuso.
 - [grafico-de-preco/sobreposicoes-e-legenda.md](funcionalidades/grafico-de-preco/sobreposicoes-e-legenda.md): linhas de preço, marcadores, legenda, tooltip.
 - [grafico-de-preco/indicadores.md](funcionalidades/grafico-de-preco/indicadores.md): SMA/EMA, Bollinger, média do volume.
-- [grafico-de-preco/desenhos-e-regua.md](funcionalidades/grafico-de-preco/desenhos-e-regua.md): ferramentas de desenho e régua.
+- [grafico-de-preco/desenhos-e-regua.md](funcionalidades/grafico-de-preco/desenhos-e-regua.md): ferramentas de desenho, configurações e estilos dos desenhos, e régua.
 - [grafico-de-preco/simulador-e-projecoes.md](funcionalidades/grafico-de-preco/simulador-e-projecoes.md): médios projetados e simulador de compra.
 - [grafico-de-preco/faixa-estatistica.md](funcionalidades/grafico-de-preco/faixa-estatistica.md): volatilidade, faixa ±σ, chance de tocar.
 - [grafico-de-preco/projetor-de-medias.md](funcionalidades/grafico-de-preco/projetor-de-medias.md): médias projetadas sobre um caminho suposto do preço até a média de foco, ponto e curva de encontro.
@@ -94,7 +94,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [grafico-de-preco/liquidacoes-reais.md](funcionalidades/grafico-de-preco/liquidacoes-reais.md): `/liquidations` (Coinalyze).
 - [grafico-de-preco/fear-and-greed.md](funcionalidades/grafico-de-preco/fear-and-greed.md): `/fear-greed` (Alternative.me) e painel do Fear & Greed Index.
 - [grafico-de-preco/custo-de-mineracao.md](funcionalidades/grafico-de-preco/custo-de-mineracao.md): `/mining-cost` (mempool.space) e faixa do custo de mineração do BTC.
-- [grafico-de-preco/templates.md](funcionalidades/grafico-de-preco/templates.md): templates do gráfico (perfis salvos de configurações, exportar/importar).
+- [grafico-de-preco/templates.md](funcionalidades/grafico-de-preco/templates.md): layouts do gráfico (perfis salvos de configurações, exportar/importar).
 - [grafico-de-preco/watchlist-e-seletor.md](funcionalidades/grafico-de-preco/watchlist-e-seletor.md): lista lateral e seletor do título.
 - [grafico-de-preco/abas-de-ordens.md](funcionalidades/grafico-de-preco/abas-de-ordens.md): ordens abertas, histórico de ordens e de trades.
 

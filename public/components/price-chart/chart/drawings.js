@@ -4,6 +4,8 @@
 //     terminado o desenho, a ferramenta volta ao cursor (igual ao TradingView);
 //   - clicar num desenho seleciona; arrastar move (pelo corpo) ou edita (pelas bolinhas);
 //   - o olho da barra exibe/oculta todos (salvo no navegador; escolher uma ferramenta volta a exibir);
+//   - a engrenagem da barra (ou duplo clique no desenho) abre as configurações dos desenhos configuráveis
+//     (drawingStyles.js); as de cada desenho ficam em d.style, salvas com ele;
 //   - Del/Backspace apaga o selecionado; Esc cancela o desenho em andamento ou tira a seleção;
 //   - Ctrl+Z desfaz e Ctrl+Y (ou Ctrl+Shift+Z) refaz criar, apagar, mover e editar (histórico por moeda,
 //     só na memória: recarregar a página zera o histórico, os desenhos continuam salvos);
@@ -14,7 +16,8 @@
 //     guarda a distância em log do preço (log: true) para ficar paralelo, e arrastar pelo corpo move
 //     em proporção (%), não em preço.
 import { INTERVAL_MS } from "../timeframe.js";
-import { fibPrices, paintFib } from "./fibonacci.js";
+import { DRAWING_STYLES, isConfigurable, sameStyle, styleOf } from "./drawingStyles.js";
+import { fibRows, fibSpan, paintFib } from "./fibonacci.js";
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { createUndoHistory } from "./undoHistory.js";
 
@@ -95,6 +98,14 @@ function validDrawing(d) {
   return d.type !== "channel" || Number.isFinite(d.dp);
 }
 
+// desenhos salvos de uma moeda: descarta os inválidos e completa as configurações
+function loadItems(saved) {
+  if (!Array.isArray(saved)) return [];
+  return saved
+    .filter(validDrawing)
+    .map((d) => (d.style && isConfigurable(d.type) ? { ...d, style: DRAWING_STYLES[d.type].normalize(d.style) } : d));
+}
+
 function loadAll() {
   try {
     const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
@@ -111,14 +122,22 @@ function loadAll() {
  * onToolChange(tool|null): ferramenta ativa mudou (para a barra de ferramentas)
  * onVisibleChange(visible): desenhos exibidos/ocultos mudou (para o olho da barra)
  * onHistoryChange({ canUndo, canRedo }): dá ou não para desfazer/refazer (para os botões ↶ ↷ da barra)
+ * getDefaultStyle(tipo): configurações de um desenho novo (undefined = Padrão)
+ * onSelectionChange({ id, configurable }): desenho selecionado mudou (para a engrenagem da barra)
+ * onOpenSettings(): duplo clique num desenho configurável
  */
-export function createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange, onHistoryChange }) {
+export function createDrawings(chart, handlers) {
+  const { container, getSeries, getPoints, getInterval, isBusy, isLog } = handlers;
+  const { onToolChange, onVisibleChange, onHistoryChange, getDefaultStyle, onSelectionChange, onOpenSettings } = handlers;
   let asset = null;
-  // { id, type, points: [{ ms, price }], dp? (canal: distância da linha paralela), log? (canal: dp em log do preço) }
+  // { id, type, points: [{ ms, price }], dp? (canal: distância da linha paralela), log? (canal: dp em log do preço),
+  //   style? (configurações, nos tipos de drawingStyles.js; sem ele = Padrão) }
   let items = [];
   let selected = null;
   let hovered = null;
+  let notified = null; // último desenho selecionado avisado por onSelectionChange
   let tool = null;
+  let toolStyle; // configurações do próximo desenho da ferramenta ativa (undefined = Padrão)
   let draft = null; // desenho em andamento: { type, points, cursor }
   let drag = null;
   let mouse = null; // última posição do mouse no gráfico (px), para colar ali; null = fora dele
@@ -172,7 +191,15 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     }
   }
 
+  function notifySelection() {
+    if (selected === notified) return;
+    notified = selected;
+    const d = items.find((it) => it.id === selected);
+    onSelectionChange?.({ id: selected, configurable: !!d && isConfigurable(d.type) });
+  }
+
   const redraw = () => {
+    notifySelection();
     syncAxisLabels();
     requestUpdate?.();
   };
@@ -270,10 +297,14 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
       }
       case "fib": {
         // sem polígono: pega só pelas linhas, para a área (grande) não atrapalhar arrastar o gráfico
-        const prices = fibPrices(d.points[0].price, d.points[1].price);
-        const ys = prices.map((p) => getSeries().priceToCoordinate(p));
-        if (ys.includes(null)) return null;
-        return { segs: [[a, b], ...ys.map((y) => [{ x: a.x, y }, { x: b.x, y }])], prices, ys };
+        const style = styleOf(d);
+        const span = fibSpan(a, b, pane.width, style);
+        const rows = fibRows(d.points[0].price, d.points[1].price, style)
+          .map((r) => ({ ...r, y: getSeries().priceToCoordinate(r.price) }))
+          .filter((r) => r.y !== null);
+        const segs = rows.map(({ y }) => [{ x: span[0], y }, { x: span[1], y }]);
+        if (style.trend) segs.push([a, b]);
+        return { segs, a, b, span, rows, style };
       }
       case "channel": {
         const a2 = toXY(d.points[0].ms, shifted(d.points[0].price, d));
@@ -304,7 +335,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
   function draftDrawing() {
     if (!draft?.points.length || !draft.cursor) return null;
     const pts = [...draft.points, draft.cursor];
-    if (draft.type !== "channel") return { type: draft.type, points: pts };
+    if (draft.type !== "channel") return { type: draft.type, points: pts, style: toolStyle };
     if (pts.length === 2) return { type: "channel", points: pts, dp: 0 };
     return { type: "channel", points: pts.slice(0, 2), ...channelOffset(pts[0], pts[1], draft.cursor) };
   }
@@ -350,7 +381,8 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
           paintMeasure(scope, a.x, a.y, b.x, b.y, measureLines(getPoints(), i1, i2, d.points[0].price, d.points[1].price, getInterval()));
         } else if (d.type === "fib") {
           const format = getSeries().priceFormatter();
-          paintFib(scope, ...g.segs[0], g.ys, g.prices.map((p) => format.format(p)));
+          const rows = g.rows.map((r) => ({ ...r, text: format.format(r.price) }));
+          paintFib(scope, g.a, g.b, g.span, rows, g.style);
           ctx.strokeStyle = COLOR; // bolinhas
         } else {
           if (g.poly) {
@@ -441,6 +473,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
 
   function setTool(next) {
     tool = next && TOOLS[next] ? next : null;
+    toolStyle = tool && isConfigurable(tool) ? getDefaultStyle?.(tool) : undefined;
     if (tool && !visible) setVisible(true); // vai desenhar: mostra os desenhos
     draft = null;
     container.classList.toggle("is-placing", !!tool);
@@ -508,6 +541,46 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
   function select(id) {
     selected = id;
     window.getSelection()?.removeAllRanges();
+  }
+
+  // ---------------------------------------------------------------------------
+  // configurações do desenho selecionado
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Começa a editar as configurações do selecionado (null se não for configurável). set() só mostra;
+   * commit() salva e vira um passo do desfazer; cancel() volta ao que era.
+   */
+  function editStyle() {
+    const d = items.find((it) => it.id === selected);
+    if (!d || !isConfigurable(d.type) || drag || !ready()) return null;
+    const before = snapshot();
+    const original = d.style;
+    const revert = () => {
+      if (original) d.style = original;
+      else delete d.style;
+    };
+    return {
+      id: d.id,
+      type: d.type,
+      label: TOOLS[d.type].label,
+      x: midXY(d)?.x ?? 0,
+      style: styleOf(d),
+      set(style) {
+        d.style = style;
+        redraw();
+      },
+      commit() {
+        // nada mudou: não vira passo do desfazer
+        if (sameStyle(styleOf(d), original ?? DRAWING_STYLES[d.type].defaults)) return revert();
+        record(before);
+        save();
+      },
+      cancel() {
+        revert();
+        redraw();
+      },
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -588,6 +661,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     } else {
       d.points = pts;
     }
+    if (toolStyle) d.style = toolStyle;
     record(snapshot());
     items.push(d);
     select(d.id);
@@ -659,6 +733,13 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     },
     { capture: true }
   );
+
+  container.addEventListener("dblclick", (e) => {
+    if (tool || e.shiftKey || isBusy?.() || !ready()) return;
+    const pt = local(e);
+    const hit = inPane(pt) ? hitTest(pt) : null;
+    if (hit && hit.d.id === selected && isConfigurable(hit.d.type)) onOpenSettings?.();
+  });
 
   window.addEventListener("pointermove", (e) => {
     if (!drag || !ready()) return;
@@ -771,6 +852,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
     isVisible: () => visible,
     undo,
     redo,
+    editStyle,
 
     /** mira mexeu: com uma ferramenta ativa, o próximo ponto segue o mouse. true = esconder a tooltip */
     move(param) {
@@ -788,7 +870,7 @@ export function createDrawings(chart, { container, getSeries, getPoints, getInte
       if (next === asset) return;
       asset = next || null;
       const saved = asset ? loadAll()[asset] : null;
-      items = Array.isArray(saved) ? saved.filter(validDrawing) : [];
+      items = loadItems(saved);
       selected = hovered = drag = null;
       notifyHistory(); // o histórico é o da moeda nova
       if (tool) setTool(null);

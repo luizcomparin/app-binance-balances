@@ -1,0 +1,162 @@
+/* diálogo de configurações do desenho selecionado (drawingSettings.js) */
+.ds-dialog {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: min(640px, calc(100vh - 24px));
+  background: #11172e;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  color: #e5ecff;
+  color-scheme: dark; /* barra de rolagem e controles escuros */
+  outline: none;
+}
+
+.ds-dialog[hidden],
+.ds-menu[hidden] {
+  display: none;
+}
+
+.ds-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.ds-head button {
+  padding: 6px 9px;
+  background: none;
+  border-radius: 6px;
+  color: #8a93b2;
+}
+
+.ds-head button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  transform: none;
+}
+
+.ds-body {
+  min-height: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
+/* a classe price-chart-mas traz o visual dos campos dos indicadores */
+.ds-dialog .ds-form {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.ds-dialog .fps-section {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ds-dialog .fps-section:not(:first-child) {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ds-dialog .fps-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ds-dialog input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+.ds-dialog .ds-color .pcm-color {
+  width: 150px;
+  padding: 0;
+}
+
+/* níveis: duas colunas de [liga/desliga, valor, cor] */
+.ds-levels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+}
+
+.ds-level {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ds-level input[type="text"] {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 5px 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.ds-dialog .ds-level .pcm-color {
+  flex: none;
+  width: 30px;
+  height: 28px;
+}
+
+.ds-foot {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ds-styles {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.ds-styles > .pc-btn {
+  max-width: 100%;
+}
+
+.ds-style-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* abre para cima: o rodapé fica na parte de baixo do diálogo */
+.ds-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 310px;
+  max-width: calc(100vw - 54px);
+  padding: 12px;
+  background: #161d38;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}

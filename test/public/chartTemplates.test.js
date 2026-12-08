@@ -10,8 +10,8 @@ import {
   samePrefs,
   seedDefaultTemplate,
   snapshotPrefs,
-  uniqueName,
 } from "../../public/components/price-chart/chartTemplates.js";
+import { uniqueName } from "../../public/components/price-chart/uniqueName.js";
 
 // localStorage de mentira (mesma interface usada pelo módulo)
 function fakeStorage(init = {}) {
@@ -38,6 +38,7 @@ test("isTemplateKey: entra pelo prefixo do gráfico, fora as exclusões", () => 
   assert.ok(!isTemplateKey("priceChartWatchlistOrder"));
   assert.ok(!isTemplateKey("priceChartOrdersTab"));
   assert.ok(!isTemplateKey("price-chart-draw-toolbar"));
+  assert.ok(!isTemplateKey("priceChartDrawingStyles")); // estilos de desenho: globais
   assert.ok(!isTemplateKey("balances-simple-view"));
   assert.ok(!isTemplateKey("pnlChartSort"));
 });
@@ -128,7 +129,7 @@ test("uniqueName: numera nomes repetidos e reserva Padrão", () => {
   assert.equal(uniqueName("Swing", list), "Swing (3)");
   assert.equal(uniqueName("swing", list, "1"), "swing"); // renomear o próprio
   assert.equal(uniqueName("Padrão", []), "Padrão (2)");
-  assert.equal(uniqueName("  ", []), "Template");
+  assert.equal(uniqueName("  ", []), "Layout");
 });
 
 test("parseImport: arquivo exportado, ids novos e nomes sem colisão", () => {
