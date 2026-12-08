@@ -48,6 +48,7 @@ Entra **toda chave do `localStorage` que começa com `priceChart` ou `price-char
 | Fica fora | Por quê |
 |---|---|
 | `priceChartAsset` | A moeda só entra pelo 📌 (campo `asset` do layout) |
+| `priceChartPosition` | Muda a cada arrasto; entra pelo campo `position` do layout (ver Casos de borda) |
 | `priceChartOrdersTab` | Aba abaixo do gráfico, não é aparência do gráfico |
 | `priceChartWatchlistOrder/Open/Colors` | A watchlist é da pessoa, não do modelo |
 | `price-chart-draw-toolbar` | Posição da barra de desenho na tela |
@@ -67,12 +68,13 @@ Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar 
 
 ## Cache e estado persistido
 
-`priceChartTemplates`: `{ active, baseline, baselinePending, list: [{ id, name, asset, prefs, savedAt }] }`. `active` é o `id` do layout, `"default"` (Padrão) ou `null` (nenhum). Formato do arquivo exportado: `{ app, kind: "price-chart-templates", version: 1, templates: [...], drawingStyles: {...} }` (arquivos antigos, sem `drawingStyles`, continuam valendo).
+`priceChartTemplates`: `{ active, baseline, baselinePending, list: [{ id, name, asset, position, prefs, savedAt }] }`. `active` é o `id` do layout, `"default"` (Padrão) ou `null` (nenhum). Formato do arquivo exportado: `{ app, kind: "price-chart-templates", version: 1, templates: [...], drawingStyles: {...} }` (arquivos antigos, sem `drawingStyles`, continuam valendo).
 
 ## Casos de borda e armadilhas
 
 - **O localStorage é por origem (`localhost:<PORT>`).** Se o `PORT` mudar ou os dados do navegador forem limpos, os layouts somem, como as demais preferências. Use **Exportar** como backup.
-- **Período mudado pela rolagem:** rolar o gráfico muda o período selecionado sem gravar, então não acende o ponto amarelo nem pede confirmação ao trocar de layout. O disquete fica habilitado mesmo assim, e salvar (disquete ou novo layout) grava esse período (`hasUnsavedRange`/`saveRange`, passados a `initChartTemplates`). O layout guarda a duração, não as datas: ao aplicar, a janela termina na vela atual.
+- **Período mudado pela rolagem:** rolar o gráfico muda o período selecionado sem gravar, então não acende o ponto amarelo nem pede confirmação ao trocar de layout. O disquete fica habilitado mesmo assim, e salvar (disquete ou novo layout) grava esse período (`hasUnsavedRange`/`beforeSave`, passados a `initChartTemplates`).
+- **Posição do gráfico:** funciona do mesmo jeito. Mover o gráfico (eixos X e Y) habilita o disquete sem marcar "modificado"; salvar copia `priceChartPosition` para `position`, que também vai no arquivo exportado, e aplicar a grava de volta. Regras em [velas-e-timeframe](velas-e-timeframe.md#posição-do-gráfico-chartpositionjs). Layouts antigos, sem `position`, abrem na janela do período.
 - Layouts de versões futuras com chaves desconhecidas são aplicados como estão, e os módulos ignoram valores inválidos.
 - Armazenamento cheio (muitos desenhos) faz o salvamento falhar com um alerta, e nada é perdido.
 

@@ -310,7 +310,13 @@ export function createPriceChart(els, handlers = {}) {
     const main = chart.priceScale("right", 0);
     const want = s.logScale ? Logarithmic : Normal;
     const changed = main.options().mode !== want;
+    // escala manual: a biblioteca não converte a faixa ao trocar linear/log (o preço sairia da tela)
+    const manual = changed ? getPriceWindow() : null;
     if (changed) main.applyOptions({ mode: want }); // aqui o padrão do gráfico também vira `want`
+    if (manual) {
+      if (Math.min(manual.top, manual.bottom) > 0) setPriceWindow(manual);
+      else main.setAutoScale(true); // faixa com preço negativo não existe em log
+    }
     if (main.options().invertScale !== s.invertScale) main.applyOptions({ invertScale: s.invertScale });
     const panes = chart.panes().length;
     for (let i = 1; i < panes; i++) {
@@ -352,6 +358,59 @@ export function createPriceChart(els, handlers = {}) {
   }
 
   // Mostra a janela [fromMs, toMs] (toMs null = até a última vela); fromMs <= início dos dados = tudo
+  // --- faixa de preço manual (painel de preço) ---
+
+  // preços no topo e na base do painel; null = escala automática
+  function getPriceWindow() {
+    if (!s.points?.length || chart.priceScale("right", 0).options().autoScale) return null;
+    const top = s.series.coordinateToPrice(0);
+    const bottom = s.series.coordinateToPrice(chart.paneSize(0).height);
+    return Number.isFinite(top) && Number.isFinite(bottom) && top !== bottom ? { top, bottom } : null;
+  }
+
+  // Põe os preços dados no topo e na base do painel. A biblioteca só aceita a faixa em valores internos (em
+  // log, uma fórmula que muda com os preços), então mede em pixels o efeito de duas faixas de teste:
+  // y(preço) = base − ((interno(preço) − from) / tamanho) × alt, com base e alt fixos.
+  function setPriceWindow({ top, bottom }) {
+    const scale = chart.priceScale("right", 0);
+    const y = (price) => s.series.priceToCoordinate(price);
+    const height = chart.paneSize(0).height;
+    const top1 = y(top);
+    const bottom1 = y(bottom);
+    const range = scale.getVisibleRange();
+    if (!range || !height || top1 === null || bottom1 === null) return;
+    const { from, to } = range;
+    const size = to - from;
+    scale.setVisibleRange({ from, to: to + size });
+    const base = 2 * y(top) - top1;
+    scale.setVisibleRange({ from: from + size, to: to + size });
+    const alt = y(top) - top1;
+    const raw = (y1) => from + ((base - y1) / alt) * size;
+    const newSize = ((raw(top1) - raw(bottom1)) * alt) / height;
+    const newFrom = raw(top1) - (base / alt) * newSize;
+    if (Number.isFinite(newFrom) && newSize > 0) scale.setVisibleRange({ from: newFrom, to: newFrom + newSize });
+    else scale.setAutoScale(true);
+    // setVisibleRange desliga a escala automática também no padrão do gráfico (mesmo vazamento descrito em
+    // syncPriceScales): devolve, senão os painéis criados depois nasceriam com a escala parada
+    chart.options().rightPriceScale.autoScale = true;
+  }
+
+  // A altura do painel de preço leva alguns quadros para assentar depois da carga, e a margem em pixels da
+  // biblioteca muda a faixa junto: reaplica a cada mudança de altura, até ~0,5 s ou a pessoa mexer no gráfico
+  function holdPriceWindow(prices, points) {
+    let height = null;
+    let frames = 30;
+    const step = () => {
+      if (s.points !== points || lastInteraction > -Infinity) return;
+      if (height !== null && chart.priceScale("right", 0).options().autoScale) return; // Ajustar zoom
+      const now = chart.paneSize(0).height;
+      if (now !== height) setPriceWindow(prices);
+      height = now;
+      if (--frames) requestAnimationFrame(step);
+    };
+    step();
+  }
+
   function setSummary(text) {
     summary.textContent = text || "";
     summary.hidden = !text;
@@ -824,8 +883,48 @@ export function createPriceChart(els, handlers = {}) {
 
     setSummary,
 
+    // posição do gráfico agora (ver chartPosition.js), sem moeda/vela/período; null sem dados ou com a aba oculta
+    getPosition() {
+      const r = chart.timeScale().getVisibleLogicalRange();
+      if (!r || !s.points?.length || !container.clientWidth) return null;
+      const last = s.points.length - 1;
+      let endMs = null;
+      if (r.to < last - 1 && r.to >= 0) { // encostada na borda ainda conta como na tela
+        const i = Math.floor(r.to);
+        endMs = Math.round(s.points[i].time + (r.to - i) * (s.points[i + 1].time - s.points[i].time));
+      }
+      const price = getPriceWindow();
+      return { bars: r.to - r.from, right: r.to - last, endMs, price: price && { ...price, last: s.points[last].close } };
+    },
+
+    // Volta o gráfico para uma posição (depois do update com as velas). prices = { top, bottom } | null (automática)
+    setPosition({ bars, right, endMs }, prices) {
+      const points = s.points;
+      const last = points.length - 1;
+      let to = last + right;
+      if (endMs !== null) {
+        const next = points.findIndex((p) => p.time > endMs);
+        if (next === 0) return; // não há velas carregadas até lá: fica a janela do update
+        const i = next < 0 ? last : next - 1;
+        to = next < 0 ? last : i + (endMs - points[i].time) / (points[next].time - points[i].time);
+      }
+      const apply = () => {
+        lastFrom = null;
+        lastInteraction = -Infinity;
+        chart.timeScale().setVisibleLogicalRange({ from: to - bars, to });
+      };
+      apply();
+      // de novo no quadro seguinte, pelo mesmo motivo de showWindow (e depois do dele)
+      requestAnimationFrame(() => {
+        if (s.points !== points) return;
+        apply();
+        if (prices) holdPriceWindow(prices, points);
+      });
+    },
+
     // limpa ao trocar de moeda (sem destruir o gráfico)
     clear() {
+      chart.priceScale("right", 0).setAutoScale(true); // a faixa de preço manual é da moeda anterior
       if (s.series) {
         for (const line of s.priceLines) s.series.removePriceLine(line);
         s.priceLines = [];

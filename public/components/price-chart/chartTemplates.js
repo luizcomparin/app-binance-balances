@@ -6,6 +6,7 @@
 // (moeda aberta, aba de ordens, watchlist, posição da barra de desenho, estilos de desenho e os próprios templates).
 // Assim, uma camada nova entra nos templates sem precisar ser registrada aqui.
 
+import { cleanPosition, parsePosition, POSITION_STORAGE_KEY } from "./chartPosition.js";
 import { countStyles, importLibrary, readLibrary, STYLES_STORAGE_KEY } from "./drawingStyleLibrary.js";
 import { FACTORY_NAME, uniqueName } from "./uniqueName.js";
 
@@ -40,6 +41,7 @@ const TEMPLATE_PREFIXES = ["priceChart", "price-chart-"];
 export const EXCLUDED_KEYS = new Set([
   TEMPLATES_STORAGE_KEY,
   ASSET_STORAGE_KEY,
+  POSITION_STORAGE_KEY, // muda a cada arrasto: entra pelo campo `position` do template, sem contar como "modificado"
   "priceChartOrdersTab",
   "priceChartWatchlistOrder",
   "priceChartWatchlistOpen",
@@ -112,6 +114,7 @@ function cleanTemplate(t) {
     id: typeof t.id === "string" && t.id && t.id !== DEFAULT_TEMPLATE_ID ? t.id : newId(),
     name: t.name.trim().slice(0, 60),
     asset: typeof t.asset === "string" && t.asset ? t.asset : null,
+    position: cleanPosition(t.position),
     prefs: cleanPrefs(t.prefs),
     savedAt: Number.isFinite(t.savedAt) ? t.savedAt : Date.now(),
   };
@@ -184,6 +187,14 @@ function currentPrefs() {
   }
 }
 
+function currentPosition() {
+  try {
+    return parsePosition(localStorage.getItem(POSITION_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
 function currentAsset() {
   try {
     return localStorage.getItem(ASSET_STORAGE_KEY);
@@ -206,7 +217,8 @@ let store = null;
 let els = null;
 // período mudado pela rolagem do gráfico: não fica no localStorage (nem conta como "modificado"),
 // mas entra no layout ao salvar
-let timeframe = { hasUnsavedRange: () => false, saveRange() {} };
+// beforeSave grava o período e a posição atuais; beforeApply para de gravar a posição (a página vai recarregar)
+let chartHooks = { hasUnsavedRange: () => false, beforeSave() {}, beforeApply() {} };
 
 function activeName() {
   if (store.active === DEFAULT_TEMPLATE_ID) return DEFAULT_TEMPLATE_NAME;
@@ -216,6 +228,12 @@ function activeName() {
 // estado atual difere do template ativo? (comparado com o que ficou salvo logo após aplicar/salvar)
 function isModified() {
   return Boolean(store.active && !store.baselinePending && store.baseline && !samePrefs(currentPrefs(), store.baseline));
+}
+
+// posição ou período na tela diferentes dos do template ativo (dá para salvar, mas não é "modificado")
+function hasMoved() {
+  const t = store.list.find((x) => x.id === store.active);
+  return Boolean(t) && (chartHooks.hasUnsavedRange() || JSON.stringify(currentPosition()) !== JSON.stringify(t.position));
 }
 
 function escapeHtml(s) {
@@ -232,7 +250,7 @@ function renderButton() {
     : "Layouts do gráfico: salvar e trocar conjuntos de configurações";
   // atalho de salvar: só com um template salvo ativo (o Padrão não pode ser sobrescrito)
   els.quickSave.hidden = !store.list.some((t) => t.id === store.active);
-  const canSave = modified || timeframe.hasUnsavedRange();
+  const canSave = modified || hasMoved();
   els.quickSave.disabled = !canSave;
   els.quickSave.title = canSave ? `Salvar mudanças em "${name}"` : "Nenhuma mudança para salvar";
 }
@@ -291,8 +309,11 @@ function applyTemplate(id) {
   const t = id === DEFAULT_TEMPLATE_ID ? { name: DEFAULT_TEMPLATE_NAME, prefs: DEFAULT_TEMPLATE_PREFS, asset: null } : store.list.find((x) => x.id === id);
   if (!t) return;
   if (isModified() && !confirm(`O layout "${activeName()}" tem mudanças não salvas. Aplicar "${t.name}" e descartá-las?`)) return;
+  chartHooks.beforeApply();
   try {
     applyPrefs(localStorage, t.prefs);
+    if (t.position) localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(t.position));
+    else localStorage.removeItem(POSITION_STORAGE_KEY);
     if (t.asset) localStorage.setItem(ASSET_STORAGE_KEY, t.asset);
   } catch {
     alert("Não foi possível aplicar o layout (armazenamento do navegador bloqueado).");
@@ -307,12 +328,13 @@ function applyTemplate(id) {
 }
 
 function saveNew(name, withAsset) {
-  timeframe.saveRange();
+  chartHooks.beforeSave();
   const prefs = currentPrefs();
   const t = {
     id: newId(),
     name: uniqueName(name, store.list),
     asset: withAsset ? currentAsset() : null,
+    position: currentPosition(),
     prefs,
     savedAt: Date.now(),
   };
@@ -327,6 +349,7 @@ function overwriteActive() {
   const t = store.list.find((x) => x.id === store.active);
   if (!t) return;
   t.prefs = currentPrefs();
+  t.position = currentPosition();
   t.savedAt = Date.now();
   store.baseline = t.prefs;
   persist();
@@ -337,12 +360,12 @@ function overwriteActive() {
 function quickSave() {
   const shownId = store.active;
   store = readStore();
-  if (store.active === shownId) timeframe.saveRange();
-  if (store.active === shownId && isModified()) overwriteActive();
+  if (store.active === shownId) chartHooks.beforeSave();
+  if (store.active === shownId && (isModified() || hasMoved())) overwriteActive();
   else renderMenu();
 }
 
-// a rolagem do gráfico mudou o período (não há clique para o recheck perceber)
+// o período ou a posição do gráfico mudou (não há clique para o recheck perceber)
 export function refreshTemplateButton() {
   if (els) renderButton();
 }
@@ -426,11 +449,11 @@ export function chartTimeframeSettled() {
 }
 
 // chamado no fim do init do gráfico de preço
-// timeframeHooks = { hasUnsavedRange(), saveRange() } (período mudado pela rolagem)
-export function initChartTemplates(timeframeHooks) {
+// hooks = { hasUnsavedRange(), beforeSave(), beforeApply() } (ver chartHooks)
+export function initChartTemplates(hooks) {
   const wrap = document.getElementById("price-chart-templates-wrap");
   if (!wrap) return;
-  if (timeframeHooks) timeframe = timeframeHooks;
+  if (hooks) chartHooks = hooks;
   els = {
     btn: document.getElementById("price-chart-templates-btn"),
     label: document.getElementById("price-chart-templates-label"),

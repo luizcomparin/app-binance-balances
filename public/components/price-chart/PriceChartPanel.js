@@ -4,6 +4,7 @@
 //   - tamanho da vela (1h · 4h · D · S · M): redesenha mantendo a janela de tempo que está na tela;
 //   - período (7d, 30d, ..., Tudo, customizado): mostra essa janela e escolhe a vela recomendada.
 // primeiro import, de propósito: grava o template Padrão num navegador sem nada salvo antes de os outros lerem as chaves
+import { parsePosition, POSITION_STORAGE_KEY, positionPrices, positionWindow, samePlace } from "./chartPosition.js";
 import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
@@ -109,10 +110,13 @@ const ORDERS_TAB_STORAGE_KEY = "priceChartOrdersTab"; // aba abaixo do gráfico:
 let chart = null; // controlador do Lightweight Charts (criado uma vez no init)
 let picker = null; // seletor de moeda do título
 let watchlist = null; // lista de moedas ao lado do gráfico
+const startPosition = readStartPosition(); // posição do gráfico antes do F5 (ou do layout aplicado)
 const view = {
   asset: null,
-  range: readStoredRange(),
+  range: startPosition?.range ?? readStoredRange(),
   interval: readStoredInterval(),
+  startPosition, // usada só na primeira carga
+  shownPosition: null, // posição logo após a carga ou a última gravada (null = carregando)
   requestId: 0,
   points: null,
   loading: false, // velas da moeda/período/vela escolhidos a caminho (as da tela são as anteriores)
@@ -203,6 +207,42 @@ function readStoredRange() {
 function readStoredInterval() {
   const v = readStored(INTERVAL_STORAGE_KEY);
   return VALID_INTERVALS.includes(v) ? v : DEFAULT_INTERVAL;
+}
+
+// só vale para a vela salva (a posição é contada em velas)
+function readStartPosition() {
+  const p = parsePosition(readStored(POSITION_STORAGE_KEY));
+  return p && p.interval === readStoredInterval() && VALID_RANGE.test(p.range) ? p : null;
+}
+
+// grava a posição do gráfico, se a pessoa o moveu (force: grava de qualquer jeito)
+function savePosition(force = false) {
+  if (view.loading || !view.shownPosition || !isOpen()) return;
+  const place = chart.getPosition();
+  if (!place || (!force && samePlace(place, view.shownPosition))) return;
+  view.shownPosition = place;
+  writeStored(POSITION_STORAGE_KEY, JSON.stringify({ asset: view.asset, interval: view.interval, range: view.range, ...place }));
+  refreshTemplateButton(); // o disquete do layout passa a poder salvar a nova posição
+}
+
+// Grava a posição depois de cada interação (arrastar, rolar, eixos, Ajustar zoom...) e ao sair da página
+let stopTrackingPosition = () => {};
+function trackPosition(container) {
+  let timer = null;
+  const later = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => savePosition(), 300);
+  };
+  const save = () => savePosition();
+  window.addEventListener("pointerup", later, true);
+  for (const type of ["wheel", "dblclick", "touchend"]) container.addEventListener(type, later, { capture: true, passive: true });
+  window.addEventListener("pagehide", save);
+  // layout aplicado: a página vai recarregar com a posição dele
+  stopTrackingPosition = () => {
+    clearTimeout(timer);
+    window.removeEventListener("pointerup", later, true);
+    window.removeEventListener("pagehide", save);
+  };
 }
 
 // salva período e vela juntos (os dois definem o que a aba mostra ao abrir de novo)
@@ -1642,8 +1682,16 @@ export function initPriceChartPanel() {
   });
 
   // templates do gráfico: no fim, depois que os módulos leram e fixaram as próprias chaves
-  // período mudado pela rolagem: só é gravado ao salvar um layout
-  initChartTemplates({ hasUnsavedRange: () => view.range !== readStoredRange(), saveRange: saveTimeframe });
+  if (chart) trackPosition(container);
+  initChartTemplates({
+    // período mudado pela rolagem: só é gravado ao salvar um layout
+    hasUnsavedRange: () => view.range !== readStoredRange(),
+    beforeSave() {
+      saveTimeframe();
+      savePosition();
+    },
+    beforeApply: () => stopTrackingPosition(),
+  });
 }
 
 // Abre o gráfico de `asset` na aba "Gráfico de preço" (vindo da tabela de saldos ou do seletor)
@@ -1715,7 +1763,11 @@ export function refreshPriceChart() {
     loadSignals(asset, { fresh: true }),
     ...refreshLayers(asset),
   ];
-  if (isOpen()) tasks.push(loadChart({ keepWindow: true }));
+  if (isOpen()) {
+    savePosition();
+    const place = view.loading ? null : chart?.getPosition();
+    tasks.push(loadChart(place ? { position: { asset, interval: view.interval, ...place } } : { keepWindow: true }));
+  }
   return Promise.allSettled(tasks);
 }
 
@@ -1952,8 +2004,12 @@ function renderInfo() {
 /**
  * Carrega as velas de view.interval que cobrem a janela pedida e a enquadra.
  * keepWindow: true → mantém a janela visível agora (troca de tamanho de vela).
+ * position → volta para essa posição do gráfico (Atualizar; na primeira carga, a de antes do F5).
  */
-async function loadChart({ keepWindow = false } = {}) {
+async function loadChart({ keepWindow = false, position = null } = {}) {
+  const firstLoad = !view.requestId;
+  if (firstLoad) position = view.startPosition;
+  view.shownPosition = null;
   const requestId = ++view.requestId;
   view.loading = true;
   view.loadingOlder = false;
@@ -1968,7 +2024,7 @@ async function loadChart({ keepWindow = false } = {}) {
   if (view.asset && futPanesOn().length && view.fut?.key !== futKey()) loadFutures();
 
   // a vela escolhida é sempre respeitada: se a janela for grande demais pra ela, encurta a janela
-  const wanted = (keepWindow && chart?.getVisibleWindow()) || rangeWindow(view.range);
+  const wanted = (position && positionWindow(position)) || (keepWindow && chart?.getVisibleWindow()) || rangeWindow(view.range);
   const win = clampWindow(wanted, view.interval);
   if (keepWindow && win.fromMs > wanted.fromMs) {
     // trocou para uma vela fina demais: o período passa a ser o da janela encurtada
@@ -1996,7 +2052,9 @@ async function loadChart({ keepWindow = false } = {}) {
       }
       // além da janela, busca as velas que as médias móveis precisam para já começar preenchidas
       const warmup = maxMaPeriod();
-      if (points[0].time <= win.fromMs - warmup * INTERVAL_MS[interval] || points.length >= MAX_CANDLES + warmup) break;
+      // (voltando a uma posição no passado, até 4× o limite, para alcançá-la)
+      const limit = position?.endMs ? 4 * MAX_CANDLES : MAX_CANDLES;
+      if (points[0].time <= win.fromMs - warmup * INTERVAL_MS[interval] || points.length >= limit + warmup) break;
       before = points[0].time;
     }
 
@@ -2005,7 +2063,21 @@ async function loadChart({ keepWindow = false } = {}) {
     setSimContext({ asset: view.asset, lastPrice: points.at(-1)?.close ?? null });
     updateSimAvailability();
     render({ window: win.fromMs <= 0 ? null : win });
+    const last = points.at(-1)?.close;
+    const prices = position && positionPrices(position, view.asset, last);
+    if (position && points.length) chart?.setPosition(position, prices);
     renderInfo();
+    // com o gráfico já assentado (2 quadros), guarda a posição para saber depois se a pessoa o moveu;
+    // trocar de moeda/período/vela já grava a nova
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (requestId !== view.requestId) return;
+        const place = chart?.getPosition() ?? null;
+        // (a faixa de preço restaurada ainda pode estar assentando: vale a pedida)
+        view.shownPosition = place && prices ? { ...place, price: { ...prices, last } } : place;
+        if (!firstLoad && !position) savePosition(true);
+      })
+    );
   } catch (e) {
     if (requestId !== view.requestId) return;
     view.points = null;

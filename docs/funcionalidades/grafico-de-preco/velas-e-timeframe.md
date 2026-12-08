@@ -1,10 +1,10 @@
 ---
 titulo: Velas, período e tamanho de vela
 resumo: /price-chart devolve velas OHLC+volume em USDT; o front combina período (janela) e tamanho da vela como no TradingView, pagina até 3000 velas, carrega histórico antigo ao arrastar e converte fuso.
-arquivos: [server/services/priceChart.js, public/components/price-chart/timeframe.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/axis.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js]
+arquivos: [server/services/priceChart.js, public/components/price-chart/timeframe.js, public/components/price-chart/chartPosition.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/axis.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js]
 rotas: [GET /price-chart/:asset]
 eventos: []
-storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval]
+storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval, priceChartPosition]
 ---
 
 # Velas, período e tamanho de vela
@@ -59,7 +59,17 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 
 - O mesmo listener chama `onUserRange` em toda mudança da janela feita pela pessoa; enquadramentos do próprio app (`showWindow`) não contam, e nada muda enquanto `view.loading`.
 - `chart.getVisibleBars()` conta as velas na tela (sem os vazios das pontas) e `rangeForSpan(dias, atual, tudoVisível)` (`timeframe.js`) escolhe o período: o botão mais próximo em proporção; acima de ~2,5 anos, `<n>y` (aparece no Personalizado); "Tudo" só com o histórico inteiro na tela. A até 15% do período atual, ele é mantido.
-- Muda só `view.range`, **sem gravar** em `priceChartRange`: senão cada rolagem marcaria o [layout](templates.md) como modificado. O período rolado vale ao trocar de moeda e é gravado se a pessoa trocar a vela ou salvar o layout; ao recarregar a página, volta o último gravado.
+- Muda só `view.range`, **sem gravar** em `priceChartRange`: senão cada rolagem marcaria o [layout](templates.md) como modificado. O período rolado vai junto com a posição do gráfico (abaixo), então volta no F5. Ele vale ao trocar de moeda e é gravado se a pessoa trocar a vela ou salvar o layout.
+
+### Posição do gráfico (`chartPosition.js`)
+
+A posição na tela (arrasto e zoom nos eixos X e Y) volta no F5 e entra nos [layouts](templates.md).
+
+- `savePosition()` grava `priceChartPosition` 300 ms depois de cada interação e ao sair da página, só se o gráfico saiu do lugar (`samePlace`). Trocar de moeda, período ou vela também grava.
+- A primeira carga da página e o botão Atualizar passam a posição a `loadChart({ position })`, que carrega a janela (`positionWindow`) e chama `chart.setPosition()`.
+- **Eixo X:** contado em velas a partir da última, com o espaço vazio à direita. Se a última vela estava fora da tela, vale a data da borda direita (`endMs`; carrega até 12.000 velas para alcançá-la, senão mostra a janela mais próxima).
+- **Eixo Y:** só com a escala manual. Com a última vela na tela, a faixa acompanha o preço, que fica na mesma altura; olhando o passado, ficam os mesmos preços. Em outra moeda a escala é automática, e trocar de moeda (`chart.clear()`) sempre volta para ela.
+- **Armadilha:** em log, `getVisibleRange`/`setVisibleRange` da escala de preço usam valores internos que mudam com a faixa. Por isso a posição guarda preços, e `setPriceWindow()` converte medindo em pixels. Ao trocar Linear/Log com escala manual, `syncPriceScales()` usa o mesmo caminho para manter a faixa.
 
 ### Cache (`chartData.getKlines`)
 
@@ -93,3 +103,4 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 7. Com "Tudo" numa moeda que subiu muito (ex.: BTC), clique em **Log**: o começo do histórico deixa de ficar achatado embaixo e o eixo mostra níveis espaçados por %. Recarregue (continua em Log) e volte para **Linear**.
 8. Em **Log**, ligue e desligue volume, RSI, MACD, liquidações e os painéis de futuros, e troque de moeda: os painéis de baixo seguem lineares (barras de volume com alturas diferentes, RSI com 30/50/70 igualmente espaçados, liquidações acima e abaixo do zero).
 9. Clique em **⇅ Inverter**: o botão acende, os preços maiores ficam embaixo no eixo, e médias, desenhos e régua acompanham. CVD, RSI (70 embaixo, 30 em cima) e MACD invertem; volume, OI, funding, liquidações e Fear & Greed não. Ligue um painel novo com o gráfico invertido: ele nasce no sentido certo. Com ordens abertas fora da tela, as vendas acima aparecem embaixo ("↓ … acima"). Recarregue (continua invertido) e clique de novo para voltar.
+10. Arraste o eixo de preço e o gráfico até deixar espaço à direita e recarregue: volta no mesmo lugar, e também pelo botão Atualizar. Troque Linear/Log: a faixa de preço continua a mesma. Abra outra moeda: escala automática.
