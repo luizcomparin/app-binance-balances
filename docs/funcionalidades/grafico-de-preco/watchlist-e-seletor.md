@@ -17,7 +17,8 @@ storage: [priceChartWatchlistOrder, priceChartWatchlistOpen, priceChartWatchlist
 - A **bolinha** abre o seletor de cor nativo (cor de indicação). O **botão direito** na bolinha tira a cor.
 - `watchlistAssets()`: as moedas de `state.currentAssets` **sem USDT e sem BRL**, mais a entrada **USDT / BRL**, primeiro na ordem salva e depois as novas por valor em carteira. `watchlistColors()`.
 - **USDT / BRL** (`usdtBrlEntry`): entra no lugar do antigo BRL/USDT. Tem `asset: "USDT"`, preço `state.usdtBrlPrice` e 24h `state.usdtBrlChange24hPct` (de `usdt_brl_change_24h_pct` em `/balances`). A participação e o valor vêm do saldo de USDT (ou do de BRL, se não houver USDT). Sem cotação USDT/BRL ou sem nenhum dos dois saldos, não aparece.
-- `initWatchlist({ getCurrent, onSelect })` devolve `{ refresh }`. O PriceChartPanel chama `refresh` em `BALANCES_UPDATED` e ao abrir uma moeda. Com a lista fechada, o render é pulado.
+- `initWatchlist({ getCurrent, onSelect, getLivePrice })` devolve `{ refresh }`. O PriceChartPanel chama `refresh` em `BALANCES_UPDATED`, ao abrir uma moeda e quando as velas mais recentes chegam (`loadChart`). Com a lista fechada, o render é pulado.
+- **Preço sincronizado com o gráfico:** os saldos e as velas são cargas separadas (fotos de momentos diferentes). Para a lista não mostrar um preço e o gráfico outro, a **moeda aberta** usa o fechamento da última vela do gráfico (`getLivePrice` → `view.points.at(-1).close`) em vez do preço de `/balances`. `withLivePrice(item, live)` troca o preço e recalcula a variação de 24h sobre a mesma abertura (`preço / (1 + 24h%)`). As outras moedas seguem com o preço dos saldos. Quando houver atualização em tempo real (WebSocket), esse ajuste pode ser trocado pelo preço do stream.
 
 ## Seletor do título (`assetPicker.js`)
 
@@ -47,4 +48,5 @@ Antes de os saldos chegarem, as duas listas mostram "Saldos ainda carregando..."
 
 1. Abra a lista, arraste uma moeda, marque uma cor e recarregue: a ordem e a cor persistem.
 1. A lista mostra "USDT BRL" (e não BRL/USDT), com preço em reais. Clicar abre "USDT / BRL" com as velas do par, as ordens abertas e os marcadores das ordens executadas do `USDTBRL` nos preços em BRL.
-2. Abra o seletor do título: a mesma ordem e as mesmas cores aparecem lá.
+2. Com a moeda aberta, o preço dela na lista é igual ao último preço do eixo do gráfico; depois de **Atualizar**, os dois continuam iguais.
+3. Abra o seletor do título: a mesma ordem e as mesmas cores aparecem lá.

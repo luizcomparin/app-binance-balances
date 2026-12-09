@@ -75,8 +75,23 @@ export function watchlistAssets() {
 /** Cor de indicação de cada moeda ({ moeda: "#rrggbb" }) */
 export const watchlistColors = () => colors;
 
-/** getCurrent(): moeda aberta agora; onSelect(asset): abrir `asset` no gráfico. Devolve { refresh() } */
-export function initWatchlist({ getCurrent, onSelect }) {
+/**
+ * Preço e variação 24h de um item, trocando o preço da carga de saldos por `live` (último preço do
+ * gráfico, quando há): a variação é recalculada sobre a mesma abertura de 24h, para lista e gráfico
+ * não mostrarem valores de momentos diferentes.
+ */
+export function withLivePrice(item, live) {
+  if (!Number.isFinite(live) || live <= 0) return item;
+  const { priceUSDT: price, change24hPct: pct } = item;
+  const open = Number.isFinite(price) && Number.isFinite(pct) && pct > -100 ? price / (1 + pct / 100) : null;
+  return { ...item, priceUSDT: live, change24hPct: open ? (live / open - 1) * 100 : pct };
+}
+
+/**
+ * getCurrent(): moeda aberta agora; onSelect(asset): abrir `asset` no gráfico; getLivePrice(asset):
+ * último preço que o gráfico mostra da moeda (ou null). Devolve { refresh() }
+ */
+export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null }) {
   const toggle = document.getElementById("price-chart-watchlist-btn");
   const panel = document.getElementById("price-chart-watchlist");
   const list = document.getElementById("price-chart-watchlist-list");
@@ -97,7 +112,8 @@ export function initWatchlist({ getCurrent, onSelect }) {
     }
     const current = getCurrent();
     list.innerHTML = list_
-      .map((a) => {
+      .map((item) => {
+        const a = withLivePrice(item, getLivePrice(item.asset));
         const change = a.change24hPct === null || a.change24hPct === undefined ? "--" : `${formatSigned(a.change24hPct)}%`;
         const color = colors[a.asset];
         return `

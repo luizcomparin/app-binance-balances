@@ -1346,7 +1346,12 @@ export function initPriceChartPanel() {
   // título "XRP / USDT ▾": troca de moeda direto na aba
   picker = initAssetPicker({ getCurrent: () => view.asset, onSelect: openPriceChart });
   // lista de moedas à direita do gráfico (atualiza com os saldos)
-  watchlist = initWatchlist({ getCurrent: () => view.asset, onSelect: openPriceChart });
+  watchlist = initWatchlist({
+    getCurrent: () => view.asset,
+    onSelect: openPriceChart,
+    // a moeda aberta mostra na lista o mesmo preço da última vela do gráfico
+    getLivePrice: (asset) => (asset === view.asset ? (view.points?.at(-1)?.close ?? null) : null),
+  });
   on(BALANCES_UPDATED, () => {
     watchlist.refresh();
     if (view.points && isOpen()) renderInfo(); // saldo da moeda
@@ -2061,6 +2066,7 @@ async function loadChart({ keepWindow = false, position = null } = {}) {
     view.points = points;
     view.reachedStart = reachedStart;
     setSimContext({ asset: view.asset, lastPrice: points.at(-1)?.close ?? null });
+    watchlist?.refresh(); // preço da moeda na lista = último preço do gráfico
     updateSimAvailability();
     render({ window: win.fromMs <= 0 ? null : win });
     const last = points.at(-1)?.close;
