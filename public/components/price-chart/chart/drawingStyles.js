@@ -7,6 +7,7 @@
 //     { kind: "levels", k }                           lista [{ on, value, color }]
 //     { kind: "check" | "color" | "range", k, label, title }
 //     { kind: "select", k, label, title, options: [[valor, texto]] }
+import { CHANNEL_DEFAULT, CHANNEL_WIDTHS, normalizeChannelStyle } from "./channel.js";
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
 import { RECT_DEFAULT, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
 import { RAY_DEFAULT, TREND_DEFAULT, TREND_WIDTHS, normalizeRayStyle, normalizeTrendStyle } from "./trendLine.js";
@@ -15,6 +16,26 @@ const LINE_STYLES = [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted",
 const px = (w) => [w, `${String(w).replace(".", ",")} px`];
 
 export const DRAWING_STYLES = {
+  channel: {
+    defaults: CHANNEL_DEFAULT,
+    normalize: normalizeChannelStyle,
+    fields: [
+      { kind: "section", label: "Linhas" },
+      { kind: "color", k: "color", label: "Cor", title: "Cor das duas linhas do canal" },
+      { kind: "select", k: "width", label: "Espessura", title: "Espessura das linhas do canal", options: CHANNEL_WIDTHS.map(px) },
+      { kind: "select", k: "lineStyle", label: "Traço", title: "Traço das linhas do canal", options: LINE_STYLES },
+      { kind: "section", label: "Fundo" },
+      { kind: "check", k: "fill", label: "Colorir o fundo", title: "Preenche a área entre as linhas" },
+      { kind: "color", k: "fillColor", label: "Cor do fundo", title: "Cor do fundo" },
+      { kind: "range", k: "fillOpacity", label: "Opacidade" },
+      { kind: "section", label: "Linha do meio" },
+      { kind: "check", k: "midline", label: "Mostrar", title: "Linha tracejada no meio do canal" },
+      { kind: "color", k: "midlineColor", label: "Cor", title: "Cor da linha do meio" },
+      { kind: "section", label: "Extensão" },
+      { kind: "check", k: "extendLeft", label: "Estender para a esquerda", title: "Prolonga o canal além do lado esquerdo" },
+      { kind: "check", k: "extendRight", label: "Estender para a direita", title: "Prolonga o canal além do lado direito" },
+    ],
+  },
   trend: {
     defaults: TREND_DEFAULT,
     normalize: normalizeTrendStyle,

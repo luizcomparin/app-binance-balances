@@ -17,6 +17,7 @@
 //     em proporção (%), não em preço.
 import { INTERVAL_MS } from "../timeframe.js";
 import { DRAWING_STYLES, isConfigurable, sameStyle, styleOf } from "./drawingStyles.js";
+import { channelShape, paintChannel } from "./channel.js";
 import { fibRows, fibSpan, paintFib } from "./fibonacci.js";
 import { paintRect, rectShape } from "./rectangle.js";
 import { paintTrend, trendSegment } from "./trendLine.js"; // também pinta o raio
@@ -24,7 +25,6 @@ import { measureLines, paintMeasure } from "./measureTool.js";
 import { createUndoHistory } from "./undoHistory.js";
 
 const COLOR = "#2962ff";
-const FILL = "rgba(41, 98, 255, 0.15)";
 const HANDLE_FILL = "#0b1024";
 const HIT = 6; // px: distância do mouse a uma linha para pegar o desenho
 const HANDLE_HIT = 8;
@@ -317,11 +317,8 @@ export function createDrawings(chart, handlers) {
         const a2 = toXY(d.points[0].ms, shifted(d.points[0].price, d));
         const b2 = toXY(d.points[1].ms, shifted(d.points[1].price, d));
         if (!a2 || !b2) return null;
-        return {
-          segs: [[a, b], [a2, b2]],
-          poly: [a, b, b2, a2],
-          mid: [{ x: a.x, y: (a.y + a2.y) / 2 }, { x: b.x, y: (b.y + b2.y) / 2 }],
-        };
+        const style = styleOf(d);
+        return { ...channelShape(a, b, a2, b2, 2 * (pane.width + pane.height), style), style };
       }
     }
     return null;
@@ -343,8 +340,8 @@ export function createDrawings(chart, handlers) {
     if (!draft?.points.length || !draft.cursor) return null;
     const pts = [...draft.points, draft.cursor];
     if (draft.type !== "channel") return { type: draft.type, points: pts, style: toolStyle };
-    if (pts.length === 2) return { type: "channel", points: pts, dp: 0 };
-    return { type: "channel", points: pts.slice(0, 2), ...channelOffset(pts[0], pts[1], draft.cursor) };
+    if (pts.length === 2) return { type: "channel", points: pts, dp: 0, style: toolStyle };
+    return { type: "channel", points: pts.slice(0, 2), ...channelOffset(pts[0], pts[1], draft.cursor), style: toolStyle };
   }
 
   // o que está sob o mouse: bolinha de edição (handle >= 0) ou o desenho em si (handle -1)
@@ -397,14 +394,11 @@ export function createDrawings(chart, handlers) {
         } else if (d.type === "rect") {
           paintRect(scope, g, g.style);
           ctx.strokeStyle = COLOR; // bolinhas
+        } else if (d.type === "channel") {
+          paintChannel(scope, g, g.style);
+          ctx.strokeStyle = COLOR; // bolinhas
         } else {
-          if (g.poly) {
-            ctx.fillStyle = FILL;
-            ctx.beginPath();
-            g.poly.forEach((p, i) => (i ? ctx.lineTo(...P(p)) : ctx.moveTo(...P(p))));
-            ctx.closePath();
-            ctx.fill();
-          }
+          // linha horizontal
           ctx.strokeStyle = COLOR;
           ctx.lineWidth = 2 * hr;
           ctx.beginPath();
@@ -413,15 +407,6 @@ export function createDrawings(chart, handlers) {
             ctx.lineTo(...P(b));
           }
           ctx.stroke();
-          if (g.mid) {
-            ctx.lineWidth = hr;
-            ctx.setLineDash([6 * hr, 4 * hr]);
-            ctx.beginPath();
-            ctx.moveTo(...P(g.mid[0]));
-            ctx.lineTo(...P(g.mid[1]));
-            ctx.stroke();
-            ctx.setLineDash([]);
-          }
         }
         if (d === preview || d.id === selected || d.id === hovered) {
           ctx.lineWidth = 1.5 * hr;

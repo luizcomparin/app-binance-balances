@@ -102,7 +102,7 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
   // engrenagem: só com um desenho configurável selecionado
   const setConfigurable = (on) => {
     settingsBtn.disabled = !on;
-    settingsBtn.title = on ? "Configurações do desenho" : "Configurações do desenho (selecione uma linha de tendência, um raio, um retângulo ou uma retração de Fibonacci)";
+    settingsBtn.title = on ? "Configurações do desenho" : "Configurações do desenho (selecione uma linha de tendência, um raio, um retângulo, um canal paralelo ou uma retração de Fibonacci)";
   };
   setConfigurable(false);
 
