@@ -18,6 +18,7 @@
 import { INTERVAL_MS } from "../timeframe.js";
 import { DRAWING_STYLES, isConfigurable, sameStyle, styleOf } from "./drawingStyles.js";
 import { fibRows, fibSpan, paintFib } from "./fibonacci.js";
+import { paintRect, rectShape } from "./rectangle.js";
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { createUndoHistory } from "./undoHistory.js";
 
@@ -290,7 +291,10 @@ export function createDrawings(chart, handlers) {
       }
       case "hline":
         return { segs: [[{ x: 0, y: a.y }, { x: pane.width, y: a.y }]] };
-      case "rect":
+      case "rect": {
+        const style = styleOf(d);
+        return { ...rectShape(a, b, pane.width, style), style };
+      }
       case "measure": {
         const poly = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
         return { segs: poly.map((p, i) => [p, poly[(i + 1) % 4]]), poly };
@@ -383,6 +387,9 @@ export function createDrawings(chart, handlers) {
           const format = getSeries().priceFormatter();
           const rows = g.rows.map((r) => ({ ...r, text: format.format(r.price) }));
           paintFib(scope, g.a, g.b, g.span, rows, g.style);
+          ctx.strokeStyle = COLOR; // bolinhas
+        } else if (d.type === "rect") {
+          paintRect(scope, g, g.style);
           ctx.strokeStyle = COLOR; // bolinhas
         } else {
           if (g.poly) {

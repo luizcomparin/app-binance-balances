@@ -8,6 +8,10 @@
 //     { kind: "check" | "color" | "range", k, label, title }
 //     { kind: "select", k, label, title, options: [[valor, texto]] }
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
+import { RECT_DEFAULT, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
+
+const LINE_STYLES = [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted", "Pontilhado"]];
+const px = (w) => [w, `${String(w).replace(".", ",")} px`];
 
 export const DRAWING_STYLES = {
   fib: {
@@ -18,8 +22,8 @@ export const DRAWING_STYLES = {
       { kind: "levels", k: "levels" },
       { kind: "check", k: "reverse", label: "Inverter", title: "Troca o nível 0 com o nível 1" },
       { kind: "section", label: "Linhas" },
-      { kind: "select", k: "width", label: "Espessura", title: "Espessura das linhas dos níveis", options: FIB_WIDTHS.map((w) => [w, `${String(w).replace(".", ",")} px`]) },
-      { kind: "select", k: "lineStyle", label: "Traço", title: "Traço das linhas dos níveis", options: [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted", "Pontilhado"]] },
+      { kind: "select", k: "width", label: "Espessura", title: "Espessura das linhas dos níveis", options: FIB_WIDTHS.map(px) },
+      { kind: "select", k: "lineStyle", label: "Traço", title: "Traço das linhas dos níveis", options: LINE_STYLES },
       { kind: "check", k: "extendLeft", label: "Estender para a esquerda", title: "Leva as linhas até a borda esquerda do gráfico" },
       { kind: "check", k: "extendRight", label: "Estender para a direita", title: "Leva as linhas até a borda direita do gráfico" },
       { kind: "check", k: "trend", label: "Diagonal do movimento", title: "Linha tracejada do início ao fim do movimento" },
@@ -31,6 +35,26 @@ export const DRAWING_STYLES = {
       { kind: "check", k: "showLevel", label: "Nível", title: "Mostra o valor do nível (0,618)" },
       { kind: "check", k: "showPrice", label: "Preço", title: "Mostra o preço do nível" },
       { kind: "select", k: "labelSide", label: "Posição", title: "Lado das etiquetas", options: [["left", "Esquerda"], ["right", "Direita"]] },
+    ],
+  },
+  rect: {
+    defaults: RECT_DEFAULT,
+    normalize: normalizeRectStyle,
+    fields: [
+      { kind: "section", label: "Borda" },
+      { kind: "color", k: "color", label: "Cor", title: "Cor da borda" },
+      { kind: "select", k: "width", label: "Espessura", title: "Espessura da borda", options: RECT_WIDTHS.map(px) },
+      { kind: "select", k: "lineStyle", label: "Traço", title: "Traço da borda", options: LINE_STYLES },
+      { kind: "section", label: "Fundo" },
+      { kind: "check", k: "fill", label: "Colorir o fundo", title: "Preenche a área do retângulo" },
+      { kind: "color", k: "fillColor", label: "Cor do fundo", title: "Cor do fundo" },
+      { kind: "range", k: "fillOpacity", label: "Opacidade" },
+      { kind: "section", label: "Linha do meio" },
+      { kind: "check", k: "midline", label: "Mostrar", title: "Linha tracejada na metade da altura" },
+      { kind: "color", k: "midlineColor", label: "Cor", title: "Cor da linha do meio" },
+      { kind: "section", label: "Extensão" },
+      { kind: "check", k: "extendLeft", label: "Estender para a esquerda", title: "Leva o retângulo até a borda esquerda do gráfico" },
+      { kind: "check", k: "extendRight", label: "Estender para a direita", title: "Leva o retângulo até a borda direita do gráfico" },
     ],
   },
 };
