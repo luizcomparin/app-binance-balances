@@ -1,7 +1,7 @@
 // Futuros do tempo real encaixados nos dados do REST (public/components/price-chart/liveFutures.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addLiveLiquidations, withLiveOi } from "../../public/components/price-chart/liveFutures.js";
+import { addLiveLiquidations, fundingCountdownText, liveOnlyLiquidations, withLiveOi } from "../../public/components/price-chart/liveFutures.js";
 
 const H = 3600000;
 
@@ -36,4 +36,19 @@ test("addLiveLiquidations: antes de `since` (já na Coinalyze) ou sem eventos, d
   const rows = [{ t: 0, long: 1, short: 1, by: {} }];
   assert.equal(addLiveLiquidations(rows, [{ t: 500, side: "long", usd: 3 }], H, 1000), rows);
   assert.equal(addLiveLiquidations(rows, [], H, 0), rows);
+});
+
+test("fundingCountdownText: horas e minutos até a cobrança", () => {
+  assert.equal(fundingCountdownText(H * 2 + 13 * 60000, 0), "em 2h13");
+  assert.equal(fundingCountdownText(7 * 60000 - 1, 0), "em 7 min");
+  assert.equal(fundingCountdownText(0, 5), "");
+  assert.equal(fundingCountdownText(undefined, 0), "");
+});
+
+test("liveOnlyLiquidations: vazio, só Binance, e recebe as liquidações posteriores", () => {
+  const d = liveOnlyLiquidations("BTC", 1000);
+  assert.equal(d.available, true);
+  assert.equal(d.reason, "no-key");
+  const rows = addLiveLiquidations(d.rows, [{ t: 500, side: "long", usd: 9 }, { t: 2000, side: "short", usd: 4 }], H, d.generatedAt);
+  assert.deepEqual(rows, [{ t: 0, long: 0, short: 4, by: { Binance: { long: 0, short: 4 } } }]);
 });

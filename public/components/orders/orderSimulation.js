@@ -4,12 +4,25 @@
 import { state } from "../../core/state.js";
 import { formatSigned, signClass } from "../../core/format.js";
 import { setHtml } from "../../core/dom.js";
-import { BALANCES_UPDATED, on } from "../../core/events.js";
+import { BALANCES_UPDATED, on, PRICES_UPDATED } from "../../core/events.js";
 
-// a simulação usa o saldo atual: recalcula quando os saldos chegam (se as ordens já chegaram)
+// a simulação usa o saldo atual: recalcula quando os saldos chegam (se as ordens já chegaram) e a cada preço
+// novo do tempo real
 export function initOrderSimulation() {
   on(BALANCES_UPDATED, renderOrderSimulation);
+  on(PRICES_UPDATED, renderOrderSimulation);
 }
+
+/**
+ * Valor de mercado hoje da quantidade em aberto de uma ordem (USDT): pela cotação atual da moeda (priceOf(moeda),
+ * ao vivo com o tempo real) ou, sem ela (moeda fora da carteira), o valor que veio com a ordem.
+ */
+export function orderMarketValue(order, priceOf) {
+  const price = priceOf(order.baseAsset);
+  return price > 0 && order.amount > 0 ? order.amount * price : order.marketValueUSDT;
+}
+
+const walletPrice = (asset) => state.currentAssets.find((a) => a.asset === asset)?.priceUSDT ?? null;
 
 export function renderOrderSimulation() {
   const box = document.getElementById("orders-simulation");
@@ -25,11 +38,12 @@ export function renderOrderSimulation() {
   const sells = orders.filter((o) => o.side === "SELL");
   const buys = orders.filter((o) => o.side === "BUY");
   const sum = (list, key) => list.reduce((acc, o) => acc + (o[key] ?? 0), 0);
+  const marketValue = (list) => list.reduce((acc, o) => acc + (orderMarketValue(o, walletPrice) ?? 0), 0);
 
   const sellProceeds = sum(sells, "total");
-  const sellMarketValue = sum(sells, "marketValueUSDT");
+  const sellMarketValue = marketValue(sells);
   const buyCost = sum(buys, "total");
-  const buyMarketValue = sum(buys, "marketValueUSDT");
+  const buyMarketValue = marketValue(buys);
 
   const walletUSDT = state.currentAssets.find((a) => a.asset === "USDT")?.totalUSDT ?? 0;
   const walletTotal = state.currentAssets.reduce((acc, a) => acc + a.totalUSDT, 0);

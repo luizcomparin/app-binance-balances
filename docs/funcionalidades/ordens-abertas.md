@@ -3,7 +3,7 @@ titulo: Ordens Abertas
 resumo: Aba com ordens abertas agrupadas por par (linha-resumo expansível), filtros de par/lado, distância até executar, somatórios e simulação "se todas executarem".
 arquivos: [server/services/openOrders.js, server/binance/account.js, public/components/orders/OrdersPanel.js, public/components/orders/OrdersPanel.html, public/components/orders/OrdersPanel.css, public/components/orders/orderSimulation.js, public/core/pairCombo.js, public/core/sort.js]
 rotas: [GET /orders]
-eventos: [BALANCES_UPDATED, ACCOUNT_CHANGED]
+eventos: [BALANCES_UPDATED, ACCOUNT_CHANGED, PRICES_UPDATED]
 storage: [ordersOpenPairs]
 ---
 
@@ -33,7 +33,7 @@ A aba `data-tab="orders"` (URL `/site/ordens-abertas`) tem:
   - `applyOrderFilters()` preenche `state.filteredOrders` e chama `renderOrders()`.
   - `renderOrders()`: `groupedOrders()` → `summarize()` por par → `groupRow` + `orderRow`. Também atualiza o resumo e chama `renderOrderSimulation()`.
   - `sortOrders(key)` (via `onclick` nos `<th>`): o mapa `GROUP_SORT` define como cada coluna ordena os grupos.
-- `orderSimulation.js`:
+- `orderSimulation.js` (recalcula também em `PRICES_UPDATED`: o valor de mercado de hoje de cada ordem é `orderMarketValue(ordem, preço)`, com a cotação ao vivo da moeda quando ela está na carteira e, senão, o `marketValueUSDT` que veio com a ordem; cada ordem em `state.orders` traz `baseAsset`):
   - `renderOrderSimulation()` usa `state.filteredOrders` e `state.currentAssets`.
   - `initOrderSimulation()` recalcula em `BALANCES_UPDATED`.
   - Ids: `#orders-simulation`, `#sim-sells`, `#sim-buys`, `#sim-usdt`, `#sim-total`.

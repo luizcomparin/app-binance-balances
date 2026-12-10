@@ -2,6 +2,15 @@
 // (O server faz o mesmo na página mais recente de /price-chart: mergeLivePoint em server/services/priceChart.js.)
 
 /**
+ * Quando recalcular o que depende da vela diária (sinais): `delayMs` depois do próximo fechamento (00:00 UTC),
+ * para o cache de velas da página (60 s) já ter vencido. Em ms.
+ */
+export function nextDailyCloseAt(now, delayMs = 90 * 1000) {
+  const DAY = 24 * 60 * 60 * 1000;
+  return Math.floor(now / DAY) * DAY + DAY + delayMs;
+}
+
+/**
  * points: velas carregadas (mais antiga primeiro); point: vela do stream; intervalMs: duração da vela.
  * Devolve o novo array (mesma abertura substitui a última; a seguinte entra no fim), "gap" se faltam velas entre
  * a última carregada e a do stream (conexão ficou fora: é preciso recarregar) ou null se não há o que fazer

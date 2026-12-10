@@ -2,6 +2,18 @@
 
 export const fmt2 = (v) => v.toFixed(2).formatCurrency();
 export { formatBrl as brlOf } from "../../core/wallet.js";
+// Desenha sem a animação de entrada do Chart.js (redesenho do tempo real: sem as barras "crescendo" de novo).
+// Os gráficos são recriados a cada render e leem o padrão ao serem criados.
+export function withoutAnimation(render) {
+  const previous = Chart.defaults.animation;
+  Chart.defaults.animation = false;
+  try {
+    render();
+  } finally {
+    Chart.defaults.animation = previous;
+  }
+}
+
 export const pct1 = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1).replace(".", ",")}%`;
 
 // balão das dicas (mesmo visual em todos os gráficos)

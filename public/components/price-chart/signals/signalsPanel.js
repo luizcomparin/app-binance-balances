@@ -11,6 +11,8 @@ import { createClientCache } from "../../../core/clientCache.js";
 import { escapeHtml } from "../../../core/dom.js";
 import { COINALYZE_KEY_CHANGED, on } from "../../../core/events.js";
 import { getKlines, KLINES_PAGE } from "../chartData.js";
+import { isLiveEnabled } from "../../../core/live.js";
+import { nextDailyCloseAt } from "../liveCandle.js";
 import { pairLabel } from "../chartQuote.js";
 import { analyzeSignals, SIGNAL_FAMILIES } from "./signals.js";
 import { baseText, outcomeStats, outcomeText, REGION_KEY, signalHistory, STRONG_KEY } from "./signalHistory.js";
@@ -254,7 +256,18 @@ function render() {
 }
 
 /** Liga o campo do cabeçalho: clique abre/fecha a janela; clique fora ou Esc fecha. */
+// Tempo real: os sinais saem das velas diárias e semanais. Com o Ao vivo ligado, recalculam logo depois de cada
+// fechamento da vela diária (00:00 UTC), sem esperar o Atualizar ou a troca de moeda
+function scheduleDailyRecalc() {
+  const now = Date.now();
+  setTimeout(() => {
+    if (isLiveEnabled() && view.asset) loadSignals(view.asset);
+    scheduleDailyRecalc();
+  }, nextDailyCloseAt(now) - now);
+}
+
 export function initSignalsPanel() {
+  scheduleDailyRecalc();
   const wrap = el("price-chart-signals");
   const btn = el("price-chart-signals-btn");
   const pop = el("price-chart-signals-pop");

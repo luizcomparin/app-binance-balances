@@ -3,6 +3,23 @@
 // por referência para saber se precisa redesenhar).
 
 /**
+ * Sem chave da Coinalyze, com o tempo real ligado: dados de liquidações "só ao vivo" (mesmo formato de
+ * /liquidations), vazios e preenchidos pelas liquidações da Binance que chegarem pelo stream a partir de `now`.
+ * Mantém reason "no-key" (ligar o painel continua oferecendo as Configurações).
+ */
+export function liveOnlyLiquidations(asset, now = Date.now()) {
+  return { asset, available: true, liveOnly: true, reason: "no-key", exchanges: ["Binance"], rows: [], generatedAt: now };
+}
+
+/** Tempo até a próxima cobrança de funding: "em 2h13", "em 7 min" ou "" (já passou / sem hora) */
+export function fundingCountdownText(t, now = Date.now()) {
+  const min = Math.ceil((t - now) / 60000);
+  if (!Number.isFinite(min) || min <= 0) return "";
+  if (min < 60) return `em ${min} min`;
+  return `em ${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
+}
+
+/**
  * Série de open interest ([{ t, v }], mais antigo primeiro) com o valor atual no fim, marcado `live`.
  * O ponto ao vivo anterior sai (só o último vale); point = { t, v } ou null (devolve a série sem ponto ao vivo).
  */

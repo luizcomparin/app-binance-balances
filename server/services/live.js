@@ -26,6 +26,7 @@ import { fapiGet, getPerpetualFor } from "../binance/futures.js";
 import { getTickers24h, lastTickers24h, priceSymbolsInUSDT } from "../binance/market.js";
 import { expireTradesFor, getOpenOrders, getRawBinanceAccount, lastOpenOrdersSignature } from "../binance/account.js";
 import { hasCredentials } from "../config.js";
+import { clearCacheWhere } from "../lib/cache.js";
 import { changedAssets, ordersSignature } from "../lib/accountSignature.js";
 import {
 	buildWalletData,
@@ -245,7 +246,10 @@ function pollAccount() {
 			setWalletBalances(nonZero, base.prices);
 			pricesDirty = true;
 		}
-		if (assets.length || ordersChanged) broadcast("account", { balances: assets.length > 0, orders: ordersChanged, assets });
+		if (!assets.length && !ordersChanged) return;
+		// históricos da conta guardados no server (allOrders 60 s, trades por moeda 30 s): a página vai pedir de novo
+		clearCacheWhere((key) => key.startsWith("allOrders:") || key.startsWith("assetTrades:"));
+		broadcast("account", { balances: assets.length > 0, orders: ordersChanged, assets });
 	})()
 		.catch((err) => console.warn(`[live] polling da conta falhou: ${err.message}`))
 		.finally(() => {

@@ -1,7 +1,7 @@
 // Vela do tempo real encaixada nas velas carregadas (public/components/price-chart/liveCandle.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeLivePoint } from "../../public/components/price-chart/liveCandle.js";
+import { mergeLivePoint, nextDailyCloseAt } from "../../public/components/price-chart/liveCandle.js";
 
 const H = 3600000;
 const pts = [{ time: 0, close: 1 }, { time: H, close: 2 }];
@@ -30,4 +30,10 @@ test("mergeLivePoint: vela de 1 mês com 31 dias não é buraco", () => {
   const M = 30 * 24 * H;
   const day = 24 * H;
   assert.equal(mergeLivePoint([{ time: 0 }], { time: 31 * day }, M).length, 2);
+});
+
+test("nextDailyCloseAt: 90 s depois do próximo 00:00 UTC", () => {
+  const now = Date.UTC(2026, 11, 9, 15, 30);
+  assert.equal(nextDailyCloseAt(now), Date.UTC(2026, 11, 10, 0, 1, 30));
+  assert.equal(nextDailyCloseAt(Date.UTC(2026, 11, 10, 0, 0, 0), 0), Date.UTC(2026, 11, 11));
 });

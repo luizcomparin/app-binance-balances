@@ -78,7 +78,7 @@ Cache de 2 min. O formato está em [api.md](../../referencia/api.md#get-futures-
 
 - A Binance só guarda **30 dias** de OI e L/S. Em velas S/M, ou em períodos longos, esses painéis ficam vazios antes disso. O funding cobre cerca de 333 dias.
 - Contratos em lote (`1000PEPE`): os valores são do contrato, enquanto o preço do gráfico é da moeda.
-- **Tempo real:** com o **Ao vivo** ligado, o funding previsto ("próxima ≈") e o OI da vela atual se atualizam sozinhos (stream `markPrice` e *polling* de `/fapi/v1/openInterest` a cada 30 s). O OI ao vivo entra como ponto `live` no fim de `oi` (`withLiveOi`). Long/short não tem dado ao vivo. Ver [tempo-real](../tempo-real.md).
+- **Tempo real:** com o **Ao vivo** ligado, o funding previsto ("próxima ≈") e o OI da vela atual se atualizam sozinhos (stream `markPrice` e *polling* de `/fapi/v1/openInterest` a cada 30 s). O OI ao vivo entra como ponto `live` no fim de `oi` (`withLiveOi`). O título do funding ganha a contagem até a cobrança ("próxima ≈ +0,0100% em 2h13", `fundingCountdownText`) e o mark price do contrato ("mark 49.901,5", em `data.mark`). Long/short não tem dado ao vivo. Ver [tempo-real](../tempo-real.md).
 
 ## Como verificar
 

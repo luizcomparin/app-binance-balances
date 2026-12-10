@@ -1,8 +1,22 @@
 ﻿import { state } from "../../core/state.js";
+import { on, PRICES_UPDATED } from "../../core/events.js";
 
 // liga a busca uma vez só (antes era ligada a cada abertura do modal e os listeners se acumulavam)
 export function initSimulationModal() {
   document.getElementById("simulation-search")?.addEventListener("input", filterAssets);
+  on(PRICES_UPDATED, refreshOpenSimulation);
+}
+
+const labelText = (asset) => `${asset.asset} (${asset.totalUSDT.toFixed(2).formatCurrency()} USDT):`;
+
+// tempo real com o modal aberto: valor de cada moeda e o resultado com os preços novos (os % digitados ficam)
+function refreshOpenSimulation() {
+  if (document.getElementById("simulation-modal")?.style.display !== "flex") return;
+  for (const asset of state.currentAssets) {
+    const label = document.querySelector(`#simulation-inputs div[data-asset="${asset.asset}"] label`);
+    if (label) label.textContent = labelText(asset);
+  }
+  calculateSimulation();
 }
 
 export function openSimulationDialog() {
@@ -20,9 +34,7 @@ export function openSimulationDialog() {
     const div = document.createElement("div");
     div.setAttribute("data-asset", asset.asset);
     div.innerHTML = `
-      <label>${asset.asset} (${asset.totalUSDT
-      .toFixed(2)
-      .formatCurrency()} USDT):</label>
+      <label>${labelText(asset)}</label>
       <input type="number" id="sim-${asset.asset}" placeholder="0" step="0.01">
     `;
     inputsDiv.appendChild(div);

@@ -35,7 +35,14 @@ Do **contrato perpétuo** da moeda do gráfico (quando existe):
 
 Esses dados entram no próximo redesenho do gráfico (até 5 s).
 
-**Ainda não ficam ao vivo:** gráficos de distribuição (só se atualizam quando a conta muda), simulação de ordens, simulação de valorização, long/short (a Binance só publica em períodos de 5 min) e liquidações sem chave da Coinalyze. Ver as fases no backlog.
+Também acompanham o tempo real:
+- gráficos de distribuição (a cada 30 s, com a aba visível, sem animação);
+- simulação de ordens (valor de mercado de hoje de cada ordem) e simulação de valorização (com o modal aberto);
+- sinais, recalculados logo depois do fechamento da vela diária (00:00 UTC);
+- título do funding com a contagem até a cobrança e o mark price;
+- liquidações sem a chave da Coinalyze: só as da Binance, desde que o painel foi ligado.
+
+**Não ficam ao vivo:** long/short (a Binance só publica em períodos de 5 min), Fear & Greed (diário), custo de mineração, mapa de liquidação e Bybit/OKX nas liquidações (só no Atualizar).
 
 ## Página (front)
 

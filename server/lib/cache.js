@@ -9,6 +9,11 @@ export function clearCache() {
 	shortCache.clear();
 }
 
+// apaga as chaves para as quais pred(chave) é verdadeiro (ex.: a conta mudou, os históricos guardados ficaram velhos)
+export function clearCacheWhere(pred) {
+	for (const key of [...shortCache.keys()]) if (pred(key)) shortCache.delete(key);
+}
+
 // Chamadas simultâneas com a mesma chave compartilham a mesma promise;
 // o resultado vale por `ttlMs`; erros não ficam em cache.
 export function cached(key, ttlMs, fn) {

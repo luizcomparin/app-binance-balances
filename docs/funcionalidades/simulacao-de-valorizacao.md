@@ -3,7 +3,7 @@ titulo: Simulação de valorização (modal)
 resumo: Modal aberto pelo botão "Simular Valorização" do topo; a pessoa informa uma variação % por moeda e vê o valor estimado da carteira.
 arquivos: [public/components/simulation/SimulationModal.js, public/components/simulation/SimulationModal.html, public/components/simulation/SimulationModal.css]
 rotas: []
-eventos: []
+eventos: [PRICES_UPDATED]
 storage: []
 ---
 
@@ -25,7 +25,7 @@ O botão **Simular Valorização** (Topbar) abre um modal. Nele há um campo de 
   - `closeSimulationDialog()` (`window`, botão ×).
 - Ids: `#simulation-modal`, `#simulation-inputs`, `#simulation-search`, `#simulation-result`.
 
-Não usa server nem eventos: lê `state.currentAssets` no momento em que abre.
+Não usa server: lê `state.currentAssets` no momento em que abre. Com o tempo real, em `PRICES_UPDATED` e com o modal aberto, `refreshOpenSimulation()` atualiza o valor de cada moeda nos rótulos e o resultado; os % digitados ficam.
 
 ## Casos de borda e armadilhas
 

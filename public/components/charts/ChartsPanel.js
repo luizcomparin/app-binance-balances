@@ -1,8 +1,26 @@
 import { state } from "../../core/state.js";
 
-import { BALANCES_UPDATED, on, POSITIONS_UPDATED } from "../../core/events.js";
-import { AXIS_TICKS, brlOf, drawSignedLabel, fmt2, openOnClick, pct1 } from "./chartUtils.js";
-import { createSortButtons, initPnlCharts, PCT_TICKS, positionsByPct, renderStatus } from "./pnlCharts.js";
+import { BALANCES_UPDATED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
+import { AXIS_TICKS, brlOf, drawSignedLabel, fmt2, openOnClick, pct1, withoutAnimation } from "./chartUtils.js";
+import { createSortButtons, initPnlCharts, PCT_TICKS, positionsByPct, renderPnlCharts, renderStatus } from "./pnlCharts.js";
+import { isTabActive } from "../tabs/Tabs.js";
+
+// tempo real: os 4 gráficos são recriados a cada render (Chart.js), então redesenham no máximo a cada 30 s, só com
+// a aba visível e sem animação; com a aba escondida, redesenham ao voltar para ela
+const CHARTS_TAB = "charts";
+const LIVE_CHARTS_MS = 30 * 1000;
+let lastLiveRender = 0;
+let liveDirty = false;
+
+function renderLive() {
+  liveDirty = false;
+  lastLiveRender = Date.now();
+  withoutAnimation(() => {
+    renderWalletChart(state.currentAssets);
+    renderWalletBarChart(state.currentAssets);
+    renderPnlCharts();
+  });
+}
 
 let walletChart = null;
 let walletBarChart = null;
@@ -18,6 +36,13 @@ export function initChartsPanel() {
     if (barSort.value !== "usdt") renderWalletBarChart(lastAssets);
   });
   initPnlCharts();
+  on(PRICES_UPDATED, () => {
+    liveDirty = true;
+    if (isTabActive(CHARTS_TAB) && Date.now() - lastLiveRender >= LIVE_CHARTS_MS) renderLive();
+  });
+  on(TAB_CHANGED, (tab) => {
+    if (tab === CHARTS_TAB && liveDirty) renderLive();
+  });
   // legenda da rosca: clicar numa moeda abre o gráfico de preço
   document.getElementById("walletLegend")?.addEventListener("click", (e) => {
     const asset = e.target.closest(".dist-link")?.dataset.asset;

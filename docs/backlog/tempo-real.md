@@ -1,5 +1,7 @@
 # Plano: tempo real (preços, gráfico e conta)
 
+> **Situação (dezembro de 2026):** fases F0 a F5 e as pendências de código concluídas. Falta só a **verificação no navegador** (itens marcados abaixo): a interface não tem testes automáticos, e as sessões em que isto foi feito não tinham navegador disponível. Ver também "Como verificar" em [funcionalidades/tempo-real.md](../funcionalidades/tempo-real.md).
+
 Plano de trocar o modo "foto" (REST + botão Atualizar) por atualização em tempo real, com o progresso de cada fase. O que já está pronto está documentado em [funcionalidades/tempo-real.md](../funcionalidades/tempo-real.md).
 
 ## Ponto de partida (dezembro de 2026)
@@ -49,7 +51,8 @@ Ficam como estão: long/short (a Binance só publica em períodos de 5 min), Fea
 - [x] Carteira e P&L recalculados no server com os últimos saldos e posições (`liveWallet`, `livePositions`), com a mesma fórmula da foto.
 - [x] Página: `core/wallet.js` como caminho único (`applyWalletData`, `applyLivePrices`, `mergePositions`).
 - [x] Cards do topo, faixa de ativos, tabela e resumo de P&L da aba Saldos, e watchlist.
-- [ ] **Pendente:** gráficos de distribuição (ChartsPanel/pnlCharts), simulação de ordens (orderSimulation) e simulação de valorização. Decidir se redesenham com o preço ao vivo (Chart.js a cada segundo pesa; talvez a cada 10–30 s, sem animação).
+- [x] Gráficos de distribuição ao vivo: no máximo a cada 30 s, só com a aba visível, sem animação (`withoutAnimation`); ao voltar para a aba, redesenham se houve preço novo.
+- [x] Simulação de ordens com o valor de mercado ao vivo de cada ordem (`orderMarketValue`) e simulação de valorização atualizando com o modal aberto.
 
 ### F2. Vela ao vivo no gráfico ✅ parcial (dezembro de 2026)
 
@@ -59,8 +62,8 @@ Ficam como estão: long/short (a Binance só publica em períodos de 5 min), Fea
 - [x] Buraco de velas (`"gap"`) → recarga da página mais recente mantendo a posição.
 - [x] Par invertido e USDT/BRL com as mesmas regras do REST (`klineRowToPoint`).
 - [ ] **Pendente:** medir o custo por atualização no navegador (meta < 5 ms) com as camadas pesadas ligadas (projetor de médias, mapa de liquidação, painéis de futuros). Se passar, mover a camada para "só no fechamento da vela".
-- [ ] **Pendente:** sinais recalculados no fechamento da vela (hoje só no Atualizar ou ao abrir a moeda).
-- [ ] **Pendente:** tirar o `withLivePrice` da watchlist quando o preço da moeda aberta vier do mesmo stream da vela (hoje ele garante lista = gráfico, porque o miniTicker e a kline chegam em momentos diferentes).
+- [x] Sinais recalculados 90 s depois de cada fechamento da vela diária (00:00 UTC), com o Ao vivo ligado (`scheduleDailyRecalc`, `nextDailyCloseAt`).
+- [x] `withLivePrice` da watchlist: **fica**, por decisão registrada em [decisoes.md](../decisoes.md). O miniTicker e a vela chegam em momentos diferentes; sem ele, lista e gráfico voltariam a divergir.
 
 ### F3. Futuros ao vivo ✅ (dezembro de 2026)
 
@@ -68,8 +71,8 @@ Ficam como estão: long/short (a Binance só publica em períodos de 5 min), Fea
 - [x] `<par>@markPrice@1s` → funding previsto da próxima cobrança ("próxima ≈" no título do painel de funding).
 - [x] `<par>@forceOrder` → liquidações da Binance somadas às linhas da Coinalyze (painel, bolhas e dado horário das bolhas), só as posteriores ao `generatedAt` do REST, para não contar duas vezes.
 - [x] Open interest por *polling* (`/fapi/v1/openInterest`, peso 1) a cada 30 s pelo `fapiGet`, em USDT (contratos × mark price), como ponto ao vivo no fim da série (vela atual do painel de OI).
-- [ ] **Pendente:** liquidações ao vivo **sem** chave da Coinalyze (hoje elas só somam a dados da Coinalyze; sem chave, painel e bolhas ficam indisponíveis). Daria para mostrar só a Binance, a partir do momento em que a página abriu.
-- [ ] **Pendente:** mostrar o mark price e a contagem até o próximo funding (o dado já chega no evento `futures`).
+- [x] Liquidações ao vivo **sem** chave da Coinalyze: painel e bolhas mostram só as da Binance que chegarem desde que foram ligados (`liveOnlyLiquidations`), com aviso no checkbox e no título.
+- [x] Mark price e contagem até o próximo funding no título do painel de funding (`fundingCountdownText`).
 - [ ] **Pendente:** verificar no navegador com os painéis de funding/OI e as liquidações ligados.
 
 ### F4. Conta por *polling* ✅ (dezembro de 2026)
@@ -80,7 +83,7 @@ Ficam como estão: long/short (a Binance só publica em períodos de 5 min), Fea
 - [x] P&L pega o trade novo na hora: `expireTradesFor` nos pares das moedas que mudaram.
 - [x] Moeda nova na carteira passa a ter stream no *polling* seguinte.
 - [ ] **Pendente:** verificar no navegador com uma ordem real (criar/cancelar pelo app da Binance) — a detecção foi testada com dados reais sem mudança e com testes unitários.
-- [ ] **Pendente:** `/order-history` usa `allOrders` com cache de 60 s; a aba de histórico pode levar até 1 min a mais para mostrar a ordem encerrada.
+- [x] Conta mudou → o server apaga do cache os históricos da conta (`allOrders:*`, `assetTrades:*`, com `clearCacheWhere`); as abas de histórico mostram a ordem encerrada na hora.
 
 ### F5. Padronização ✅ (dezembro de 2026)
 

@@ -91,7 +91,7 @@ Pontos estruturais:
   - `HISTORY_DEFAULTS`: horizontes (30 e 90 dias), intervalo entre ativações (14 dias), mínimo de vezes para não avisar (5).
 - **Painel (implementado):** `public/components/price-chart/signals/signalsPanel.js`, com o estado próprio (`view`: moeda, resultado, erro, carregando) e o desenho. Estilos em `signals/signals.css` (importado em `public/index.css`); o HTML do campo fica em `PriceChartPanel.html`.
   - `initSignalsPanel()`: liga o clique do campo, o clique fora, o Esc e o "Tentar de novo". Chamada em `initPriceChartPanel()`.
-  - `loadSignals(asset)`: carrega as velas e chama `analyzeSignals`. Chamada em `openPriceChart()` (troca de moeda) e em `refreshPriceChart()` (Atualizar do topo, depois de `invalidateAssetCache`). Um `requestId` descarta a resposta de uma moeda que já foi trocada.
+  - `loadSignals(asset)`: carrega as velas e chama `analyzeSignals`. Chamada em `openPriceChart()` (troca de moeda), em `refreshPriceChart()` (Atualizar do topo, depois de `invalidateAssetCache`) e, com o **Ao vivo** ligado, 90 s depois de cada fechamento da vela diária (00:00 UTC; `scheduleDailyRecalc` com `nextDailyCloseAt` de `liveCandle.js`: os 90 s deixam vencer o cache de velas da página). Um `requestId` descarta a resposta de uma moeda que já foi trocada.
   - Fica fora do `PriceChartPanel.js`, que já é grande (ver [debitos-tecnicos](../debitos-tecnicos.md)): lá só existem o import e as três chamadas.
 - **Carga dos dados:** independente das camadas ligadas e da vela na tela.
   - Velas `1d`: até 3 páginas de 1000 (`DAILY_PAGES`, cerca de 8 anos), das mais recentes para trás, para o percentil da esticagem. Para na primeira página incompleta (início do histórico).

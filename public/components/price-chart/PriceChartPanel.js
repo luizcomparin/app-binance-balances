@@ -9,10 +9,10 @@ import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
-import { setLiveChart } from "../../core/live.js";
+import { isLiveEnabled, setLiveChart } from "../../core/live.js";
 import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
-import { addLiveLiquidations, withLiveOi } from "./liveFutures.js";
+import { addLiveLiquidations, liveOnlyLiquidations, withLiveOi } from "./liveFutures.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
 import { getKlines, KLINES_PAGE, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
@@ -762,6 +762,12 @@ function liqRealData() {
   if (!liqRealWanted() || !view.asset) return null;
   if (view.liqReal?.key !== liqRealKey()) loadLiquidations();
   if (view.liqReal?.loading) return PANE_LOADING;
+  // sem chave da Coinalyze e com o tempo real ligado: só as liquidações da Binance que chegarem ao vivo
+  const r = view.liqReal;
+  if (r?.data?.reason === "no-key" && !r.data.liveOnly && isLiveEnabled()) {
+    view.liqReal = { ...r, data: liveOnlyLiquidations(view.asset) };
+    updateLiquidationsAvailability();
+  }
   return view.liqReal?.data?.available ? view.liqReal.data : null;
 }
 
@@ -901,8 +907,10 @@ function updateLiqRealChip(id, shown, name, title) {
   const reason = r?.data?.reason;
   text.textContent = loading
     ? "Carregando liquidações..."
-    : !unavailable
-      ? name
+    : shown && r?.data?.liveOnly
+      ? `${name}: só Binance, ao vivo (sem chave da Coinalyze)`
+      : !unavailable
+        ? name
       : reason === "no-key"
         ? `${name}: configure a chave da Coinalyze`
         : reason === "invalid-key"
@@ -910,7 +918,11 @@ function updateLiqRealChip(id, shown, name, title) {
           : reason === "no-market"
             ? `${name}: ${view.asset} sem contrato perpétuo`
             : `${name} indisponíveis`;
-  label.title = unavailable && r.data?.message ? r.data.message : title;
+  label.title = unavailable && r.data?.message
+    ? r.data.message
+    : shown && r?.data?.liveOnly
+      ? "Sem a chave da Coinalyze não há histórico: aparecem só as liquidações da Binance que chegarem ao vivo desde que o painel foi ligado (uma amostra: no máximo uma por segundo, a maior). Configure a chave nas Configurações para ver o histórico de Binance + Bybit + OKX"
+      : title;
 }
 const LIQREAL_TITLE =
   "Painel com as liquidações que de fato aconteceram nos futuros perpétuos (Binance + Bybit + OKX, dados da Coinalyze), abaixo do gráfico";
@@ -1792,10 +1804,10 @@ function scheduleLiveRender() {
 }
 
 // contrato perpétuo ao vivo: funding previsto e open interest atual nos dados dos painéis de futuros
-function onLiveFutures({ asset, nextFunding, oi }) {
+function onLiveFutures({ asset, mark, nextFunding, oi }) {
   const data = view.fut?.data;
   if (asset !== view.asset || view.fut?.loading || !data?.available) return;
-  const next = { ...data, nextFunding: nextFunding || data.nextFunding, oi: withLiveOi(data.oi, oi) };
+  const next = { ...data, mark, nextFunding: nextFunding || data.nextFunding, oi: withLiveOi(data.oi, oi) };
   view.fut = { ...view.fut, data: next };
   futCache.update(view.fut.key, next); // voltar a esta moeda/período dentro do cache já mostra o valor ao vivo
   if (futPanesOn().length && isOpen()) scheduleLiveRender();

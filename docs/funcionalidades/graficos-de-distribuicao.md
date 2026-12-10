@@ -3,7 +3,7 @@ titulo: Gráficos de Distribuição
 resumo: Aba com rosca de distribuição (total no centro), barras livre/em ordens por moeda, P&L por moeda e custo vs. valor atual, em Chart.js.
 arquivos: [public/components/charts/ChartsPanel.js, public/components/charts/ChartsPanel.html, public/components/charts/ChartsPanel.css, public/components/charts/chartUtils.js, public/components/charts/pnlCharts.js]
 rotas: [GET /balances, GET /positions]
-eventos: [BALANCES_UPDATED, POSITIONS_UPDATED]
+eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED]
 storage: [walletBarSort, pnlChartSort, costChartSort]
 ---
 
@@ -24,6 +24,7 @@ Clicar numa fatia, barra ou item da legenda abre a moeda no gráfico de preço (
 
 - `ChartsPanel.js`:
   - `initChartsPanel()` escuta `BALANCES_UPDATED` → `renderWalletChart(assets)` e `renderWalletBarChart(assets)`. Na ordem por %, as barras também são redesenhadas em `POSITIONS_UPDATED`, com o aviso de cálculo/erro em `#walletBarStatus`. Também chama `initPnlCharts()`.
+  - **Tempo real:** em `PRICES_UPDATED`, com a aba visível, os quatro gráficos são redesenhados com `state.currentAssets` (preços e P&L ao vivo) no máximo a cada 30 s (`LIVE_CHARTS_MS`), sem a animação de entrada (`withoutAnimation` de `chartUtils.js`). Com a aba escondida, só marca e redesenha ao voltar para ela (`TAB_CHANGED`). `renderPnlCharts()` (`pnlCharts.js`) redesenha os dois de P&L se as posições estão carregadas. Ver [tempo-real](tempo-real.md).
   - `HIGHLIGHT` define as cores fixas de USDT/BTC/XRP/ETH (intencional, ver [decisoes](../decisoes.md)). O resto fica em `OTHERS_COLOR`.
   - Plugins próprios do Chart.js: `donutCenter` (texto no centro) e `barValueLabels` (valor na barra).
   - O toggle "mostrar todas" é implementado à mão (`showAllBars`), **sem** usar `createTopToggle` (ver débitos).

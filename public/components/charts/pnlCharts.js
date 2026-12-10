@@ -36,6 +36,13 @@ export function initPnlCharts() {
   });
 }
 
+// os dois gráficos de P&L, se as posições estão carregadas (redesenho do tempo real)
+export function renderPnlCharts() {
+  if (state.positionsLoading || state.positionsError) return;
+  renderPnlChart();
+  renderCostChart();
+}
+
 // só redesenha com as posições carregadas (antes disso, quem desenha é o POSITIONS_UPDATED)
 const whenLoaded = (render) => () => {
   if (!state.positionsLoading && !state.positionsError) render();

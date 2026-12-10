@@ -5,7 +5,8 @@
 //   6. Fear & Greed Index (sentimento do mercado, 0 a 100, um valor por dia)
 //   7. Open interest (USDT)   8. Long/Short (% comprados: contas e top traders)   9. Taxa de funding
 // Os de futuros vêm em períodos próprios (1h/4h/1d e funding a cada 8h) e são encaixados nas velas do gráfico.
-import { formatUsdShort } from "../../../core/format.js";
+import { formatDateTime, formatPrice, formatUsdShort } from "../../../core/format.js";
+import { fundingCountdownText } from "../liveFutures.js";
 import { toChartTime } from "./axis.js";
 import { movingAverage, maColor, maLabel, maLabelColor } from "./movingAverage.js";
 import { volumeDelta } from "./cvd.js";
@@ -1027,8 +1028,10 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
     const i = idx !== null && idx >= 0 && idx < n ? idx : n - 1;
     const long = a.long[i];
     const short = a.short[i];
+    // sem chave da Coinalyze: só o que chegou ao vivo desde que o painel foi ligado
+    const liveOnly = st.liqData?.liveOnly ? ` <span class="muted">só Binance, ao vivo desde ${formatDateTime(st.liqData.generatedAt)}</span>` : "";
     if (long == null && short == null) {
-      texts.liq.innerHTML = `${tip} <span class="muted">sem dados nesta vela</span>`;
+      texts.liq.innerHTML = `${tip} <span class="muted">sem dados nesta vela</span>${liveOnly}`;
       return;
     }
     const by = Object.entries(a.by[i] || {})
@@ -1042,7 +1045,8 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
       (m.sides !== "short" ? ` <span style="color:${m.longColor}">Longs <b>${formatUsdShort(long || 0)}</b></span>` : "") +
       (m.sides !== "long" ? ` <span style="color:${m.shortColor}">Shorts <b>${formatUsdShort(short || 0)}</b></span>` : "") +
       (m.source === "binance" ? ` <span class="muted">(só Binance)</span>` : "") +
-      (by ? ` <span class="muted">${by}</span>` : "");
+      (by ? ` <span class="muted">${by}</span>` : "") +
+      liveOnly;
   }
 
   // títulos com o valor na vela idx (mira) ou o mais recente
@@ -1138,8 +1142,8 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
     texts.oi.innerHTML = `${tip("oi", "Open interest")} <b>${oi === null ? "--" : formatUsdShort(oi)}</b>`;
     texts.ls.innerHTML = `${tip("ls", "Long/Short")} <span style="color:${COLORS.global}">Contas ${g === null ? "--" : pct(g / 100)}</span> <span style="color:${COLORS.top}">Top traders ${t === null ? "--" : pct(t / 100)}</span>`;
     texts.funding.innerHTML = `${tip("funding", "Funding")} <b class="${f > 0 ? "pnl-pos" : f < 0 ? "pnl-neg" : ""}">${f === null ? "--" : fundingPct(f / 100)}</b>${
-      idx === null && next ? ` <span class="muted">· próxima ≈ ${fundingPct(next.r)}</span>` : ""
-    }`;
+      idx === null && next ? ` <span class="muted">· próxima ≈ ${fundingPct(next.r)} ${fundingCountdownText(next.t)}</span>` : ""
+    }${idx === null && st.data.mark ? ` <span class="muted">· mark ${formatPrice(st.data.mark)}</span>` : ""}`;
   }
 
   function setVolumeData() {

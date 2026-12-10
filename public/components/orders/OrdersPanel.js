@@ -113,6 +113,7 @@ export async function loadOrders({ quiet = false } = {}) {
       json[base].forEach((order) => {
         state.orders.push({
           pair: order.symbol,
+          baseAsset: base,
           side: order.side,
           type: order.type,
           quoteAsset: order.quoteAsset || "",

@@ -64,3 +64,14 @@ test("mapLimit mantém a ordem e respeita o limite de concorrência", async () =
 test("mapLimit com lista vazia", async () => {
   assert.deepEqual(await mapLimit([], 4, async () => 1), []);
 });
+
+test("clearCacheWhere: apaga só as chaves escolhidas", async () => {
+	const { cached, clearCacheWhere } = await import("../../server/lib/cache.js");
+	let calls = 0;
+	const fn = async () => ++calls;
+	await cached("allOrders:BTCUSDT", 60000, fn);
+	await cached("prices:x", 60000, fn);
+	clearCacheWhere((k) => k.startsWith("allOrders:"));
+	assert.equal(await cached("allOrders:BTCUSDT", 60000, fn), 3);
+	assert.equal(await cached("prices:x", 60000, fn), 2);
+});
