@@ -1,9 +1,10 @@
 // Tempo real: uma conexão SSE com o server (GET /live) que traz os preços da carteira (com P&L), a vela em
-// andamento do gráfico aberto e o aviso de conta mudada (polling de saldos e ordens no server). Liga/desliga pelo interruptor "Ao vivo" do topo (lembrado no navegador) e fica
+// andamento do gráfico aberto, o aviso de conta mudada (polling de saldos e ordens no server) e, do contrato
+// perpétuo da moeda do gráfico, funding, open interest e liquidações. Liga/desliga pelo interruptor "Ao vivo" do topo (lembrado no navegador) e fica
 // pausada com a aba do navegador escondida (ao voltar, o server manda o estado atual). Sem ela, o app volta ao
 // modo foto: só o botão Atualizar busca de novo.
 import { applyLivePrices } from "./wallet.js";
-import { ACCOUNT_CHANGED, CANDLE_UPDATED, emit, LIVE_STATUS, PRICES_UPDATED } from "./events.js";
+import { ACCOUNT_CHANGED, CANDLE_UPDATED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, PRICES_UPDATED } from "./events.js";
 
 const STORAGE_KEY = "liveMode"; // "0" = desligado; ausente ou "1" = ligado
 
@@ -83,10 +84,17 @@ function open() {
     const payload = parse(e);
     if (payload && source === es) emit(CANDLE_UPDATED, payload);
   });
-  es.addEventListener("account", (e) => {
-    const payload = parse(e);
-    if (payload && source === es) emit(ACCOUNT_CHANGED, payload);
-  });
+  // eventos repassados como vêm
+  for (const [name, event] of [
+    ["account", ACCOUNT_CHANGED],
+    ["futures", FUTURES_UPDATED],
+    ["liquidations", LIQUIDATIONS_UPDATED],
+  ]) {
+    es.addEventListener(name, (e) => {
+      const payload = parse(e);
+      if (payload && source === es) emit(event, payload);
+    });
+  }
   // o EventSource reconecta sozinho (retry do server); até lá, mostra "reconectando"
   es.onerror = () => {
     if (source === es) setStatus("reconnecting");

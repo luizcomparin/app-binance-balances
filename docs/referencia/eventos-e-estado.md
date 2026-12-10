@@ -3,7 +3,7 @@ titulo: Eventos e estado compartilhado do front
 resumo: Campos de core/state.js e eventos de core/events.js, com quem escreve, quem emite e quem escuta.
 arquivos: [public/core/state.js, public/core/events.js]
 rotas: []
-eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, LIVE_STATUS]
+eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS]
 storage: []
 ---
 
@@ -47,6 +47,8 @@ Os componentes também guardam estado **próprio**, que não fica em `state`:
 | `PRICES_UPDATED` | `prices:updated` | `{ wallet, positions, at }` do `/live` (`state` já atualizado) | `core/live.js` (até 1 por segundo) | StatGrid, AssetStrip, BalancesPanel, PriceChartPanel (watchlist) |
 | `CANDLE_UPDATED` | `candle:updated` | `{ asset, interval, point, closed }` | `core/live.js` | PriceChartPanel (`onLiveCandle`) |
 | `ACCOUNT_CHANGED` | `account:changed` | `{ balances, orders, assets }` (o que mudou; `assets` = moedas com saldo diferente) | `core/live.js` (evento `account` do `/live`) | BalancesPanel (`loadBalances({ quiet })`), OrdersPanel (`loadOrders({ quiet })`), ExecutedOrdersPanel (`refreshExecutedOrders({ quiet })`), PriceChartPanel (`onAccountChanged`) |
+| `FUTURES_UPDATED` | `futures:updated` | `{ asset, mark, nextFunding, oi }` | `core/live.js` (evento `futures` do `/live`) | PriceChartPanel (`onLiveFutures`) |
+| `LIQUIDATIONS_UPDATED` | `liquidations:updated` | `{ asset, events: [{ t, side, usd, price }] }` | `core/live.js` (evento `liquidations`) | PriceChartPanel (`onLiveLiquidations`) |
 | `LIVE_STATUS` | `live:status` | `"off"`, `"paused"`, `"connecting"`, `"live"`, `"reconnecting"` ou `"idle"` | `core/live.js` (só quando muda) | Topbar (`renderLiveToggle`) |
 | `COINALYZE_KEY_CHANGED` | `coinalyze-key:changed` | — | SettingsModal (salvou ou removeu a chave da Coinalyze) | PriceChartPanel (`reloadLiquidations`: painel, camada sobre o gráfico e mapa de liquidação); signalsPanel (limpa o cache de liquidações e recalcula os sinais) |
 

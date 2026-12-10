@@ -4,11 +4,25 @@
 //   - "candle": a vela em andamento do gráfico aberto (?chart=MOEDA&interval=1h), no máximo 1 vez por segundo;
 //   - "status": estado do stream da Binance ("connecting" | "live" | "reconnecting" | "off");
 //   - "account": { balances, orders, assets } quando o polling da conta (a cada 45 s, só com página conectada)
-//     vê saldos ou ordens abertas diferentes do que a página buscou: a página busca de novo o que mudou.
+//     vê saldos ou ordens abertas diferentes do que a página buscou: a página busca de novo o que mudou;
+//   - "futures": { asset, mark, nextFunding: { r, t }, oi: { t, v } } do contrato perpétuo da moeda do gráfico
+//     (mark price e funding previsto do stream, open interest em USDT por polling a cada 30 s), até 1 vez por segundo;
+//   - "liquidations": { asset, events: [{ t, side, usd, price }] } liquidações da Binance nesse contrato (stream
+//     forceOrder: a Binance manda no máximo uma por segundo por contrato, a maior).
 // O server mantém UMA conexão WebSocket com a Binance (streams públicos, sem chave) só enquanto houver página
 // conectada: miniTicker dos pares que dão preço às moedas da carteira (+ USDTBRL) e kline do par de cada gráfico.
 import { createStreamClient } from "../stream/streamClient.js";
-import { liveCandle, overlayLivePrices, parseKline, parseMiniTicker, setCandle, setTicker } from "../stream/marketStore.js";
+import {
+	liveCandle,
+	overlayLivePrices,
+	parseForceOrder,
+	parseKline,
+	parseMarkPrice,
+	parseMiniTicker,
+	setCandle,
+	setTicker,
+} from "../stream/marketStore.js";
+import { fapiGet, getPerpetualFor } from "../binance/futures.js";
 import { getTickers24h, lastTickers24h, priceSymbolsInUSDT } from "../binance/market.js";
 import { expireTradesFor, getOpenOrders, getRawBinanceAccount, lastOpenOrdersSignature } from "../binance/account.js";
 import { hasCredentials } from "../config.js";
@@ -27,6 +41,12 @@ import { resolveChartSymbol } from "./priceChart.js";
 import { klineRowToPoint } from "../lib/klines.js";
 
 const SPOT_STREAM_URL = "wss://stream.binance.com:9443/stream";
+// streams de mercado dos futuros: a Binance separou os endpoints (/market, /public, /private); o antigo /stream
+// aceita a assinatura mas não manda mais markPrice nem forceOrder
+const FUTURES_STREAM_URL = "wss://fstream.binance.com/market/stream";
+// open interest atual (/fapi/v1/openInterest, peso 1) de cada contrato acompanhado; não há stream dele
+const OI_POLL_MS = 30 * 1000;
+const OI_POLL_ON_CONNECT_MS = 3 * 1000; // dá tempo de chegar o primeiro mark price (OI em USDT = contratos × mark)
 const FLUSH_MS = 1000; // envio para a página: no máximo 1 vez por segundo
 const KEEPALIVE_MS = 15 * 1000; // comentário vazio para a conexão SSE não ser dada como parada
 // polling da conta: /account (peso 20) + /openOrders (peso 80) a cada 45 s ≈ 133 de peso por minuto (~2% de 6000)
@@ -36,7 +56,8 @@ const ACCOUNT_POLL_MS = 45 * 1000;
 const ACCOUNT_POLL_ON_CONNECT_MS = 10 * 1000;
 const ACCOUNT_POLL_MIN_GAP_MS = 15 * 1000;
 
-const clients = new Set(); // { res, chart: { asset, interval, symbol, inverted, usdtQuoted } | null }
+// { res, chart: { asset, interval, symbol, inverted, usdtQuoted } | null, futures: { symbol, multiplier } | null }
+const clients = new Set();
 let walletSymbols = []; // pares que dão preço às moedas da carteira
 let status = "off";
 let pricesDirty = false;
@@ -46,6 +67,10 @@ let keepAliveTimer = null;
 let pollTimer = null;
 let lastPollAt = 0;
 let polling = null;
+let oiTimer = null;
+// contrato perpétuo → { mark, funding: { r, t } | null, oi: { t, v } | null, liquidations: [] (a enviar) }
+const futuresState = new Map();
+const dirtyFutures = new Set(); // contratos com dado novo a enviar
 
 const spot = createStreamClient({
 	name: "spot",
@@ -69,6 +94,35 @@ const spot = createStreamClient({
 	},
 });
 
+const futures = createStreamClient({
+	name: "futures",
+	url: FUTURES_STREAM_URL,
+	onMessage(data) {
+		const mark = parseMarkPrice(data);
+		if (mark) {
+			const st = futuresOf(mark.symbol);
+			st.mark = mark.mark;
+			st.funding = mark.funding;
+			dirtyFutures.add(mark.symbol);
+			return;
+		}
+		const liq = parseForceOrder(data);
+		if (liq) {
+			futuresOf(liq.symbol).liquidations.push(liq);
+			dirtyFutures.add(liq.symbol);
+		}
+	},
+});
+
+function futuresOf(symbol) {
+	let st = futuresState.get(symbol);
+	if (!st) futuresState.set(symbol, (st = { mark: null, funding: null, oi: null, liquidations: [] }));
+	return st;
+}
+
+// contratos dos gráficos abertos
+const futuresSymbols = () => [...new Set([...clients].filter((c) => c.futures).map((c) => c.futures.symbol))];
+
 // saldos novos (qualquer /balances): passa a acompanhar os pares das moedas que estão na carteira agora
 onWalletBalances((balances, prices) => {
 	const symbols = new Set(balances.flatMap((b) => priceSymbolsInUSDT(b.asset, prices)));
@@ -86,6 +140,9 @@ function wantedStreams() {
 
 function sync() {
 	spot.setStreams(wantedStreams());
+	const symbols = futuresSymbols();
+	futures.setStreams(symbols.flatMap((s) => [`${s.toLowerCase()}@markPrice@1s`, `${s.toLowerCase()}@forceOrder`]));
+	for (const s of futuresState.keys()) if (!symbols.includes(s)) futuresState.delete(s); // dado parado não vale
 }
 
 function send(client, event, data) {
@@ -123,13 +180,51 @@ function flush() {
 		const payload = pricesPayload();
 		if (payload) broadcast("prices", payload);
 	}
-	if (!dirtyCandles.size) return;
-	for (const c of clients) {
-		if (!c.chart || !dirtyCandles.has(`${c.chart.symbol}|${c.chart.interval}`)) continue;
-		const payload = candlePayload(c.chart);
-		if (payload) send(c, "candle", payload);
+	if (dirtyCandles.size) {
+		for (const c of clients) {
+			if (!c.chart || !dirtyCandles.has(`${c.chart.symbol}|${c.chart.interval}`)) continue;
+			const payload = candlePayload(c.chart);
+			if (payload) send(c, "candle", payload);
+		}
+		dirtyCandles.clear();
 	}
-	dirtyCandles.clear();
+	flushFutures();
+}
+
+// preços do contrato divididos pelo multiplicador (contratos em lote, ex.: 1000PEPE) = preço da moeda no spot
+function flushFutures() {
+	for (const symbol of dirtyFutures) {
+		const st = futuresState.get(symbol);
+		if (!st) continue;
+		const liquidations = st.liquidations;
+		st.liquidations = [];
+		for (const c of clients) {
+			if (c.futures?.symbol !== symbol) continue;
+			const m = c.futures.multiplier;
+			if (st.mark) send(c, "futures", { asset: c.chart.asset, mark: st.mark / m, nextFunding: st.funding, oi: st.oi });
+			if (liquidations.length) {
+				const events = liquidations.map((e) => ({ t: e.t, side: e.side, usd: e.usd, price: e.price / m }));
+				send(c, "liquidations", { asset: c.chart.asset, events });
+			}
+		}
+	}
+	dirtyFutures.clear();
+}
+
+// open interest atual de cada contrato acompanhado, em USDT (contratos × mark price)
+async function pollOpenInterest() {
+	for (const symbol of futuresSymbols()) {
+		try {
+			const r = await fapiGet(`/fapi/v1/openInterest?symbol=${symbol}`);
+			const st = futuresState.get(symbol);
+			const contracts = Number(r.openInterest);
+			if (!st?.mark || !(contracts > 0)) continue;
+			st.oi = { t: Number(r.time) || Date.now(), v: contracts * st.mark };
+			dirtyFutures.add(symbol);
+		} catch (err) {
+			console.warn(`[live] open interest de ${symbol} falhou: ${err.message}`);
+		}
+	}
 }
 
 // Confere saldos e ordens abertas. Saldo diferente: guarda os novos (a carteira ao vivo passa a usá-los), faz os
@@ -161,6 +256,7 @@ function pollAccount() {
 function startTimers() {
 	flushTimer ??= setInterval(flush, FLUSH_MS);
 	pollTimer ??= setInterval(pollAccount, ACCOUNT_POLL_MS);
+	oiTimer ??= setInterval(pollOpenInterest, OI_POLL_MS);
 	keepAliveTimer ??= setInterval(() => {
 		for (const c of clients) c.res.write(": ping\n\n");
 	}, KEEPALIVE_MS);
@@ -170,7 +266,8 @@ function stopTimers() {
 	clearInterval(flushTimer);
 	clearInterval(keepAliveTimer);
 	clearInterval(pollTimer);
-	flushTimer = keepAliveTimer = pollTimer = null;
+	clearInterval(oiTimer);
+	flushTimer = keepAliveTimer = pollTimer = oiTimer = null;
 }
 
 /** Abre a conexão SSE de uma página. chart = { asset, interval } (gráfico aberto) ou null */
@@ -182,7 +279,7 @@ export async function openLiveStream(req, res, chart) {
 	});
 	res.write("retry: 3000\n\n"); // o EventSource reconecta sozinho depois de 3 s se a conexão cair
 
-	const client = { res, chart: null };
+	const client = { res, chart: null, futures: null };
 	clients.add(client);
 	startTimers();
 	req.on("close", () => {
@@ -214,6 +311,12 @@ export async function openLiveStream(req, res, chart) {
 		const payload = candlePayload(client.chart);
 		if (payload) send(client, "candle", payload);
 	} catch {
-		// moeda sem par: segue só com os preços
+		return; // moeda sem par: segue só com os preços
 	}
+	// contrato perpétuo da moeda (painéis de futuros e liquidações); sem contrato ou com a fapi fora, segue sem
+	const contract = await getPerpetualFor(chart.asset).catch(() => null);
+	if (!contract || !clients.has(client)) return;
+	client.futures = contract;
+	sync();
+	setTimeout(() => clients.has(client) && pollOpenInterest(), OI_POLL_ON_CONNECT_MS);
 }

@@ -8,9 +8,10 @@ import { parsePosition, POSITION_STORAGE_KEY, positionPrices, positionWindow, sa
 import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
+import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
 import { setLiveChart } from "../../core/live.js";
 import { mergeLivePoint } from "./liveCandle.js";
+import { addLiveLiquidations, withLiveOi } from "./liveFutures.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
 import { getKlines, KLINES_PAGE, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
@@ -840,7 +841,7 @@ async function loadLiqHourly(asset) {
         if (candles[0].time <= rows[0].t || pts.length < KLINES_PAGE) break;
         before = candles[0].time;
       }
-      if (candles.length) data = { rows, candles };
+      if (candles.length) data = { rows, candles, generatedAt: liq.data.generatedAt };
     }
   } catch {}
   if (view.liqHourly?.asset !== asset) return; // trocou de moeda no meio
@@ -1364,6 +1365,8 @@ export function initPriceChartPanel() {
   on(PRICES_UPDATED, () => watchlist.refresh());
   on(CANDLE_UPDATED, onLiveCandle);
   on(ACCOUNT_CHANGED, onAccountChanged);
+  on(FUTURES_UPDATED, onLiveFutures);
+  on(LIQUIDATIONS_UPDATED, onLiveLiquidations);
 
   const container = document.getElementById("priceChartContainer");
   const wrap = document.getElementById("price-chart-canvas-wrap");
@@ -1782,9 +1785,47 @@ function onLiveCandle({ asset, interval, point }) {
     fullLiveRender();
     return;
   }
-  if (!liveRenderTimer) {
-    liveRenderTimer = setTimeout(fullLiveRender, Math.max(0, lastLiveRender + LIVE_FULL_RENDER_MS - Date.now()));
+  scheduleLiveRender();
+}
+
+// redesenho completo no máximo a cada LIVE_FULL_RENDER_MS (o primeiro pedido marca a hora; os seguintes esperam)
+function scheduleLiveRender() {
+  if (liveRenderTimer) return;
+  liveRenderTimer = setTimeout(fullLiveRender, Math.max(0, lastLiveRender + LIVE_FULL_RENDER_MS - Date.now()));
+}
+
+// contrato perpétuo ao vivo: funding previsto e open interest atual nos dados dos painéis de futuros
+function onLiveFutures({ asset, nextFunding, oi }) {
+  const data = view.fut?.data;
+  if (asset !== view.asset || view.fut?.loading || !data?.available) return;
+  const next = { ...data, nextFunding: nextFunding || data.nextFunding, oi: withLiveOi(data.oi, oi) };
+  view.fut = { ...view.fut, data: next };
+  const hit = futCache.get(view.fut.key);
+  if (hit) hit.data = next; // voltar a esta moeda/período dentro do cache já mostra o valor ao vivo
+  if (futPanesOn().length && isOpen()) scheduleLiveRender();
+}
+
+// liquidações da Binance ao vivo somadas às da Coinalyze (painel, bolhas e o dado horário das bolhas)
+// períodos da Coinalyze por vela do gráfico (ver services/liquidations.js): 1h, 4h; o resto é diário
+const LIQ_PERIOD_MS = { "1h": INTERVAL_MS["1h"], "4h": INTERVAL_MS["4h"] };
+function onLiveLiquidations({ asset, events }) {
+  if (asset !== view.asset) return;
+  const r = view.liqReal;
+  if (r && !r.loading && r.data?.available && r.key === liqRealKey()) {
+    const period = LIQ_PERIOD_MS[view.interval] || DAY;
+    const rows = addLiveLiquidations(r.data.rows, events, period, r.data.generatedAt);
+    if (rows !== r.data.rows) {
+      view.liqReal = { ...r, data: { ...r.data, rows } };
+      const hit = liqRealCache.get(r.key);
+      if (hit) hit.data = view.liqReal.data;
+    }
   }
+  const h = view.liqHourly;
+  if (h?.asset === asset && h.data?.rows) {
+    const rows = addLiveLiquidations(h.data.rows, events, INTERVAL_MS["1h"], h.data.generatedAt ?? Infinity);
+    if (rows !== h.data.rows) view.liqHourly = { ...h, data: { ...h.data, rows } };
+  }
+  if (liqRealWanted() && isOpen()) scheduleLiveRender();
 }
 
 function fullLiveRender() {

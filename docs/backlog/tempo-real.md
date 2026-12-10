@@ -25,9 +25,9 @@ Tudo era foto. Nada se atualizava sozinho, só no **Atualizar** ou ao trocar de 
 |---|---|---|---|
 | Spot `<par>@miniTicker` | ~1 s | preços, 24h, valor da carteira, P&L não realizado, USDT/BRL, watchlist | F1 ✅ |
 | Spot `<par>@kline_<vela>` | ~2 s | vela em andamento, médias, Bollinger, volume, CVD, RSI, MACD | F2 ✅ (parcial) |
-| Futures `<par>@markPrice@1s` | 1 s | mark price, funding atual, contagem até o próximo funding | F3 |
-| Futures `<par>@forceOrder` | ≤ 1/s por par (amostra) | liquidações chegando ao vivo, complemento da Coinalyze | F3 |
-| fapi REST `/fapi/v1/openInterest` (*polling*) | 30–60 s | open interest atual | F3 |
+| Futures `<par>@markPrice@1s` | 1 s | mark price, funding previsto da próxima cobrança | F3 ✅ |
+| Futures `<par>@forceOrder` | ≤ 1/s por par (amostra) | liquidações chegando ao vivo, complemento da Coinalyze | F3 ✅ |
+| fapi REST `/fapi/v1/openInterest` (*polling*) | 30 s | open interest atual | F3 ✅ |
 | `/api/v3/account` + `/api/v3/openOrders` (*polling*) | 45 s | saldos, ordens abertas, linhas de ordens no gráfico, marcadores | F4 ✅ |
 
 Ficam como estão: long/short (a Binance só publica em períodos de 5 min), Fear & Greed (diário), custo de mineração (muda a cada bloco) e Coinalyze (só REST, com limite de chamadas).
@@ -62,11 +62,15 @@ Ficam como estão: long/short (a Binance só publica em períodos de 5 min), Fea
 - [ ] **Pendente:** sinais recalculados no fechamento da vela (hoje só no Atualizar ou ao abrir a moeda).
 - [ ] **Pendente:** tirar o `withLivePrice` da watchlist quando o preço da moeda aberta vier do mesmo stream da vela (hoje ele garante lista = gráfico, porque o miniTicker e a kline chegam em momentos diferentes).
 
-### F3. Futuros ao vivo
+### F3. Futuros ao vivo ✅ (dezembro de 2026)
 
-- [ ] Conexão `wss://fstream.binance.com/stream` (outro `createStreamClient`) com `<par>@markPrice@1s` → último ponto do funding e mark price.
-- [ ] `<par>@forceOrder` → bolhas de liquidação ao vivo (amostra da Binance; somar às da Coinalyze sem duplicar).
-- [ ] Open interest por *polling* (`/fapi/v1/openInterest`, peso 1) a cada 30–60 s, pelo `fapiGet`.
+- [x] Segunda conexão (`createStreamClient`) em `wss://fstream.binance.com/market/stream`. A Binance separou os endpoints de WebSocket dos futuros: o antigo `/stream` aceita a assinatura, mas não manda mais nada.
+- [x] `<par>@markPrice@1s` → funding previsto da próxima cobrança ("próxima ≈" no título do painel de funding).
+- [x] `<par>@forceOrder` → liquidações da Binance somadas às linhas da Coinalyze (painel, bolhas e dado horário das bolhas), só as posteriores ao `generatedAt` do REST, para não contar duas vezes.
+- [x] Open interest por *polling* (`/fapi/v1/openInterest`, peso 1) a cada 30 s pelo `fapiGet`, em USDT (contratos × mark price), como ponto ao vivo no fim da série (vela atual do painel de OI).
+- [ ] **Pendente:** liquidações ao vivo **sem** chave da Coinalyze (hoje elas só somam a dados da Coinalyze; sem chave, painel e bolhas ficam indisponíveis). Daria para mostrar só a Binance, a partir do momento em que a página abriu.
+- [ ] **Pendente:** mostrar o mark price e a contagem até o próximo funding (o dado já chega no evento `futures`).
+- [ ] **Pendente:** verificar no navegador com os painéis de funding/OI e as liquidações ligados.
 
 ### F4. Conta por *polling* ✅ (dezembro de 2026)
 

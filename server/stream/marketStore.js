@@ -28,6 +28,28 @@ export function parseKline(d) {
 	return { symbol: d.s, interval: d.k.i, row: klineToRow(d.k), closed: !!d.k.x };
 }
 
+// Futuros: evento markPriceUpdate (stream <par>@markPrice@1s) → { symbol, mark, funding: { r, t } } ou null
+// (r = taxa prevista para a próxima cobrança, t = quando ela acontece, em ms)
+export function parseMarkPrice(d) {
+	if (d?.e !== "markPriceUpdate") return null;
+	const mark = Number(d.p);
+	if (!(mark > 0)) return null;
+	const r = Number(d.r);
+	return { symbol: d.s, mark, funding: Number.isFinite(r) && d.T ? { r, t: Number(d.T) } : null };
+}
+
+// Futuros: evento forceOrder (liquidação na Binance) → { symbol, t, side, usd, price } ou null.
+// Ordem forçada de VENDA = posição comprada (long) liquidada; de COMPRA = vendida (short). Valor = preço médio ×
+// quantidade executada (vale também para contratos em lote, ex.: 1000PEPE: preço e quantidade compensam).
+export function parseForceOrder(d) {
+	const o = d?.e === "forceOrder" ? d.o : null;
+	if (!o) return null;
+	const price = Number(o.ap) || Number(o.p);
+	const qty = Number(o.z) || Number(o.q);
+	if (!(price > 0) || !(qty > 0)) return null;
+	return { symbol: o.s, t: Number(o.T) || Number(d.E), side: o.S === "SELL" ? "long" : "short", usd: price * qty, price };
+}
+
 export function setTicker({ symbol, price, open }, now = Date.now()) {
 	tickers.set(symbol, { price, open, at: now });
 }

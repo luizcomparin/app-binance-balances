@@ -3,7 +3,7 @@ titulo: Liquidações reais (Coinalyze)
 resumo: Painel abaixo do gráfico e camada sobre ele (perfil por preço, bolhas ou maiores eventos, posicionados pelas velas de 1h) com as liquidações que de fato aconteceram nos perpétuos USDT da moeda (Binance + Bybit + OKX, ou só Binance); exige chave gratuita da Coinalyze. Também calibra o mapa de liquidação estimado.
 arquivos: [server/services/liquidations.js, server/coinalyze/client.js, server/config.js, public/components/price-chart/chart/futuresPanes.js, public/components/price-chart/chart/liquidationBubbles.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/paneSettings.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css]
 rotas: [GET /liquidations/:asset, GET /price-chart/:asset]
-eventos: [COINALYZE_KEY_CHANGED]
+eventos: [COINALYZE_KEY_CHANGED, LIQUIDATIONS_UPDATED]
 storage: [priceChartRealLiquidations, priceChartLiqBubbles, priceChartLiqBubblesStyle, priceChartLiqBubblesSource, priceChartLiqBubblesMin, priceChartLiqBubblesTop, priceChartLiqPane]
 ---
 
@@ -93,6 +93,7 @@ Cache de 5 min por `asset:interval`.
 ## Casos de borda
 
 - O histórico intradiário da Coinalyze é curto, então em 1h/4h as barras antigas ficam vazias.
+- **Tempo real:** com o **Ao vivo** ligado, as liquidações da **Binance** (stream `forceOrder`, uma amostra de até 1 por segundo) são somadas às linhas da Coinalyze no período de cada uma (`addLiveLiquidations`), inclusive em `by.Binance` (fonte "Só Binance"). Só entram as posteriores ao `generatedAt` dos dados, para não contar duas vezes. Bybit e OKX só aparecem no próximo REST. Ver [tempo-real](../tempo-real.md).
 - O limite gratuito é de cerca de 40 chamadas/min. Erros de limite aparecem como "indisponíveis", com a mensagem no `title`.
 
 ## Como verificar

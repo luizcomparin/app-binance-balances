@@ -1,9 +1,9 @@
 ---
 titulo: Tempo real (preços, P&L e vela do gráfico)
 resumo: Ponte SSE (GET /live) entre os streams públicos da Binance e a página. Preços da carteira, P&L e a vela em andamento do gráfico se atualizam sozinhos; interruptor "Ao vivo" no topo.
-arquivos: [server/stream/streamClient.js, server/stream/marketStore.js, server/services/live.js, server/lib/klines.js, server/lib/priceConversion.js, server/lib/accountSignature.js, public/core/live.js, public/core/wallet.js, public/components/price-chart/liveCandle.js]
+arquivos: [public/components/price-chart/liveFutures.js, server/stream/streamClient.js, server/stream/marketStore.js, server/services/live.js, server/lib/klines.js, server/lib/priceConversion.js, server/lib/accountSignature.js, public/core/live.js, public/core/wallet.js, public/components/price-chart/liveCandle.js]
 rotas: [GET /live]
-eventos: [PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, LIVE_STATUS]
+eventos: [PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS]
 storage: [liveMode]
 ---
 
@@ -28,7 +28,14 @@ Saldos e ordens também acompanham a conta, por *polling* no server a cada 45 s.
 
 A bolinha do botão mostra o estado: **verde** = ao vivo, **âmbar pulsando** = conectando, reconectando ou esperando a carteira, **cinza** = desligado ou pausado. Com a aba do navegador escondida, a conexão fica pausada e, ao voltar, o server manda o estado atual. Desligado, o app volta ao modo foto: só o **Atualizar** busca de novo.
 
-**Ainda não ficam ao vivo:** gráficos de distribuição (só se atualizam quando a conta muda), simulação de ordens, simulação de valorização, painéis de futuros (funding/OI) e liquidações. Ver as fases no backlog.
+Do **contrato perpétuo** da moeda do gráfico (quando existe):
+- o funding previsto da próxima cobrança ("próxima ≈" no título do painel de funding);
+- o open interest atual, como valor da vela atual no painel de OI (a cada 30 s);
+- as liquidações da Binance, somadas às da Coinalyze no painel de liquidações e nas liquidações sobre o gráfico (precisa da chave da Coinalyze, como antes).
+
+Esses dados entram no próximo redesenho do gráfico (até 5 s).
+
+**Ainda não ficam ao vivo:** gráficos de distribuição (só se atualizam quando a conta muda), simulação de ordens, simulação de valorização, long/short (a Binance só publica em períodos de 5 min) e liquidações sem chave da Coinalyze. Ver as fases no backlog.
 
 ## Página (front)
 
@@ -36,7 +43,7 @@ A bolinha do botão mostra o estado: **verde** = ao vivo, **âmbar pulsando** = 
   - `initLive()` (chamado no boot, depois de os componentes passarem a escutar os eventos) e o `visibilitychange`: abre ou fecha a conexão.
   - `setLiveEnabled(on)` / `isLiveEnabled()`: o interruptor, salvo em `liveMode`.
   - `setLiveChart(asset, interval)`: chamado pelo `loadChart` do PriceChartPanel; troca de moeda ou de vela reabre a conexão pedindo o novo par.
-  - Evento `prices` do server → `applyLivePrices(payload)` (`core/wallet.js`) → `PRICES_UPDATED`. Evento `candle` → `CANDLE_UPDATED`. Evento `account` → `ACCOUNT_CHANGED`. Evento `status` → `LIVE_STATUS`.
+  - Evento `prices` do server → `applyLivePrices(payload)` (`core/wallet.js`) → `PRICES_UPDATED`. Evento `candle` → `CANDLE_UPDATED`. Eventos `account`, `futures` e `liquidations` → `ACCOUNT_CHANGED`, `FUTURES_UPDATED` e `LIQUIDATIONS_UPDATED`. Evento `status` → `LIVE_STATUS`.
 - `public/core/wallet.js`: **um só caminho** para a carteira entrar no `state`, seja da foto, seja do tempo real.
   - `applyWalletData(data)`: usado por `BalancesPanel.loadBalances` (foto) e pelo tempo real.
   - `applyLivePrices({ wallet, positions })`: só troca as posições se o P&L já foi carregado e não está recarregando nem com erro.
@@ -53,6 +60,10 @@ A bolinha do botão mostra o estado: **verde** = ao vivo, **âmbar pulsando** = 
   - OrdersPanel (`orders` → `loadOrders({ quiet: true })`);
   - ExecutedOrdersPanel (`balances` → `refreshExecutedOrders({ quiet: true })`);
   - PriceChartPanel (`onAccountChanged`: `invalidateAssetCache` + `reloadOpenOrders`; com `balances`, também `reloadMyOrders`, `reloadHistory` e `reloadTrades`).
+- Futuros no gráfico (`PriceChartPanel.js`):
+  - `onLiveFutures` troca `nextFunding` e acrescenta o OI atual (`withLiveOi`, `liveFutures.js`) em `view.fut.data` e no `futCache`;
+  - `onLiveLiquidations` soma as liquidações (`addLiveLiquidations`) nas linhas de `view.liqReal` (período de 1h, 4h ou 1 dia, conforme a vela) e de `view.liqHourly` (1h), só as posteriores ao `generatedAt` de cada uma;
+  - os dois pedem `scheduleLiveRender()` (o mesmo redesenho de no máximo a cada 5 s da vela).
 - Topbar: `#live-toggle` (`.live-dot`, classes `is-live` / `is-waiting`, `aria-pressed`) e `renderLiveToggle(status)`.
 - Watchlist: não redesenha no meio de um arraste nem com o seletor de cor focado (a cor escolhida tira o foco).
 
@@ -63,6 +74,7 @@ A bolinha do botão mostra o estado: **verde** = ao vivo, **âmbar pulsando** = 
   - **Uma** conexão WebSocket com streams combinados (`wss://stream.binance.com:9443/stream`).
   - `SUBSCRIBE`/`UNSUBSCRIBE` pela diferença (`diffStreams`), com no máximo 4 mensagens por segundo, até 100 streams por mensagem e até `MAX_STREAMS` (1024).
   - Reconexão com `reconnectDelay` (1 s, 2 s, 4 s… até 30 s) e renovação com 23 h. Lista vazia fecha a conexão.
+- Conexão dos **futuros** (segundo `createStreamClient`, em `wss://fstream.binance.com/market/stream`): `<contrato>@markPrice@1s` e `<contrato>@forceOrder` do contrato perpétuo de cada gráfico aberto (`getPerpetualFor`, guardado em `client.futures`).
 - `stream/marketStore.js`: o "agora" do mercado.
   - `setTicker` / `setCandle` (a partir de `parseMiniTicker` / `parseKline`).
   - `overlayLivePrices(prices, openPrices)` sobrepõe os preços ao vivo recentes (`LIVE_FRESH_MS`, 30 s) a um mapa de cotações.
@@ -71,6 +83,7 @@ A bolinha do botão mostra o estado: **verde** = ao vivo, **âmbar pulsando** = 
   - **Streams:** `<par>@miniTicker` dos pares que dão preço às moedas da carteira (`priceSymbolsInUSDT`, atualizados a cada `/balances` por `onWalletBalances`), mais `usdtbrl@miniTicker` e `<par>@kline_<vela>` do gráfico de cada página.
   - A cada 1 s (`FLUSH_MS`), se algo mudou, manda `prices` = `{ wallet: liveWallet(...), positions: livePositions(...), at }` e `candle` = `{ asset, interval, point, closed }` às páginas daquele par.
   - Comentário de *keep-alive* a cada 15 s.
+  - **Futuros:** `futuresState` por contrato (`mark`, `funding`, `oi`, liquidações a enviar), a partir de `parseMarkPrice` / `parseForceOrder`. No *flush*, `flushFutures` manda `futures` = `{ asset, mark, nextFunding, oi }` e `liquidations` = `{ asset, events: [{ t, side, usd, price }] }`, com os preços divididos pelo multiplicador do contrato (lote, ex.: `1000PEPE`). `pollOpenInterest` (a cada `OI_POLL_MS` = 30 s, e 3 s depois de uma página conectar) busca `/fapi/v1/openInterest` e guarda `oi = { t, v: contratos × mark }`.
   - ***Polling* da conta** (`pollAccount`, a cada `ACCOUNT_POLL_MS` = 45 s, só com página conectada e chave configurada):
     - busca `/account` e `/openOrders` (caches de 15 s) e compara com os últimos saldos guardados (`walletBalances`, `changedAssets`) e com a assinatura das últimas ordens abertas buscadas (`lastOpenOrdersSignature`, `ordersSignature`);
     - saldo diferente: `expireTradesFor(moedas)`, `setWalletBalances` (a carteira ao vivo passa a usar as quantidades novas e os pares acompanhados se ajustam) e manda `account` = `{ balances, orders, assets }`;
@@ -109,6 +122,8 @@ Nada novo: o tempo real usa as mesmas funções da foto (`computeWallet`, `price
 - **Moeda nova na carteira** passa a ter stream no *polling* seguinte (até 45 s).
 - **P&L depois de um trade:** o *polling* faz a página buscar o `/positions` de novo, e os pares das moedas que mudaram sincronizam os trades nessa consulta.
 - **Sem baseline de ordens** (server reiniciado e a página ainda não buscou `/orders`): o primeiro *polling* só guarda a assinatura e não avisa.
+- **Liquidações ao vivo são uma amostra:** o `forceOrder` da Binance manda no máximo uma liquidação por segundo por contrato (a maior). Bybit e OKX não entram ao vivo; aparecem no próximo REST da Coinalyze (Atualizar ou troca de vela).
+- **Sem contrato perpétuo** (ou com a fapi fora): a conexão segue sem os eventos de futuros.
 - **Mudança detectada só por saldo e ordens abertas:** uma ordem a mercado executada entre dois *pollings* aparece pela mudança de saldo.
 - O payload de `prices` tem ~9 KB (carteira + posições completas). Só circula no próprio computador.
 
@@ -126,4 +141,5 @@ Nada novo: o tempo real usa as mesmas funções da foto (`computeWallet`, `price
 4. Clique no **Ao vivo**: a bolinha fica cinza e nada mais se mexe. Recarregue a página: continua desligado. Ligue de novo.
 5. Troque para outra aba do navegador por alguns segundos e volte: a bolinha passa por âmbar e volta a verde.
 6. DevTools → Network → `live`: chegam eventos `prices` (1 por segundo) e `candle`.
-7. Com a página aberta, crie ou cancele uma ordem pelo app da Binance: em até ~45 s, a aba Ordens Abertas, o saldo bloqueado na aba Saldos e a linha da ordem no gráfico mudam sozinhos (DevTools: evento `account`).
+7. Gráfico do BTC com os painéis de OI e funding ligados: em até 5 s, o título do funding mostra a "próxima ≈" atual e o OI da vela atual se atualiza a cada ~30 s (DevTools: eventos `futures`). Com a chave da Coinalyze e as liquidações ligadas, as barras da vela atual crescem quando chegam eventos `liquidations`.
+8. Com a página aberta, crie ou cancele uma ordem pelo app da Binance: em até ~45 s, a aba Ordens Abertas, o saldo bloqueado na aba Saldos e a linha da ordem no gráfico mudam sozinhos (DevTools: evento `account`).

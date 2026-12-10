@@ -121,6 +121,8 @@ Conexão **Server-Sent Events** (`text/event-stream`), aberta pela página com `
 - `status`: `{ status: "connecting" | "live" | "reconnecting" | "off" }`. É o estado do stream da Binance; `"off"` = nada a acompanhar ainda (sem carteira).
 - `prices`: `{ wallet, positions, at }`. `wallet` tem o formato de `/balances` e `positions` o de `/positions` (ou `null` se o P&L nunca foi calculado), ambos recalculados com os preços ao vivo. No máximo 1 por segundo, só quando algum preço mudou.
 - `account`: `{ balances, orders, assets }`. Vem quando o *polling* da conta (a cada 45 s, só com página conectada e chave configurada) vê saldos ou ordens abertas diferentes do que foi buscado da última vez. `balances`/`orders` dizem o que mudou e `assets` traz as moedas com saldo diferente. A página busca de novo o que é seu.
+- `futures`: `{ asset, mark, nextFunding: { r, t } | null, oi: { t, v } | null }`, do contrato perpétuo da moeda do gráfico. `mark` vem em preço da moeda (dividido pelo multiplicador do contrato), `nextFunding` é o funding previsto da próxima cobrança e `oi` é o open interest atual em USDT. No máximo 1 por segundo.
+- `liquidations`: `{ asset, events: [{ t, side: "long" | "short", usd, price }] }`, as liquidações da Binance nesse contrato (stream `forceOrder`, uma amostra).
 - `candle`: `{ asset, interval, point: { time, open, high, low, close, volume, buyVolume }, closed }`. É a vela em andamento do gráfico pedido, no formato dos `points` de `/price-chart`. No máximo 1 por segundo.
 
 Na conexão, o server manda logo o `status` e o estado atual (`prices` e `candle`, se já houver). Comentário de *keep-alive* a cada 15 s, `retry: 3000`. Veja [tempo-real](../funcionalidades/tempo-real.md).

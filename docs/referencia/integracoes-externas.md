@@ -51,6 +51,15 @@ Usado pelo tempo real ([tempo-real](../funcionalidades/tempo-real.md)). É gratu
 | `<par>@miniTicker` | ~1 s | preços e 24h da carteira (pares de `priceSymbolsInUSDT`) e USDT/BRL |
 | `<par>@kline_<1h\|4h\|1d\|1w\|1M>` | ~2 s | vela em andamento do gráfico aberto |
 
+**Futuros:** segunda conexão em `wss://fstream.binance.com/market/stream`, com o mesmo cliente e os mesmos limites (a Binance aceita 10 mensagens/s nos futuros). A Binance separou os endpoints de WebSocket dos futuros em `/market`, `/public` e `/private`; o antigo `/stream` aceita a assinatura, mas não manda mais `markPrice` nem `forceOrder`.
+
+| Stream (futuros) | Frequência | Usado em |
+|---|---|---|
+| `<contrato>@markPrice@1s` | 1 s | mark price e funding previsto (painel de funding) |
+| `<contrato>@forceOrder` | até 1 por segundo por contrato (a maior liquidação do segundo) | liquidações ao vivo da Binance (painel e liquidações sobre o gráfico) |
+
+O open interest atual não tem stream: vem de `GET /fapi/v1/openInterest?symbol` (peso 1) a cada 30 s por contrato acompanhado, pelo `fapiGet`.
+
 **Polling da conta (tempo real, F4):** com página conectada em `/live` e chave configurada, `services/live.js` busca `/api/v3/account` (peso 20) e `/api/v3/openOrders` (peso 80) a cada 45 s pelo `signedGet` de sempre, com os caches de 15 s. São cerca de 133 de peso por minuto, ~2% do limite. Uma página que conecta de novo confere a conta 10 s depois, se o último *polling* foi há mais de 15 s. Saldo diferente também faz os pares das moedas que mudaram sincronizarem os trades na próxima consulta (`expireTradesFor`: `myTrades` de peso 20 por par, só nessas moedas).
 
 ## Binance Futures USDⓈ-M (`https://fapi.binance.com`)

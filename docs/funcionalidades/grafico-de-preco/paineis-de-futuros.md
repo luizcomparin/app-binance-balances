@@ -3,7 +3,7 @@ titulo: Painéis abaixo do gráfico (volume, CVD/Delta, RSI, MACD, open interest
 resumo: Painéis sincronizados com o eixo de tempo do preço, cada um com seu checkbox nas Camadas: volume, CVD/Delta, RSI e MACD (com engrenagem de configurações no título) e open interest, long/short e funding do contrato perpétuo; alturas ajustáveis e salvas.
 arquivos: [server/services/futuresData.js, server/binance/futures.js, public/components/price-chart/chart/futuresPanes.js, public/components/price-chart/chart/cvd.js, public/components/price-chart/paneSettings.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/chart/createChart.js]
 rotas: [GET /futures-data/:asset]
-eventos: []
+eventos: [FUTURES_UPDATED]
 storage: [priceChartVolumePane, priceChartCvdPane, priceChartCvd, priceChartFuturesOi, priceChartFuturesLs, priceChartFuturesFunding, priceChartFutures, priceChartPaneHeights]
 ---
 
@@ -78,6 +78,7 @@ Cache de 2 min. O formato está em [api.md](../../referencia/api.md#get-futures-
 
 - A Binance só guarda **30 dias** de OI e L/S. Em velas S/M, ou em períodos longos, esses painéis ficam vazios antes disso. O funding cobre cerca de 333 dias.
 - Contratos em lote (`1000PEPE`): os valores são do contrato, enquanto o preço do gráfico é da moeda.
+- **Tempo real:** com o **Ao vivo** ligado, o funding previsto ("próxima ≈") e o OI da vela atual se atualizam sozinhos (stream `markPrice` e *polling* de `/fapi/v1/openInterest` a cada 30 s). O OI ao vivo entra como ponto `live` no fim de `oi` (`withLiveOi`). Long/short não tem dado ao vivo. Ver [tempo-real](../tempo-real.md).
 
 ## Como verificar
 

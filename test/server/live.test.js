@@ -9,7 +9,9 @@ import {
 	LIVE_FRESH_MS,
 	liveCandle,
 	overlayLivePrices,
+	parseForceOrder,
 	parseKline,
+	parseMarkPrice,
 	parseMiniTicker,
 	setCandle,
 	setTicker,
@@ -101,4 +103,18 @@ test("priceSymbolsInUSDT: os mesmos pares que getPriceInUSDT usa", () => {
 	assert.deepEqual(priceSymbolsInUSDT("NADA", prices), []);
 	// mudar só esses pares muda o preço calculado
 	assert.equal(getPriceInUSDT("XYZ", { ...prices, XYZBTC: 0.002 }), 100);
+});
+
+test("parseMarkPrice: mark price e funding previsto (taxa e hora da cobrança)", () => {
+	const r = parseMarkPrice({ e: "markPriceUpdate", s: "BTCUSDT", p: "49902.8", r: "-0.00002157", T: 1796889600000 });
+	assert.deepEqual(r, { symbol: "BTCUSDT", mark: 49902.8, funding: { r: -0.00002157, t: 1796889600000 } });
+	assert.equal(parseMarkPrice({ e: "kline" }), null);
+});
+
+test("parseForceOrder: venda forçada = long liquidado; valor = preço médio × quantidade executada", () => {
+	const d = { e: "forceOrder", E: 5, o: { s: "IOTXUSDT", S: "SELL", p: "0.0036", ap: "0.003631", q: "100", z: "100", T: 7 } };
+	const r = parseForceOrder(d);
+	assert.deepEqual({ ...r, usd: Math.round(r.usd * 1e6) / 1e6 }, { symbol: "IOTXUSDT", t: 7, side: "long", usd: 0.3631, price: 0.003631 });
+	assert.equal(parseForceOrder({ ...d, o: { ...d.o, S: "BUY" } }).side, "short");
+	assert.equal(parseForceOrder({ e: "forceOrder", o: { s: "X", S: "SELL", ap: "0", p: "0", z: "1" } }), null);
 });
