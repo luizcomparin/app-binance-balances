@@ -1,7 +1,7 @@
-// Retângulo (public/components/price-chart/chart/rectangle.js): estilo e forma com as extensões.
+// Retângulo (public/components/price-chart/chart/rectangle.js): estilo, forma com as extensões e posição do texto.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RECT_DEFAULT, normalizeRectStyle, rectShape } from "../../public/components/price-chart/chart/rectangle.js";
+import { RECT_DEFAULT, normalizeRectStyle, rectShape, rectTextPlace } from "../../public/components/price-chart/chart/rectangle.js";
 
 test("normalizeRectStyle: Padrão é estável e lixo volta ao Padrão", () => {
   assert.equal(JSON.stringify(normalizeRectStyle(RECT_DEFAULT)), JSON.stringify(RECT_DEFAULT));
@@ -37,4 +37,27 @@ test("rectShape: lado estendido vai até a borda e perde a aresta vertical", () 
   const both = rectShape(a, b, 800, { ...RECT_DEFAULT, extendLeft: true, extendRight: true });
   assert.deepEqual(both.span, [0, 800]);
   assert.equal(both.segs.length, 2);
+});
+
+test("normalizeRectStyle: texto e alinhamentos válidos ficam, inválidos voltam ao Padrão", () => {
+  const s = normalizeRectStyle({ text: "Zona\nde compra", textAlign: "left", textVAlign: "top", fontSize: "16", textColor: "#00ff00" });
+  assert.deepEqual(s, { ...RECT_DEFAULT, text: "Zona de compra", textAlign: "left", textVAlign: "top", fontSize: 16, textColor: "#00ff00" });
+  assert.deepEqual(normalizeRectStyle({ text: 3, textAlign: "toString", textVAlign: "baseline", fontSize: 13 }), RECT_DEFAULT);
+});
+
+test("rectTextPlace: sem texto, nada; alinhado dentro do retângulo, a 6 px das bordas", () => {
+  const g = rectShape({ x: 100, y: 50 }, { x: 300, y: 150 }, 800, RECT_DEFAULT);
+  assert.equal(rectTextPlace(g, 800, RECT_DEFAULT), null);
+  const s = { ...RECT_DEFAULT, text: "Zona" };
+  assert.deepEqual(rectTextPlace(g, 800, s), { x: 200, y: 100, align: "center", baseline: "middle" });
+  assert.deepEqual(rectTextPlace(g, 800, { ...s, textAlign: "left", textVAlign: "top" }), { x: 106, y: 56, align: "left", baseline: "top" });
+  assert.deepEqual(rectTextPlace(g, 800, { ...s, textAlign: "right", textVAlign: "bottom" }), { x: 294, y: 144, align: "right", baseline: "bottom" });
+});
+
+test("rectTextPlace: com extensão (ou fora da tela), o texto fica na parte visível", () => {
+  const s = { ...RECT_DEFAULT, text: "Zona", extendRight: true };
+  const g = rectShape({ x: -200, y: 50 }, { x: 300, y: 150 }, 800, s); // vai de -200 até a borda (800)
+  assert.equal(rectTextPlace(g, 800, s).x, 400);
+  assert.equal(rectTextPlace(g, 800, { ...s, textAlign: "left" }).x, 6);
+  assert.equal(rectTextPlace(g, 800, { ...s, textAlign: "right" }).x, 794);
 });

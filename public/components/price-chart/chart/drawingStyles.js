@@ -12,7 +12,7 @@ import { CHANNEL_DEFAULT, CHANNEL_WIDTHS, normalizeChannelStyle } from "./channe
 import { HLINE_DEFAULT, HLINE_FONT_SIZES, HLINE_TEXT_MAX, HLINE_WIDTHS, normalizeHlineStyle } from "./horizontalLine.js";
 import { MEASURE_DEFAULT, MEASURE_FONT_SIZES, normalizeMeasureStyle } from "./measureTool.js";
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
-import { RECT_DEFAULT, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
+import { RECT_DEFAULT, RECT_FONT_SIZES, RECT_TEXT_MAX, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
 import { RAY_DEFAULT, TREND_DEFAULT, TREND_WIDTHS, normalizeRayStyle, normalizeTrendStyle } from "./trendLine.js";
 
 const LINE_STYLES = [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted", "Pontilhado"]];
@@ -136,6 +136,12 @@ export const DRAWING_STYLES = {
       { kind: "section", label: "Extensão" },
       { kind: "check", k: "extendLeft", label: "Estender para a esquerda", title: "Leva o retângulo até a borda esquerda do gráfico" },
       { kind: "check", k: "extendRight", label: "Estender para a direita", title: "Leva o retângulo até a borda direita do gráfico" },
+      { kind: "section", label: "Texto" },
+      { kind: "text", k: "text", label: "Texto", title: "Texto escrito dentro do retângulo (vazio = sem texto)", max: RECT_TEXT_MAX },
+      { kind: "color", k: "textColor", label: "Cor do texto", title: "Cor do texto" },
+      { kind: "select", k: "fontSize", label: "Tamanho", title: "Tamanho do texto", options: RECT_FONT_SIZES.map(px) },
+      { kind: "select", k: "textAlign", label: "Horizontal", title: "Alinhamento horizontal do texto dentro do retângulo", options: [["left", "Esquerda"], ["center", "Centro"], ["right", "Direita"]] },
+      { kind: "select", k: "textVAlign", label: "Vertical", title: "Alinhamento vertical do texto dentro do retângulo", options: [["top", "Em cima"], ["middle", "No meio"], ["bottom", "Embaixo"]] },
     ],
   },
 };

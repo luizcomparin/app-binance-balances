@@ -1,6 +1,8 @@
 // Retângulo (ferramenta "rect" da barra de desenhos, em drawings.js): configurações e pintura.
 // Os 2 pontos são cantos opostos; as extensões levam o retângulo até a borda esquerda/direita do gráfico.
+// O texto opcional fica dentro do retângulo (na parte visível dele), alinhado na horizontal e na vertical.
 import { fibSpan } from "./fibonacci.js";
+import { HLINE_FONT_SIZES, HLINE_TEXT_MAX, cleanText } from "./horizontalLine.js";
 
 const BLUE = "#2962ff";
 
@@ -16,9 +18,19 @@ export const RECT_DEFAULT = {
   midlineColor: BLUE,
   extendLeft: false,
   extendRight: false,
+  text: "",
+  textColor: "#ffffff",
+  fontSize: 12,
+  textAlign: "center",
+  textVAlign: "middle",
 };
 
 export const RECT_WIDTHS = [1, 2, 3, 4];
+export const RECT_FONT_SIZES = HLINE_FONT_SIZES;
+export const RECT_TEXT_MAX = HLINE_TEXT_MAX;
+const ALIGNS = ["left", "center", "right"];
+const VALIGNS = ["top", "middle", "bottom"];
+const PAD = 6; // px entre o texto e a borda do retângulo
 const DASH = { solid: [], dashed: [6, 4], dotted: [2, 3] };
 
 const isHex = (c) => /^#[0-9a-f]{6}$/i.test(c);
@@ -30,6 +42,7 @@ export function normalizeRectStyle(raw) {
   const bool = (k) => (typeof s[k] === "boolean" ? s[k] : d[k]);
   const color = (k) => (isHex(s[k]) ? s[k] : d[k]);
   const opacity = Number(s.fillOpacity ?? d.fillOpacity);
+  const pick = (k, list) => (list.includes(s[k]) ? s[k] : d[k]);
   return {
     color: color("color"),
     width: RECT_WIDTHS.includes(Number(s.width)) ? Number(s.width) : d.width,
@@ -41,7 +54,25 @@ export function normalizeRectStyle(raw) {
     midlineColor: color("midlineColor"),
     extendLeft: bool("extendLeft"),
     extendRight: bool("extendRight"),
+    text: Object.hasOwn(s, "text") ? cleanText(s.text) : d.text,
+    textColor: color("textColor"),
+    fontSize: RECT_FONT_SIZES.includes(Number(s.fontSize)) ? Number(s.fontSize) : d.fontSize,
+    textAlign: pick("textAlign", ALIGNS),
+    textVAlign: pick("textVAlign", VALIGNS),
   };
+}
+
+/**
+ * Onde fica o texto, em px de mídia: { x, y, align, baseline } para o fillText (null sem texto).
+ * shape = de rectShape; o texto fica na parte do retângulo que aparece no gráfico (0 a paneWidth).
+ */
+export function rectTextPlace(shape, paneWidth, style) {
+  if (!style.text.trim()) return null;
+  const left = Math.max(shape.span[0], 0);
+  const right = Math.min(shape.span[1], paneWidth);
+  const x = { left: left + PAD, center: (left + right) / 2, right: right - PAD }[style.textAlign];
+  const y = { top: shape.top + PAD, middle: (shape.top + shape.bottom) / 2, bottom: shape.bottom - PAD }[style.textVAlign];
+  return { x, y, align: style.textAlign, baseline: style.textVAlign };
 }
 
 /**
@@ -66,7 +97,7 @@ export function rectShape(a, b, paneWidth, style) {
 const rgba = (hex, opacity) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")}, ${opacity})`;
 
 /** Desenha. scope = parâmetro de useBitmapCoordinateSpace; shape = de rectShape (px de mídia) */
-export function paintRect(scope, shape, style) {
+export function paintRect(scope, shape, style, paneWidth) {
   const { context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr } = scope;
   const [left, right] = shape.span.map((x) => x * hr);
   const [top, bottom] = [shape.top * vr, shape.bottom * vr];
@@ -94,4 +125,12 @@ export function paintRect(scope, shape, style) {
   }
   ctx.stroke();
   ctx.setLineDash([]);
+
+  const place = rectTextPlace(shape, paneWidth, style);
+  if (!place) return;
+  ctx.font = `600 ${Math.round(style.fontSize * vr)}px Manrope, sans-serif`;
+  ctx.fillStyle = style.textColor;
+  ctx.textAlign = place.align;
+  ctx.textBaseline = place.baseline;
+  ctx.fillText(style.text, place.x * hr, place.y * vr);
 }

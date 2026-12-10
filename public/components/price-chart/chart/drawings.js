@@ -309,7 +309,7 @@ export function createDrawings(chart, handlers) {
       }
       case "rect": {
         const style = styleOf(d);
-        return { ...rectShape(a, b, pane.width, style), style };
+        return { ...rectShape(a, b, pane.width, style), style, width: pane.width };
       }
       case "measure": {
         const poly = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
@@ -405,7 +405,7 @@ export function createDrawings(chart, handlers) {
           paintTrend(scope, g.segs[0], g.style);
           ctx.strokeStyle = COLOR; // bolinhas
         } else if (d.type === "rect") {
-          paintRect(scope, g, g.style);
+          paintRect(scope, g, g.style, g.width);
           ctx.strokeStyle = COLOR; // bolinhas
         } else if (d.type === "channel") {
           paintChannel(scope, g, g.style);
