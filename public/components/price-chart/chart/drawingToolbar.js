@@ -102,7 +102,7 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
   // engrenagem: só com um desenho configurável selecionado
   const setConfigurable = (on) => {
     settingsBtn.disabled = !on;
-    settingsBtn.title = on ? "Configurações do desenho" : "Configurações do desenho (selecione um desenho configurável)";
+    settingsBtn.title = on ? "Configurações do desenho" : "Configurações do desenho (selecione um desenho)";
   };
   setConfigurable(false);
 

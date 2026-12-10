@@ -77,7 +77,7 @@ Ver [grafico-de-preco/README](../funcionalidades/grafico-de-preco/README.md#como
 
 ### Nova ferramenta de desenho
 
-Toda ferramenta nova da barra de desenhos **já nasce configurável**, com as configurações que fizerem sentido para ela (engrenagem, duplo clique e estilos salvos com ★), no mesmo padrão das ferramentas atuais (todas, menos a medição de preço):
+Toda ferramenta nova da barra de desenhos **já nasce configurável**, com as configurações que fizerem sentido para ela (engrenagem, duplo clique e estilos salvos com ★), no mesmo padrão das ferramentas atuais (todas são configuráveis):
 
 1. Entrada em `TOOLS` (`chart/drawings.js`) e o desenho em `geom()`/`draw()`.
 2. Módulo próprio em `chart/` (ex.: `rectangle.js`, `trendLine.js`) com `X_DEFAULT` (o estilo Padrão), `normalizeXStyle` (o que faltar ou for inválido volta ao Padrão) e a pintura, usando `styleOf(d)`.

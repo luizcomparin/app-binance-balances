@@ -395,7 +395,7 @@ export function createDrawings(chart, handlers) {
           // medição: área, setas e etiqueta iguais às da régua do Shift (recalculadas na vela atual)
           const [a, b] = g.poly.filter((_, i) => i % 2 === 0); // cantos do início e do fim
           const [i1, i2] = d.points.map((p) => Math.round(msToIdx(p.ms)));
-          paintMeasure(scope, a.x, a.y, b.x, b.y, measureLines(getPoints(), i1, i2, d.points[0].price, d.points[1].price, getInterval()));
+          paintMeasure(scope, a.x, a.y, b.x, b.y, measureLines(getPoints(), i1, i2, d.points[0].price, d.points[1].price, getInterval()), styleOf(d));
         } else if (d.type === "fib") {
           const format = getSeries().priceFormatter();
           const rows = g.rows.map((r) => ({ ...r, text: format.format(r.price) }));

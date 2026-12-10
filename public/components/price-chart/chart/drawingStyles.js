@@ -10,6 +10,7 @@
 //     { kind: "select", k, label, title, options: [[valor, texto]] }
 import { CHANNEL_DEFAULT, CHANNEL_WIDTHS, normalizeChannelStyle } from "./channel.js";
 import { HLINE_DEFAULT, HLINE_FONT_SIZES, HLINE_TEXT_MAX, HLINE_WIDTHS, normalizeHlineStyle } from "./horizontalLine.js";
+import { MEASURE_DEFAULT, MEASURE_FONT_SIZES, normalizeMeasureStyle } from "./measureTool.js";
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
 import { RECT_DEFAULT, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
 import { RAY_DEFAULT, TREND_DEFAULT, TREND_WIDTHS, normalizeRayStyle, normalizeTrendStyle } from "./trendLine.js";
@@ -18,6 +19,22 @@ const LINE_STYLES = [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted",
 const px = (w) => [w, `${String(w).replace(".", ",")} px`];
 
 export const DRAWING_STYLES = {
+  measure: {
+    defaults: MEASURE_DEFAULT,
+    normalize: normalizeMeasureStyle,
+    fields: [
+      { kind: "section", label: "Cores" },
+      { kind: "color", k: "upColor", label: "Alta", title: "Cor da medida quando o preço sobe" },
+      { kind: "color", k: "downColor", label: "Queda", title: "Cor da medida quando o preço cai" },
+      { kind: "range", k: "fillOpacity", label: "Opacidade do fundo" },
+      { kind: "check", k: "arrows", label: "Setas", title: "Setas de preço (vertical) e de tempo (horizontal)" },
+      { kind: "section", label: "Etiqueta" },
+      { kind: "check", k: "showChange", label: "Variação", title: "Variação de preço (valor e %)" },
+      { kind: "check", k: "showBars", label: "Barras e tempo", title: "Número de velas e o tempo entre os pontos" },
+      { kind: "check", k: "showVolume", label: "Volume", title: "Volume (USDT) das velas cobertas" },
+      { kind: "select", k: "fontSize", label: "Tamanho", title: "Tamanho do texto da etiqueta", options: MEASURE_FONT_SIZES.map(px) },
+    ],
+  },
   hline: {
     defaults: HLINE_DEFAULT,
     normalize: normalizeHlineStyle,

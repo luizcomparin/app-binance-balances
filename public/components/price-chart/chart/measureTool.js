@@ -2,12 +2,51 @@
 // um clique fixa a medida e o próximo clique apaga. Esc cancela. (A medição durável, que fica salva,
 // é a ferramenta "measure" da barra de desenhos, em drawings.js, que reaproveita measureLines/paintMeasure.)
 // Mostra a variação de preço (valor e %), quantas velas, o tempo e o volume (USDT) entre os dois pontos.
+// A medição durável é configurável (MEASURE_DEFAULT / normalizeMeasureStyle, registradas em drawingStyles.js);
+// a régua do Shift usa sempre o Padrão.
 import { formatPrice } from "../../../core/format.js";
 import { formatUsdShort } from "../../../core/format.js";
 import { INTERVAL_MS } from "../timeframe.js";
 
-const UP = { fill: "rgba(41, 98, 255, 0.2)", line: "#2962ff", box: "rgba(41, 98, 255, 0.92)" };
-const DOWN = { fill: "rgba(242, 54, 69, 0.2)", line: "#f23645", box: "rgba(242, 54, 69, 0.92)" };
+/** Estilo Padrão da medição (o visual de antes das configurações, igual ao da régua do Shift) */
+export const MEASURE_DEFAULT = {
+  upColor: "#2962ff",
+  downColor: "#f23645",
+  fillOpacity: 0.2,
+  arrows: true,
+  showChange: true,
+  showBars: true,
+  showVolume: true,
+  fontSize: 12,
+};
+
+export const MEASURE_FONT_SIZES = [10, 11, 12, 14, 16];
+const BOX_OPACITY = 0.92; // fundo da etiqueta
+
+const isHex = (c) => /^#[0-9a-f]{6}$/i.test(c);
+const rgba = (hex, opacity) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")}, ${opacity})`;
+
+/** Estilo completo e válido a partir de um salvo ou importado (o que faltar ou for inválido vem do Padrão) */
+export function normalizeMeasureStyle(raw) {
+  const s = raw && typeof raw === "object" ? raw : {};
+  const d = MEASURE_DEFAULT;
+  const bool = (k) => (typeof s[k] === "boolean" ? s[k] : d[k]);
+  const color = (k) => (isHex(s[k]) ? s[k] : d[k]);
+  const opacity = Number(s.fillOpacity ?? d.fillOpacity);
+  return {
+    upColor: color("upColor"),
+    downColor: color("downColor"),
+    fillOpacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0.05, opacity)) : d.fillOpacity,
+    arrows: bool("arrows"),
+    showChange: bool("showChange"),
+    showBars: bool("showBars"),
+    showVolume: bool("showVolume"),
+    fontSize: MEASURE_FONT_SIZES.includes(Number(s.fontSize)) ? Number(s.fontSize) : d.fontSize,
+  };
+}
+
+/** Linhas da etiqueta que o estilo mostra (de measureLines: variação, barras e tempo, volume) */
+export const measureLabel = (lines, style) => lines.filter((_, i) => [style.showChange, style.showBars, style.showVolume][i]);
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 
@@ -47,11 +86,13 @@ export function measureLines(pts, i1, i2, p1, p2, interval) {
 
 /**
  * Desenha a medida: área, setas e etiqueta. scope = parâmetro de useBitmapCoordinateSpace;
- * (x1, y1) início e (x2, y2) fim em px de mídia; { diff, lines } de measureLines.
+ * (x1, y1) início e (x2, y2) fim em px de mídia; { diff, lines } de measureLines; style = configurações.
  */
-export function paintMeasure(scope, x1, y1, x2, y2, { diff, lines }) {
+export function paintMeasure(scope, x1, y1, x2, y2, { diff, lines: all }, style = MEASURE_DEFAULT) {
   const { context: ctx, bitmapSize, horizontalPixelRatio: hr, verticalPixelRatio: vr } = scope;
-  const c = diff >= 0 ? UP : DOWN;
+  const color = diff >= 0 ? style.upColor : style.downColor;
+  const c = { fill: rgba(color, style.fillOpacity), line: color, box: rgba(color, BOX_OPACITY) };
+  const lines = measureLabel(all, style);
   const [ax1, ax2, ay1, ay2] = [x1 * hr, x2 * hr, y1 * vr, y2 * vr];
   const left = Math.min(ax1, ax2);
   const top = Math.min(ay1, ay2);
@@ -64,6 +105,34 @@ export function paintMeasure(scope, x1, y1, x2, y2, { diff, lines }) {
   ctx.fillRect(left, top, w, h);
 
   // setas: vertical (início → fim do preço) e horizontal (início → fim do tempo)
+  if (style.arrows) paintArrows(ctx, c, { ax1, ax2, ay1, ay2, w, h, midX, midY, hr });
+
+  // etiqueta: acima da área quando sobe, abaixo quando cai (sem sair do painel)
+  if (!lines.length) return;
+  const scale = style.fontSize / MEASURE_DEFAULT.fontSize; // espaçamentos acompanham o tamanho do texto
+  ctx.font = `600 ${Math.round(style.fontSize * vr)}px Manrope, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const lineH = 18 * scale * vr;
+  const padX = 10 * scale * hr;
+  const padY = 6 * scale * vr;
+  const boxW = Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2;
+  const boxH = lines.length * lineH + padY * 2;
+  const gap = 6 * vr;
+  let boxY = diff >= 0 ? top - gap - boxH : top + h + gap;
+  boxY = Math.min(Math.max(boxY, 2 * vr), bitmapSize.height - boxH - 2 * vr);
+  const boxX = Math.min(Math.max(midX - boxW / 2, 2 * hr), bitmapSize.width - boxW - 2 * hr);
+  ctx.fillStyle = c.box;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(boxX, boxY, boxW, boxH, 4 * hr);
+  else ctx.rect(boxX, boxY, boxW, boxH);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  lines.forEach((l, i) => ctx.fillText(l, boxX + boxW / 2, boxY + padY + lineH * (i + 0.5)));
+}
+
+// setas da medida (px de bitmap): vertical no meio da área e horizontal no meio da altura
+function paintArrows(ctx, c, { ax1, ax2, ay1, ay2, w, h, midX, midY, hr }) {
   ctx.strokeStyle = c.line;
   ctx.fillStyle = c.line;
   ctx.lineWidth = Math.max(1, hr);
@@ -90,27 +159,6 @@ export function paintMeasure(scope, x1, y1, x2, y2, { diff, lines }) {
     ctx.lineTo(ax2 - dir * head, midY + head * 0.7);
     ctx.fill();
   }
-
-  // etiqueta: acima da área quando sobe, abaixo quando cai (sem sair do painel)
-  ctx.font = `600 ${Math.round(12 * vr)}px Manrope, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const lineH = 18 * vr;
-  const padX = 10 * hr;
-  const padY = 6 * vr;
-  const boxW = Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2;
-  const boxH = lines.length * lineH + padY * 2;
-  const gap = 6 * vr;
-  let boxY = diff >= 0 ? top - gap - boxH : top + h + gap;
-  boxY = Math.min(Math.max(boxY, 2 * vr), bitmapSize.height - boxH - 2 * vr);
-  const boxX = Math.min(Math.max(midX - boxW / 2, 2 * hr), bitmapSize.width - boxW - 2 * hr);
-  ctx.fillStyle = c.box;
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(boxX, boxY, boxW, boxH, 4 * hr);
-  else ctx.rect(boxX, boxY, boxW, boxH);
-  ctx.fill();
-  ctx.fillStyle = "#fff";
-  lines.forEach((l, i) => ctx.fillText(l, boxX + boxW / 2, boxY + padY + lineH * (i + 0.5)));
 }
 
 /**
