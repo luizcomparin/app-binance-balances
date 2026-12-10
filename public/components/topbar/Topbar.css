@@ -58,3 +58,32 @@
 .refresh-btn.is-loading svg {
   animation: spin 1s linear infinite;
 }
+
+/* interruptor "Ao vivo": bolinha verde (conectado), âmbar pulsando (conectando/reconectando), cinza (desligado/pausado) */
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+
+.live-toggle.is-live .live-dot {
+  background: #52ffa8;
+  box-shadow: 0 0 6px rgba(82, 255, 168, 0.8);
+}
+
+.live-toggle.is-waiting .live-dot {
+  background: #f0b90b;
+  animation: live-pulse 1.2s ease-in-out infinite;
+}
+
+.live-toggle[aria-pressed="false"] {
+  opacity: 0.75;
+}
+
+@keyframes live-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}

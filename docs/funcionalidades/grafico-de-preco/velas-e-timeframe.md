@@ -30,6 +30,7 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 - As demais moedas usam o símbolo `<asset>USDT` (`quote: "USDT"`). Se não existir, usa `USDT<asset>` (**invertido**: `1/preço`, com máxima e mínima trocadas). Se nenhum existir, lança `"Não existe par X/USDT na Binance"`.
 - Com `interval` explícito (o caso usado pelo front): `/api/v3/klines?symbol&interval&limit&endTime=before-1`.
 - Modo compatível por `range`: `CHART_RANGES` (`7d, 30d, 90d, 1y, all`) ou personalizado `<n>[dmy]`, com até cerca de 500 pontos. Com `before`, 500 por página.
+- Cada linha vira ponto em `klineRowToPoint` (`server/lib/klines.js`, também usada pelo tempo real). Na página mais recente, a vela em andamento vem do stream quando o tempo real acompanha o par ([tempo-real](../tempo-real.md)).
 - Volume em USDT: `k[7]` (volume na moeda de cotação) ou, no par invertido e no USDT/BRL, `k[5]`.
 - `buyVolume` (compras agressivas, em USDT, para o CVD/Delta): `k[10]` (*taker buy* na cotação); no par invertido, `volume − k[9]`; no USDT/BRL, `k[9]` (USDT comprado).
 - Cache de 60 s por `símbolo:intervalo:limite:before`.

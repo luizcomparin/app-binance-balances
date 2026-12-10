@@ -6,6 +6,8 @@ import { CREDENTIAL_PATTERN, getApiKey, hasCredentials, saveCredentialsToEnv, se
 import { signedGetWith } from "../binance/client.js";
 import { clearTradesCache } from "../binance/account.js";
 import { clearCache } from "../lib/cache.js";
+import { clearWalletSnapshot } from "./wallet.js";
+import { clearPositionsSnapshot } from "./positions.js";
 
 const hintOf = (key) => (key ? `…${key.slice(-4)}` : null);
 
@@ -58,6 +60,8 @@ export async function changeApiKey(body) {
 	setCredentials(apiKey, apiSecret);
 	clearCache(); // dados guardados eram da chave anterior
 	clearTradesCache();
+	clearWalletSnapshot();
+	clearPositionsSnapshot();
 
 	return { status: apiKeyStatus(), warnings, persist: () => saveCredentialsToEnv(apiKey, apiSecret) };
 }

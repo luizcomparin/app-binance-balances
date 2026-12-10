@@ -3,6 +3,13 @@
 
 // Saldos carregados (detail = resposta de /balances)
 export const BALANCES_UPDATED = "balances:updated";
+// Tempo real: preços novos (detail = { wallet, positions, at }; `state` já atualizado). Até 1 vez por segundo:
+// só quem desenha preço/valor/P&L escuta (cards, faixa de ativos, Saldos, watchlist)
+export const PRICES_UPDATED = "prices:updated";
+// Tempo real: vela em andamento do gráfico aberto (detail = { asset, interval, point, closed })
+export const CANDLE_UPDATED = "candle:updated";
+// Tempo real: estado da conexão mudou (detail = "off" | "paused" | "connecting" | "live" | "reconnecting" | "idle")
+export const LIVE_STATUS = "live:status";
 // Posições/P&L mudaram de estado (carregando, carregadas ou com erro) — dados em `state`
 export const POSITIONS_UPDATED = "positions:updated";
 // Aba ativa mudou (detail = nome da aba, ex.: "price-chart")

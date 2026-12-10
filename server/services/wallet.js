@@ -1,21 +1,45 @@
 // Carteira (rota /balances): saldos em USDT, participação, variação de 24h e moedas sem cotação.
 import { getAccountBalances } from "../binance/account.js";
 import { getPriceInUSDT, getTickers24h } from "../binance/market.js";
+import { overlayLivePrices } from "../stream/marketStore.js";
 
 function sortByPercentage(rows) {
 	return rows.sort((a, b) => b.pct - a.pct);
 }
 
+// últimos saldos (não zerados) recebidos: o tempo real recalcula a carteira com eles a cada preço novo
+let lastBalances = null;
+const balanceListeners = new Set();
+
+// fn(balances, prices) a cada saldo novo (o tempo real ajusta os pares que acompanha)
+export function onWalletBalances(fn) {
+	balanceListeners.add(fn);
+}
+
+export const walletBalancesKnown = () => lastBalances !== null;
+
+// a chave da Binance mudou: os saldos guardados eram da outra conta
+export function clearWalletSnapshot() {
+	lastBalances = null;
+}
+
 export async function buildWalletData() {
-	const [balances, { prices: allPrices, openPrices }] = await Promise.all([
-		getAccountBalances(),
-		getTickers24h(),
-	]);
+	const [balances, tickers] = await Promise.all([getAccountBalances(), getTickers24h()]);
 
-	const nonZero = balances.filter(
-		(b) => Number(b.free) > 0 || Number(b.locked) > 0
-	);
+	lastBalances = balances.filter((b) => Number(b.free) > 0 || Number(b.locked) > 0);
+	for (const fn of balanceListeners) fn(lastBalances, tickers.prices);
 
+	const { prices, openPrices } = overlayLivePrices(tickers.prices, tickers.openPrices);
+	return computeWallet(lastBalances, prices, openPrices);
+}
+
+// Carteira com os últimos saldos e os preços dados (tempo real); null se os saldos nunca chegaram
+export function liveWallet(prices, openPrices) {
+	return lastBalances ? computeWallet(lastBalances, prices, openPrices) : null;
+}
+
+// Carteira (resposta de /balances) a partir dos saldos não zerados e dos mapas de cotação (SYMBOL -> preço)
+export function computeWallet(nonZero, allPrices, openPrices) {
 	const usdtBrlPrice = Number(allPrices.USDTBRL || 0);
 	const usdtBrlOpen = Number(openPrices.USDTBRL || 0);
 

@@ -2,7 +2,7 @@
 titulo: Referência da API local
 resumo: Todas as rotas HTTP do server, com parâmetros, validação, resposta, erros, serviço responsável e quem consome na página.
 arquivos: [server/routes.js, public/api/binance.js]
-rotas: [GET /settings/api-key, POST /settings/api-key, GET /settings/coinalyze-key, POST /settings/coinalyze-key, POST /cache/clear, GET /raw, GET /balances, GET /positions, GET /avg-buy-prices, GET /orders, GET /orders/:asset, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost, GET /executed-orders, GET /price-chart/:asset, GET /site, GET /site/:page]
+rotas: [GET /settings/api-key, POST /settings/api-key, GET /settings/coinalyze-key, POST /settings/coinalyze-key, POST /cache/clear, GET /raw, GET /balances, GET /positions, GET /avg-buy-prices, GET /orders, GET /orders/:asset, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost, GET /executed-orders, GET /price-chart/:asset, GET /live, GET /site, GET /site/:page]
 eventos: []
 storage: []
 ---
@@ -39,6 +39,7 @@ Todas as rotas estão em `server/routes.js`. Do lado da página, as funções co
 | `GET /mining-cost` | `buildMiningCost` | `fetchMiningCost` | PriceChartPanel (camada custo de mineração, só BTC) | 6 h |
 | `GET /executed-orders` | `buildExecutedOrders` | `fetchExecutedOrders` | ExecutedOrdersPanel, `chartData.loadMyOrders` | 15 s + trades |
 | `GET /price-chart/:asset` | `buildPriceChart` | `fetchKlines` | `chartData.getKlines` | 60 s |
+| `GET /live` (SSE) | `openLiveStream` (`services/live.js`) | — (`EventSource` em `core/live.js`) | core/live.js → `PRICES_UPDATED`, `CANDLE_UPDATED`, `LIVE_STATUS` | streams da Binance (`marketStore`, em memória) |
 | `GET /site`, `/site/:page` | `server.js` | — | navegador | — |
 
 ## Detalhes
@@ -74,7 +75,7 @@ JSON cru de `/api/v3/account` (saldos, permissões…). Não é usada pela pági
   assets: [{ asset, qty, priceUSDT, freeUSDT, lockedUSDT, totalUSDT, change24hPct, change24hUSDT, pct }], // ordenado por pct desc
   unpriced: [{ asset, qty }] }   // sem cotação: fora do total
 ```
-`usdt_brl_change_24h_pct` é a variação de 24h do par USDT/BRL (watchlist do gráfico de preço). Note o **snake_case** no nível de cima e o camelCase dentro de `assets`. Veja [carteira-e-cards](../funcionalidades/carteira-e-cards.md).
+`usdt_brl_change_24h_pct` é a variação de 24h do par USDT/BRL (watchlist do gráfico de preço). Os preços dos pares acompanhados pelo tempo real vêm do stream (`overlayLivePrices`), como no `/live`. Note o **snake_case** no nível de cima e o camelCase dentro de `assets`. Veja [carteira-e-cards](../funcionalidades/carteira-e-cards.md).
 
 ### `GET /positions`
 ```js
@@ -111,9 +112,17 @@ Parâmetros:
 - `interval=1h|4h|1d|1w|1M`, com `limit` opcional de 1 a 1000 (padrão 1000) e `before=<ms>` opcional (velas que terminam antes desse instante). Qualquer outro `interval` dá `400 "Intervalo inválido"`.
 - Compatibilidade: sem `interval`, `range=7d|30d|90d|1y|all` ou `<n>d|<n>m|<n>y` escolhe a vela. Com `before`, devolve 500 velas.
 
-Resposta: `{ asset, symbol, quote, interval, points: [{ time, open, high, low, close, volume, buyVolume }] }`. `quote` é a moeda dos preços: `"USDT"` ou, para `asset = USDT`, `"BRL"` (par `USDTBRL` como na Binance, sem inverter). O volume vem em USDT. `buyVolume` é a parte do volume que veio de compras agressivas da moeda (o *taker buy*), também em USDT, e alimenta o indicador CVD/Delta. No par invertido, vale `volume − USDT comprado`. Para moeda só com par `USDT<asset>`, o preço é invertido.
+Resposta: `{ asset, symbol, quote, interval, points: [{ time, open, high, low, close, volume, buyVolume }] }`. Na página mais recente (sem `before`), se o tempo real acompanha o par + vela, a última vela vem do stream. `quote` é a moeda dos preços: `"USDT"` ou, para `asset = USDT`, `"BRL"` (par `USDTBRL` como na Binance, sem inverter). O volume vem em USDT. `buyVolume` é a parte do volume que veio de compras agressivas da moeda (o *taker buy*), também em USDT, e alimenta o indicador CVD/Delta. No par invertido, vale `volume − USDT comprado`. Para moeda só com par `USDT<asset>`, o preço é invertido.
 
 Erro quando não existe par: `500 "Não existe par X/USDT na Binance"` (ou `"Não existe par USDT/BRL na Binance"`). Veja [velas-e-timeframe](../funcionalidades/grafico-de-preco/velas-e-timeframe.md).
+
+### `GET /live`
+Conexão **Server-Sent Events** (`text/event-stream`), aberta pela página com `EventSource`. Parâmetros opcionais: `chart=<moeda>&interval=1h|4h|1d|1w|1M` (com moeda inválida ou intervalo fora de `CHART_INTERVALS`, a conexão segue sem gráfico). Eventos:
+- `status`: `{ status: "connecting" | "live" | "reconnecting" | "off" }`. É o estado do stream da Binance; `"off"` = nada a acompanhar ainda (sem carteira).
+- `prices`: `{ wallet, positions, at }`. `wallet` tem o formato de `/balances` e `positions` o de `/positions` (ou `null` se o P&L nunca foi calculado), ambos recalculados com os preços ao vivo. No máximo 1 por segundo, só quando algum preço mudou.
+- `candle`: `{ asset, interval, point: { time, open, high, low, close, volume, buyVolume }, closed }`. É a vela em andamento do gráfico pedido, no formato dos `points` de `/price-chart`. No máximo 1 por segundo.
+
+Na conexão, o server manda logo o `status` e o estado atual (`prices` e `candle`, se já houver). Comentário de *keep-alive* a cada 15 s, `retry: 3000`. Veja [tempo-real](../funcionalidades/tempo-real.md).
 
 ### `GET /liquidation-map/:asset`
 `{ available: true, asset, symbol, multiplier, price, bucket, from, hours, ratios: { globalLongAccount, topLongPosition }, levels: [{ price, long, short }], segments: [{ p, s: "L"|"S", f, t|null, u }], calibration, leverage, model, generatedAt }`.

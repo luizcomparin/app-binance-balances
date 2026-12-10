@@ -76,6 +76,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [funcionalidades/simulacao-de-valorizacao.md](funcionalidades/simulacao-de-valorizacao.md): modal "Simular Valorização".
 - [funcionalidades/configuracoes.md](funcionalidades/configuracoes.md): modal Configurações (chaves Binance e Coinalyze).
 - [funcionalidades/abas-e-navegacao.md](funcionalidades/abas-e-navegacao.md): abas, URL `/site/<slug>`, Voltar/Avançar.
+- [funcionalidades/tempo-real.md](funcionalidades/tempo-real.md): tempo real (SSE `/live` + streams da Binance), interruptor "Ao vivo".
 
 **Gráfico de preço**
 - [grafico-de-preco/README.md](funcionalidades/grafico-de-preco/README.md): visão do módulo, `view`, `render()`, mapa de arquivos.
@@ -105,7 +106,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [sinais/calibracao.md](sinais/calibracao.md): varredura histórica que embasou a regra do placar; o que ficou em aberto.
 
 **Outros**
-- [decisoes.md](decisoes.md) · [debitos-tecnicos.md](debitos-tecnicos.md) · [backlog/ideias-futuras.md](backlog/ideias-futuras.md) · [historico/analise-2026-11-18.md](historico/analise-2026-11-18.md) (desatualizado)
+- [decisoes.md](decisoes.md) · [debitos-tecnicos.md](debitos-tecnicos.md) · [backlog/ideias-futuras.md](backlog/ideias-futuras.md) · [backlog/tempo-real.md](backlog/tempo-real.md) (plano e progresso do tempo real) · [historico/analise-2026-11-18.md](historico/analise-2026-11-18.md) (desatualizado)
 
 ## Arquivo → doc
 
@@ -123,6 +124,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `server/mempool/client.js` | [custo-de-mineracao](funcionalidades/grafico-de-preco/custo-de-mineracao.md), [integracoes-externas](referencia/integracoes-externas.md) |
 | `server/alternativeme/client.js` | [fear-and-greed](funcionalidades/grafico-de-preco/fear-and-greed.md), [integracoes-externas](referencia/integracoes-externas.md) |
 | `server/services/wallet.js` | [carteira-e-cards](funcionalidades/carteira-e-cards.md) |
+| `server/services/live.js`, `server/stream/*`, `server/lib/klines.js`, `server/lib/priceConversion.js` | [tempo-real](funcionalidades/tempo-real.md) |
 | `server/services/positions.js`, `positionMath.js`, `tradeHistory.js` | [saldos-e-pnl](funcionalidades/saldos-e-pnl.md) |
 | `server/services/openOrders.js` | [ordens-abertas](funcionalidades/ordens-abertas.md) |
 | `server/services/executedOrders.js` | [ordens-executadas](funcionalidades/ordens-executadas.md) |
@@ -138,6 +140,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `public/api/binance.js` | [api](referencia/api.md), [frontend](arquitetura/frontend.md) |
 | `public/core/state.js`, `events.js` | [eventos-e-estado](referencia/eventos-e-estado.md) |
 | `public/core/positions.js` | [saldos-e-pnl](funcionalidades/saldos-e-pnl.md) |
+| `public/core/live.js`, `wallet.js` | [tempo-real](funcionalidades/tempo-real.md) |
 | `public/core/format.js`, `sort.js`, `dom.js`, `base.css` | [convencoes](arquitetura/convencoes.md) |
 | `public/core/pairCombo.js` | [ordens-abertas](funcionalidades/ordens-abertas.md) |
 | `public/components/app/*` | [frontend](arquitetura/frontend.md) |

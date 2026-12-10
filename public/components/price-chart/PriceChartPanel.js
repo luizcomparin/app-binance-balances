@@ -8,9 +8,11 @@ import { parsePosition, POSITION_STORAGE_KEY, positionPrices, positionWindow, sa
 import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { BALANCES_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, TAB_CHANGED } from "../../core/events.js";
+import { BALANCES_UPDATED, CANDLE_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
+import { setLiveChart } from "../../core/live.js";
+import { mergeLivePoint } from "./liveCandle.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
-import { getKlines, KLINES_PAGE, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache } from "./chartData.js";
+import { getKlines, KLINES_PAGE, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
 import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimContext, updateSimAvailability } from "./buySimulator.js";
 import { initAssetPicker } from "./assetPicker.js";
@@ -1358,6 +1360,9 @@ export function initPriceChartPanel() {
     // aba aberta esperando os saldos para escolher a moeda inicial
     if (!view.asset && isTabActive(PANEL_TAB)) openInitialAsset(true);
   });
+  // tempo real: preços novos na lista; vela em andamento no gráfico
+  on(PRICES_UPDATED, () => watchlist.refresh());
+  on(CANDLE_UPDATED, onLiveCandle);
 
   const container = document.getElementById("priceChartContainer");
   const wrap = document.getElementById("price-chart-canvas-wrap");
@@ -1753,6 +1758,56 @@ export function openPriceChart(asset) {
   reloadOpenOrders(asset);
 }
 
+// ---------------------------------------------------------------------------
+// tempo real: vela em andamento (core/live.js → CANDLE_UPDATED)
+// ---------------------------------------------------------------------------
+
+// a vela e as médias andam a cada vela recebida (caminho rápido, chart.tick); o resto do gráfico (painéis,
+// sobreposições, "Preço atual") é refeito no máximo a cada LIVE_FULL_RENDER_MS e quando nasce uma vela nova
+const LIVE_FULL_RENDER_MS = 5000;
+let liveRenderTimer = null;
+let lastLiveRender = 0;
+let liveResyncing = false;
+
+function onLiveCandle({ asset, interval, point }) {
+  if (asset !== view.asset || interval !== view.interval || view.loading || !view.points?.length) return;
+  const merged = mergeLivePoint(view.points, point, INTERVAL_MS[interval]);
+  if (merged === "gap") return resyncLatest();
+  if (!merged) return;
+  const appended = merged.length > view.points.length;
+  view.points = merged;
+  if (!isOpen()) return; // aba escondida: o TAB_CHANGED redesenha tudo ao voltar
+  if (!chart?.tick(merged) || appended) {
+    fullLiveRender();
+    return;
+  }
+  if (!liveRenderTimer) {
+    liveRenderTimer = setTimeout(fullLiveRender, Math.max(0, lastLiveRender + LIVE_FULL_RENDER_MS - Date.now()));
+  }
+}
+
+function fullLiveRender() {
+  clearTimeout(liveRenderTimer);
+  liveRenderTimer = null;
+  lastLiveRender = Date.now();
+  if (!view.points || !isOpen() || view.loading) return;
+  render();
+  renderInfo();
+  setSimContext({ asset: view.asset, lastPrice: view.points.at(-1)?.close ?? null });
+}
+
+// faltaram velas entre as carregadas e a do stream (computador suspenso, aba escondida por muito tempo):
+// recarrega a página mais recente mantendo o trecho na tela
+function resyncLatest() {
+  if (liveResyncing) return;
+  liveResyncing = true;
+  invalidateLatestKlines(view.asset, view.interval);
+  const place = chart?.getPosition();
+  loadChart(place ? { position: { asset: view.asset, interval: view.interval, ...place } } : { keepWindow: true }).finally(() => {
+    liveResyncing = false;
+  });
+}
+
 // Botão Atualizar do topo: busca de novo, da moeda aberta, as ordens abertas, as executadas (pontos no
 // gráfico), as abas de histórico, as camadas ligadas e, com a aba visível, as velas (mantendo o trecho
 // que está na tela).
@@ -2012,6 +2067,7 @@ function renderInfo() {
  * position → volta para essa posição do gráfico (Atualizar; na primeira carga, a de antes do F5).
  */
 async function loadChart({ keepWindow = false, position = null } = {}) {
+  setLiveChart(view.asset, view.interval); // o tempo real passa a mandar a vela deste par + vela
   const firstLoad = !view.requestId;
   if (firstLoad) position = view.startPosition;
   view.shownPosition = null;

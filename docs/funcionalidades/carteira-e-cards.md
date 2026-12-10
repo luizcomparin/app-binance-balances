@@ -3,7 +3,7 @@ titulo: Carteira, cards do topo e faixa de ativos
 resumo: /balances calcula a carteira em USDT/BRL com variação de 24h; os cards fixos (total, USDT, BTC, XRP, ETH, Outros) e a faixa "Ativos" mostram o resultado.
 arquivos: [server/services/wallet.js, server/services/cacheReset.js, server/binance/market.js, server/binance/account.js, public/components/stats/StatGrid.js, public/components/stats/StatGrid.html, public/components/stats/StatGrid.css, public/components/asset-strip/AssetStrip.js, public/components/asset-strip/AssetStrip.html, public/components/asset-strip/AssetStrip.css, public/components/topbar/Topbar.html, public/components/topbar/Topbar.css, public/components/topbar/Topbar.js]
 rotas: [GET /balances, POST /cache/clear]
-eventos: [BALANCES_UPDATED]
+eventos: [BALANCES_UPDATED, PRICES_UPDATED, LIVE_STATUS]
 storage: []
 ---
 
@@ -11,7 +11,7 @@ storage: []
 
 ## O que faz
 
-- **Topbar:** título, o texto "Atualizado há X min", o botão **Atualizar**, o botão **Limpar cache**, "Simular Valorização" e ⚙ Configurações.
+- **Topbar:** título, o texto "Atualizado há X min", o interruptor **Ao vivo** (tempo real, ver [tempo-real](tempo-real.md)), o botão **Atualizar**, o botão **Limpar cache**, "Simular Valorização" e ⚙ Configurações.
   - **Atualizar** recarrega de uma vez tudo o que a tela mostra: carteira + P&L, ordens abertas, ordens executadas (se a aba já foi aberta) e, no gráfico de preço, a moeda aberta (ordens abertas, pontos das ordens executadas, aba de histórico visível, as camadas ligadas em ⚙ (faixa estatística, compra mensal fixa, mapa de liquidação, dados de futuros e liquidações) e, com a aba na tela, as velas mantendo o trecho visível).
   - **Limpar cache** apaga o cache do server (`POST /cache/clear`: cache curto + nova sincronização dos pares com trades) e recarrega a página, o que zera também todos os caches da página (velas, camadas, sinais). Tudo volta a ser buscado na Binance; aba, moeda e camadas continuam como estavam (URL e `localStorage`). Durante o pedido o botão mostra "Limpando..."; se falhar, aparece um alerta e o botão volta. Detalhes em [cache.md](../referencia/cache.md).
   - "Atualizado há X min" mostra quando a carteira chegou pela última vez (boot, Atualizar ou recarga depois de salvar a chave). O texto é refeito a cada 30 s, e o horário exato fica no `title`.
@@ -27,7 +27,8 @@ storage: []
   - `refreshAll()` chama em paralelo `loadBalances()`, `loadOrders()`, `refreshExecutedOrders()` (ExecutedOrdersPanel) e `refreshPriceChart()` (PriceChartPanel). Enquanto roda, o botão fica desabilitado com o ícone girando; cliques repetidos esperam a mesma atualização.
   - `refreshPriceChart()` descarta o cache do cliente da moeda (`invalidateAssetCache` em `chartData.js`, `reloadHistory`/`reloadTrades` nas tabelas) antes de buscar de novo. O cache curto do server continua valendo (ver [decisoes](../decisoes.md)).
 - "Simular Valorização" usa `onclick` → `window.openSimulationDialog`. O botão `#settings-btn` é ligado pelo `SettingsModal.js`.
-- `StatGrid.js` → `initStatGrid()` escuta `BALANCES_UPDATED` → `renderStatCards(data)`.
+- `StatGrid.js` → `initStatGrid()` escuta `BALANCES_UPDATED` → `renderStatCards(data)`, e `PRICES_UPDATED` (tempo real) → `renderStatCards(wallet)`. O AssetStrip faz o mesmo com `renderAssetStrip`.
+- `Topbar.js` também liga `#live-toggle` a `setLiveEnabled` (`core/live.js`) e escuta `LIVE_STATUS` → `renderLiveToggle(status)`.
   - A constante `FIXED_CARD_ASSETS = ["USDT", "BTC", "XRP", "ETH"]` é **intencional** (ver [decisoes](../decisoes.md)).
   - Ids: `#total-balance`, `#total-brl`, `#total-change-24h` e, para cada moeda, `#<moeda>-percent|usdt|brl|change-24h` (em minúsculas), além de `#others-*`.
   - Os 24h de "Outros" são recalculados no front como (Σ variação) ÷ (Σ valor de 24h atrás).

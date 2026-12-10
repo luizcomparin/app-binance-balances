@@ -3,6 +3,8 @@
 import { cached } from "../lib/cache.js";
 import { publicGet } from "../binance/client.js";
 import { getAllPrices } from "../binance/market.js";
+import { liveCandle } from "../stream/marketStore.js";
+import { klineRowToPoint, mergeLivePoint } from "../lib/klines.js";
 
 const CHART_RANGES = {
 	"7d": { interval: "1h", limit: 168 },
@@ -56,22 +58,8 @@ export async function buildPriceChart(asset, { range = "30d", interval = null, l
 			? { interval: base.interval, limit: OLDER_PAGE_LIMIT }
 			: base;
 	const endParam = before ? `&endTime=${before - 1}` : "";
-	const prices = await getAllPrices();
-
-	let symbol = `${asset}USDT`;
-	let inverted = false;
-	// USDT é visto como USDT/BRL, o par como existe na Binance (preço do dólar em reais, sem inverter)
-	const usdtQuoted = asset === "USDT";
-	if (usdtQuoted) {
-		symbol = USDT_CHART_SYMBOL;
-		if (!prices[symbol]) throw new Error("Não existe par USDT/BRL na Binance");
-	} else if (!prices[symbol]) {
-		if (!prices[`USDT${asset}`]) throw new Error(`Não existe par ${asset}/USDT na Binance`);
-		symbol = `USDT${asset}`;
-		inverted = true;
-	}
-
-	return cached(`chart:${symbol}:${config.interval}:${config.limit}:${before || ""}`, 60 * 1000, async () => {
+	const { symbol, inverted, usdtQuoted } = await resolveChartSymbol(asset);
+	const page = await cached(`chart:${symbol}:${config.interval}:${config.limit}:${before || ""}`, 60 * 1000, async () => {
 		const rows = await publicGet(
 			`/api/v3/klines?symbol=${symbol}&interval=${config.interval}&limit=${config.limit}${endParam}`
 		);
@@ -81,24 +69,26 @@ export async function buildPriceChart(asset, { range = "30d", interval = null, l
 			symbol,
 			quote: usdtQuoted ? "BRL" : "USDT",
 			interval: config.interval,
-			points: rows.map((k) => {
-				const [open, high, low, close] = [k[1], k[2], k[3], k[4]].map(Number);
-				// volume negociado em USDT: volume da moeda de cotação (k[7]); no par invertido e no USDT/BRL o USDT
-				// é a base (k[5])
-				const volume = Number(inverted || usdtQuoted ? k[5] : k[7]) || 0;
-				// volume das compras agressivas (a mercado) da moeda, em USDT (indicador CVD/Delta): é o "taker buy"
-				// da cotação (k[10]); no par invertido, comprar USDT é vender a moeda, então é o resto do volume (k[9] = USDT comprado);
-				// no USDT/BRL a moeda é o próprio USDT (k[9])
-				const buyVolume = usdtQuoted
-					? Number(k[9]) || 0
-					: inverted
-						? Math.max(0, volume - (Number(k[9]) || 0))
-						: Number(k[10]) || 0;
-				if (!inverted) return { time: k[0], open, high, low, close, volume, buyVolume };
-				// par invertido (USDT/X): 1/preço — máxima e mínima trocam de lugar
-				const inv = (v) => (v ? 1 / v : 0);
-				return { time: k[0], open: inv(open), high: inv(low), low: inv(high), close: inv(close), volume, buyVolume };
-			}),
+			points: rows.map((k) => klineRowToPoint(k, { inverted, usdtQuoted })),
 		};
 	});
+	if (before) return page;
+	// página mais recente: a vela em andamento vem do stream, quando ele acompanha o par (foto = tempo real)
+	const live = liveCandle(symbol, config.interval);
+	if (!live) return page;
+	const points = mergeLivePoint(page.points, klineRowToPoint(live.row, { inverted, usdtQuoted }));
+	return points ? { ...page, points } : page;
+}
+
+// Par do gráfico de uma moeda: XUSDT; sem ele, USDTX invertido (1/preço); o USDT é visto como USDT/BRL
+export async function resolveChartSymbol(asset) {
+	const prices = await getAllPrices();
+	// USDT é visto como USDT/BRL, o par como existe na Binance (preço do dólar em reais, sem inverter)
+	if (asset === "USDT") {
+		if (!prices[USDT_CHART_SYMBOL]) throw new Error("Não existe par USDT/BRL na Binance");
+		return { symbol: USDT_CHART_SYMBOL, inverted: false, usdtQuoted: true };
+	}
+	if (prices[`${asset}USDT`]) return { symbol: `${asset}USDT`, inverted: false, usdtQuoted: false };
+	if (!prices[`USDT${asset}`]) throw new Error(`Não existe par ${asset}/USDT na Binance`);
+	return { symbol: `USDT${asset}`, inverted: true, usdtQuoted: false };
 }

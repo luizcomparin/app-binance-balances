@@ -21,6 +21,10 @@ export async function getTickers24h() {
 	return cached("tickers24h", SHORT_CACHE_MS, fetchTickers24h);
 }
 
+// último ticker 24h recebido (base dos preços ao vivo: os pares sem stream ficam com o valor dele)
+let lastTickers = null;
+export const lastTickers24h = () => lastTickers;
+
 async function fetchTickers24h() {
 	const list = await publicGet("/api/v3/ticker/24hr?type=MINI");
 	const prices = {};
@@ -29,36 +33,12 @@ async function fetchTickers24h() {
 		prices[t.symbol] = Number(t.lastPrice);
 		openPrices[t.symbol] = Number(t.openPrice);
 	}
-	return { prices, openPrices };
+	lastTickers = { prices, openPrices };
+	return lastTickers;
 }
 
-// Moedas usadas como "ponte" quando não existe par direto com USDT
-const BRIDGE_QUOTES = ["BTC", "ETH", "BNB", "FDUSD", "USDC"];
-
-// Converte 1 unidade de `asset` para USDT usando o mapa de cotações.
-// Ordem: par direto (XUSDT) → par invertido (USDTX, ex.: BRL) → via moeda ponte
-// (X/BTC * BTC/USDT) → ativos do Simple Earn (LDBTC → BTC). Retorna null se não achar.
-export function getPriceInUSDT(asset, prices) {
-	if (asset === "USDT") return 1;
-
-	if (prices[`${asset}USDT`]) return prices[`${asset}USDT`];
-	if (prices[`USDT${asset}`]) return 1 / prices[`USDT${asset}`];
-
-	for (const quote of BRIDGE_QUOTES) {
-		const pairPrice = prices[`${asset}${quote}`];
-		const quoteUSDT = prices[`${quote}USDT`];
-		if (pairPrice && quoteUSDT) return pairPrice * quoteUSDT;
-	}
-
-	if (asset.startsWith("LD") && asset.length > 2) {
-		return getPriceInUSDT(asset.slice(2), prices);
-	}
-
-	// stablecoin descontinuada, sem pares ativos
-	if (asset === "BUSD") return 1;
-
-	return null;
-}
+// conversão para USDT (funções puras, em server/lib/priceConversion.js)
+export { getPriceInUSDT, priceSymbolsInUSDT } from "../lib/priceConversion.js";
 
 // Mapa symbol → { baseAsset, quoteAsset }, com cache (exchangeInfo é pesado)
 const SYMBOL_INFO_TTL_MS = 6 * 60 * 60 * 1000;

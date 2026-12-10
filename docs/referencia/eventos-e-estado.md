@@ -3,7 +3,7 @@ titulo: Eventos e estado compartilhado do front
 resumo: Campos de core/state.js e eventos de core/events.js, com quem escreve, quem emite e quem escuta.
 arquivos: [public/core/state.js, public/core/events.js]
 rotas: []
-eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED]
+eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, CANDLE_UPDATED, LIVE_STATUS]
 storage: []
 ---
 
@@ -15,11 +15,11 @@ storage: []
 
 | Campo | Escrito por | Lido por | Conteúdo |
 |---|---|---|---|
-| `currentAssets` | `BalancesPanel.loadBalances` / `mergePositions` | StatGrid (indireto), Simulação, orderSimulation, watchlist, assetPicker, PriceChartPanel (`defaultAsset`) | `assets` de `/balances`, com os campos de posição mesclados (`avgBuyPriceUSDT`, `unrealizedPnlUSDT`…) |
-| `usdtBrlPrice` | `loadBalances` | StatGrid, AssetStrip, ChartsPanel, BalancesPanel | Cotação USDT→BRL (0 se não houver) |
-| `usdtBrlChange24hPct` | `loadBalances` | watchlist do gráfico de preço | Variação de 24h do par USDT/BRL (null se não houver) |
-| `positions` | `core/positions.js` | BalancesPanel, pnlCharts, PriceChartPanel, buySimulator | `positions` de `/positions` (mapa por moeda) |
-| `positionsTotals` | `core/positions.js` | BalancesPanel (resumo de P&L) | `totals` de `/positions` |
+| `currentAssets` | `core/wallet.applyWalletData` (foto, via `BalancesPanel.loadBalances`, e tempo real, via `core/live.js`) / `mergePositions` | StatGrid (indireto), Simulação, orderSimulation, watchlist, assetPicker, PriceChartPanel (`defaultAsset`) | `assets` de `/balances`, com os campos de posição mesclados (`avgBuyPriceUSDT`, `unrealizedPnlUSDT`…) |
+| `usdtBrlPrice` | `core/wallet.applyWalletData` | StatGrid, AssetStrip, ChartsPanel, BalancesPanel | Cotação USDT→BRL (0 se não houver) |
+| `usdtBrlChange24hPct` | `core/wallet.applyWalletData` | watchlist do gráfico de preço | Variação de 24h do par USDT/BRL (null se não houver) |
+| `positions` | `core/positions.js` (e `core/wallet.applyLivePrices`, reprecificadas pelo tempo real) | BalancesPanel, pnlCharts, PriceChartPanel, buySimulator | `positions` de `/positions` (mapa por moeda) |
+| `positionsTotals` | `core/positions.js` (e `core/wallet.applyLivePrices`) | BalancesPanel (resumo de P&L) | `totals` de `/positions` |
 | `positionsLoading` | `core/positions.js` | BalancesPanel, pnlCharts, PriceChartPanel, buySimulator | `true` enquanto `/positions` carrega |
 | `positionsError` | `core/positions.js` | BalancesPanel, pnlCharts | Mensagem de erro ou `null` |
 | `positionsFailedPairs` | `core/positions.js` | BalancesPanel | `errors.length` de `/positions` |
@@ -44,6 +44,9 @@ Os componentes também guardam estado **próprio**, que não fica em `state`:
 | `BALANCES_UPDATED` | `balances:updated` | resposta de `/balances` | `BalancesPanel.loadBalances` | StatGrid, AssetStrip, ChartsPanel (rosca e barras), orderSimulation, PriceChartPanel (watchlist + moeda inicial) |
 | `POSITIONS_UPDATED` | `positions:updated` | — (lê `state`) | `core/positions.loadPositions` (no início, com `loading=true`, e no fim) | BalancesPanel, pnlCharts, PriceChartPanel |
 | `TAB_CHANGED` | `tab:changed` | nome da aba (`"price-chart"`, `"charts"`, `"balances"`, `"orders"`, `"executed"`) | `Tabs.showTab` (só quando muda) | ExecutedOrdersPanel (carga preguiçosa), PriceChartPanel |
+| `PRICES_UPDATED` | `prices:updated` | `{ wallet, positions, at }` do `/live` (`state` já atualizado) | `core/live.js` (até 1 por segundo) | StatGrid, AssetStrip, BalancesPanel, PriceChartPanel (watchlist) |
+| `CANDLE_UPDATED` | `candle:updated` | `{ asset, interval, point, closed }` | `core/live.js` | PriceChartPanel (`onLiveCandle`) |
+| `LIVE_STATUS` | `live:status` | `"off"`, `"paused"`, `"connecting"`, `"live"`, `"reconnecting"` ou `"idle"` | `core/live.js` (só quando muda) | Topbar (`renderLiveToggle`) |
 | `COINALYZE_KEY_CHANGED` | `coinalyze-key:changed` | — | SettingsModal (salvou ou removeu a chave da Coinalyze) | PriceChartPanel (`reloadLiquidations`: painel, camada sobre o gráfico e mapa de liquidação); signalsPanel (limpa o cache de liquidações e recalcula os sinais) |
 
 ## Chamadas diretas entre componentes

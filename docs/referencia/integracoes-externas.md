@@ -1,7 +1,7 @@
 ---
 titulo: Integrações externas
 resumo: Endpoints da Binance spot, Binance Futures, Coinalyze e Alternative.me usados, limites, tratamento de erros e bibliotecas de CDN.
-arquivos: [server/lib/rateLimit.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, public/index.html]
+arquivos: [server/lib/rateLimit.js, server/stream/streamClient.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, public/index.html]
 rotas: []
 eventos: []
 storage: []
@@ -36,6 +36,20 @@ A operação mais cara é a primeira carga de `/positions`: um `myTrades` para c
 **Moedas de cotação consideradas para trades** (`PNL_QUOTES` em `tradeHistory.js`): `USDT, FDUSD, USDC, BUSD, BRL, BTC, ETH, BNB`. Trades em outras cotações (EUR, TRY…) não entram no P&L.
 
 **Erros comuns da Binance** (mapeados para mensagem amigável em `apiKeySettings.js`): `-2015`, `-2014` e `-1022` (chave, permissão ou IP).
+
+## Binance WebSocket (streams públicos)
+
+Usado pelo tempo real ([tempo-real](../funcionalidades/tempo-real.md)). É gratuito, não pede chave e **não consome o peso** da API REST. O cliente fica em `server/stream/streamClient.js` (`createStreamClient`) e usa o `WebSocket` nativo do Node 22, sem dependência nova. Nunca abra WebSocket da Binance fora dele.
+
+- **Endpoint:** `wss://stream.binance.com:9443/stream` (streams combinados: cada mensagem vem como `{ stream, data }`). Assinatura dinâmica com `{"method":"SUBSCRIBE"|"UNSUBSCRIBE","params":[...],"id":n}`.
+- **Limites da Binance:** 5 mensagens enviadas por segundo por conexão (o cliente manda no máximo 1 a cada 250 ms), 1024 streams por conexão (`MAX_STREAMS`), 300 conexões a cada 5 min por IP (o app usa uma), conexão encerrada pela Binance com 24 h (o cliente renova com 23 h). Os pings da Binance são respondidos pelo próprio WebSocket do Node.
+- **Reconexão:** espera de 1 s, 2 s, 4 s… até 30 s (`reconnectDelay`), reassinando tudo.
+- **Só enquanto houver página conectada** em `/live`; sem página, a conexão fecha.
+
+| Stream | Frequência | Usado em |
+|---|---|---|
+| `<par>@miniTicker` | ~1 s | preços e 24h da carteira (pares de `priceSymbolsInUSDT`) e USDT/BRL |
+| `<par>@kline_<1h\|4h\|1d\|1w\|1M>` | ~2 s | vela em andamento do gráfico aberto |
 
 ## Binance Futures USDⓈ-M (`https://fapi.binance.com`)
 

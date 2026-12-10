@@ -46,12 +46,13 @@ server/
   coinalyze/client.js      GET autenticado na Coinalyze
   alternativeme/client.js  GET público na Alternative.me (Fear & Greed Index)
   mempool/client.js        GET público na mempool.space (hashrate da rede Bitcoin)
+  stream/                  WebSocket com os streams públicos da Binance (tempo real) e o estado de mercado ao vivo
   services/*.js            uma regra de negócio por arquivo (wallet, positions, priceChart...)
 public/
   index.html / index.js    página única; index.js faz o boot e expõe funções em window.*
   index.css                só @import dos CSS dos componentes
   api/binance.js           todas as chamadas do front à API local
-  core/                    state, eventos, formatação, ordenação, pairCombo, carga de posições
+  core/                    state, eventos, formatação, ordenação, pairCombo, carga de posições, carteira e tempo real (live.js)
   components/<nome>/       cada componente = <Nome>.html + .css + .js
   components/price-chart/  gráfico de preço (o maior módulo; ver docs/funcionalidades/grafico-de-preco)
 test/                      testes das funções puras (server/ e public/), rodados por npm test
@@ -80,6 +81,7 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Aba Ordens Executadas | [funcionalidades/ordens-executadas.md](docs/funcionalidades/ordens-executadas.md) | `services/executedOrders.js`, `ExecutedOrdersPanel` |
 | Simular Valorização (modal) | [funcionalidades/simulacao-de-valorizacao.md](docs/funcionalidades/simulacao-de-valorizacao.md) | `SimulationModal` |
 | Configurações (chaves Binance/Coinalyze) | [funcionalidades/configuracoes.md](docs/funcionalidades/configuracoes.md) | `services/*KeySettings.js`, `SettingsModal` |
+| **Tempo real** (preços, P&L e vela do gráfico ao vivo; interruptor "Ao vivo"; plano em [backlog/tempo-real.md](docs/backlog/tempo-real.md)) | [funcionalidades/tempo-real.md](docs/funcionalidades/tempo-real.md) | `services/live.js`, `stream/*`, `core/live.js`, `core/wallet.js` |
 | Navegação por abas e URL | [funcionalidades/abas-e-navegacao.md](docs/funcionalidades/abas-e-navegacao.md) | `components/tabs/Tabs.js`, `server.js` |
 | **Gráfico de preço** (visão geral e mapa dos ~25 arquivos) | [funcionalidades/grafico-de-preco/README.md](docs/funcionalidades/grafico-de-preco/README.md) | `components/price-chart/**` |
 | Velas, período, tamanho de vela, histórico antigo | [grafico-de-preco/velas-e-timeframe.md](docs/funcionalidades/grafico-de-preco/velas-e-timeframe.md) | `services/priceChart.js`, `timeframe.js`, `chartData.js` |
@@ -112,7 +114,7 @@ Para achar o doc de um arquivo específico, faça um grep pelo caminho: `grep -r
 1. **Escopo estrito.** Faça só o que foi pedido. Não refatore, não "melhore" e não corrija nada fora do pedido. Débitos encontrados vão para [debitos-tecnicos.md](docs/debitos-tecnicos.md), não para o código. Antes de mudar algo que parece errado, veja [decisoes.md](docs/decisoes.md). Os cards fixos USDT/BTC/XRP/ETH, por exemplo, são intencionais.
 2. **Nunca leia, exiba, copie ou commite o `.env`.** Ele tem as chaves reais da conta. O `.gitignore` já o exclui. Use `.env.example` como referência.
 3. **Só leitura na Binance.** O app nunca cria, cancela ou altera ordens, e assim deve continuar. Não adicione chamadas que não sejam GET a endpoints de leitura.
-4. **Respeite os limites das APIs.** Toda chamada à Binance spot passa por `publicGet`/`signedGet` (em `server/binance/client.js`), que controlam o peso. A fapi passa por `fapiGet`, a Coinalyze por `coinalyzeGet`, a Alternative.me por `alternativeGet` e a mempool.space por `mempoolGet`, que usam `server/lib/rateLimit.js`. Nunca chame essas APIs com `fetch` direto. Novas chamadas caras precisam de cache (`cached`). Veja [integracoes-externas.md](docs/referencia/integracoes-externas.md).
+4. **Respeite os limites das APIs.** Toda chamada à Binance spot passa por `publicGet`/`signedGet` (em `server/binance/client.js`), que controlam o peso. A fapi passa por `fapiGet`, a Coinalyze por `coinalyzeGet`, a Alternative.me por `alternativeGet` e a mempool.space por `mempoolGet`, que usam `server/lib/rateLimit.js`. Os streams WebSocket da Binance passam por `createStreamClient` (`server/stream/streamClient.js`). Nunca chame essas APIs com `fetch` ou `WebSocket` direto. Novas chamadas caras precisam de cache (`cached`). Veja [integracoes-externas.md](docs/referencia/integracoes-externas.md).
 5. **Mudança que atravessa front e server:** atualize os dois lados *e* os dois docs de referência ([api.md](docs/referencia/api.md) e o doc da funcionalidade).
 6. **PT-BR** em comentários, textos de interface, mensagens de erro e documentação. Os nomes de código seguem em inglês, como já são.
 7. **Rode `npm test`** depois de mexer em regra de negócio (custo médio, timeframe, volatilidade, DCA, indicadores, simulador, formatação, cache, limitador). Funções puras novas ganham testes em `test/` (ver [convencoes.md](docs/arquitetura/convencoes.md#testes)). Não há build, e a interface não tem testes: verifique manualmente com `npm run dev`, abrindo a aba afetada e seguindo a seção "Como verificar" do doc da funcionalidade. Diga explicitamente o que foi e o que não foi verificado.

@@ -79,6 +79,11 @@ export async function loadOpenOrders(asset) {
 
 // Botão Atualizar do topo: descarta o cache do cliente da moeda (velas mais recentes e ordens abertas)
 // e das suas ordens executadas. Páginas antigas de velas ficam, porque não mudam mais.
+// Só a página mais recente de velas de uma moeda + vela (tempo real: faltaram velas, recarrega)
+export function invalidateLatestKlines(asset, interval) {
+  chartCache.delete(`${asset}|${interval}|`);
+}
+
 export function invalidateAssetCache(asset) {
   for (const key of chartCache.keys()) {
     if (key.startsWith(`${asset}|`) && key.endsWith("|")) chartCache.delete(key);

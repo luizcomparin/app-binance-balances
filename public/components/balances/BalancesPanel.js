@@ -1,13 +1,15 @@
 // Aba "Saldos por moeda": tabela de saldos com preço médio/P&L e o resumo de P&L do cabeçalho.
 // Carrega /balances e avisa os outros componentes (cards, gráficos, faixa de ativos, simulação)
-// com BALANCES_UPDATED; o P&L chega depois, via POSITIONS_UPDATED.
+// com BALANCES_UPDATED; o P&L chega depois, via POSITIONS_UPDATED. No tempo real, PRICES_UPDATED redesenha
+// preço, valor e P&L (o `state` já vem atualizado por core/live.js).
 import { fetchBalances } from "../../api/binance.js";
 import { escapeHtml } from "../../core/dom.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty, formatSigned, signClass } from "../../core/format.js";
 import { toggleSort, compareValues } from "../../core/sort.js";
-import { BALANCES_UPDATED, emit, on, POSITIONS_UPDATED } from "../../core/events.js";
+import { BALANCES_UPDATED, emit, on, POSITIONS_UPDATED, PRICES_UPDATED } from "../../core/events.js";
 import { loadPositions } from "../../core/positions.js";
+import { applyWalletData, mergePositions } from "../../core/wallet.js";
 
 const BALANCE_COLUMNS = 12;
 // abaixo disso, parte relevante da quantidade não veio de trades (depósito, Convert, Earn...)
@@ -17,6 +19,10 @@ const SIMPLE_VIEW_KEY = "balances-simple-view";
 
 export function initBalancesPanel() {
   on(POSITIONS_UPDATED, onPositionsUpdated);
+  on(PRICES_UPDATED, () => {
+    renderBalances();
+    renderPnlSummary();
+  });
   initSimpleView();
 }
 
@@ -54,10 +60,7 @@ export async function loadBalances() {
   try {
     const data = await fetchBalances(); // erro da API vira exceção (getJson)
 
-    state.usdtBrlPrice = Number(data.usdt_brl_price || 0);
-    state.usdtBrlChange24hPct = data.usdt_brl_change_24h_pct ?? null;
-    state.currentAssets = data.assets.slice();
-    mergePositions();
+    applyWalletData(data);
 
     renderBalances();
     renderUnpricedNote(data.unpriced);
@@ -103,23 +106,6 @@ function renderPositionsStatus() {
     : failed
       ? `P&L calculado, mas ${failed} par(es) falharam ao buscar trades.`
       : "";
-}
-
-// Junta os dados de /positions em cada linha de saldo (para exibir e ordenar)
-function mergePositions() {
-  state.currentAssets = state.currentAssets.map((asset) => {
-    const p = state.positions[asset.asset];
-    return {
-      ...asset,
-      avgBuyPriceUSDT: p?.avgBuyPriceUSDT ?? null,
-      costBasisUSDT: p?.costBasisUSDT ?? null,
-      unrealizedPnlUSDT: p?.unrealizedPnlUSDT ?? null,
-      unrealizedPnlPct: p?.unrealizedPnlPct ?? null,
-      realizedPnlUSDT: p ? p.realizedPnlUSDT : null,
-      coverage: p?.coverage ?? null,
-      tradesCount: p?.tradesCount ?? null,
-    };
-  });
 }
 
 function setPnlSummaryLoading(isLoading) {

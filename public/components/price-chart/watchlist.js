@@ -105,6 +105,8 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
 
   function render() {
     if (panel.hidden) return;
+    // tempo real redesenha a cada segundo: não no meio de um arraste nem com o seletor de cor aberto
+    if (dragged || list.contains(document.activeElement)) return;
     const list_ = items();
     if (!list_.length) {
       list.innerHTML = `<li class="wl-empty">${state.currentAssets.length ? "Nenhuma moeda na carteira" : "Saldos ainda carregando..."}</li>`;
@@ -158,6 +160,7 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
     if (!e.target.matches(".wl-color")) return;
     colors[e.target.closest(".wl-item").dataset.asset] = e.target.value;
     saveColors();
+    e.target.blur(); // cor escolhida: a lista volta a ser redesenhada pelo tempo real
   });
   list.addEventListener("contextmenu", (e) => {
     const flag = e.target.closest(".wl-flag");
@@ -203,6 +206,7 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
     assets.splice(assets.indexOf(target) + (after ? 1 : 0), 0, dragged);
     order = assets;
     write(ORDER_KEY, JSON.stringify(order));
+    dragged = null; // antes do render, que não redesenha no meio de um arraste
     render();
   });
 

@@ -4,7 +4,7 @@ resumo: Todas as preferências da página salvas no navegador, com formato, padr
 arquivos: []
 rotas: []
 eventos: []
-storage: [balances-simple-view, ordersOpenPairs, walletBarSort, pnlChartSort, costChartSort, priceChartAsset, priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval, priceChartPosition, priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceChartLegendHidden, priceChartProjectedAvg, priceChartSimulator, priceChartStats, priceChartStatsDays, priceChartDca, priceChartLiquidation, priceChartLiqMapSettings, priceChartMaProjection, priceChartMaProjectionSettings, priceChartFuturesOi, priceChartFuturesLs, priceChartFuturesFunding, priceChartFutures, priceChartRealLiquidations, priceChartLiqBubbles, priceChartLiqBubblesStyle, priceChartLiqBubblesSource, priceChartLiqBubblesMin, priceChartLiqBubblesTop, priceChartLiqPane, priceChartOrdersTab, priceChartIndicators, priceChartMovingAverages, priceChartIndicatorsVisible, priceChartVolumeAverages, priceChartVolumePane, priceChartCvdPane, priceChartCvd, priceChartRsiPane, priceChartRsi, priceChartMacdPane, priceChartMacd, priceChartWatchlistOrder, priceChartWatchlistOpen, priceChartWatchlistColors, priceChartPaneHeights, priceChartDrawingStyles, price-chart-drawings, price-chart-drawings-visible, price-chart-draw-toolbar, priceChartTemplates]
+storage: [liveMode, balances-simple-view, ordersOpenPairs, walletBarSort, pnlChartSort, costChartSort, priceChartAsset, priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval, priceChartPosition, priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceChartLegendHidden, priceChartProjectedAvg, priceChartSimulator, priceChartStats, priceChartStatsDays, priceChartDca, priceChartLiquidation, priceChartLiqMapSettings, priceChartMaProjection, priceChartMaProjectionSettings, priceChartFuturesOi, priceChartFuturesLs, priceChartFuturesFunding, priceChartFutures, priceChartRealLiquidations, priceChartLiqBubbles, priceChartLiqBubblesStyle, priceChartLiqBubblesSource, priceChartLiqBubblesMin, priceChartLiqBubblesTop, priceChartLiqPane, priceChartOrdersTab, priceChartIndicators, priceChartMovingAverages, priceChartIndicatorsVisible, priceChartVolumeAverages, priceChartVolumePane, priceChartCvdPane, priceChartCvd, priceChartRsiPane, priceChartRsi, priceChartMacdPane, priceChartMacd, priceChartWatchlistOrder, priceChartWatchlistOpen, priceChartWatchlistColors, priceChartPaneHeights, priceChartDrawingStyles, price-chart-drawings, price-chart-drawings-visible, price-chart-draw-toolbar, priceChartTemplates]
 ---
 
 # `localStorage`
@@ -15,6 +15,7 @@ O padrão de nomes é **inconsistente**: há chaves em `camelCase` (`priceChartX
 
 | Chave | Formato | Padrão | Dono | Para quê |
 |---|---|---|---|---|
+| `liveMode` | `"1"`/`"0"` | ligado | `core/live.js` | Interruptor "Ao vivo" do topo (tempo real) |
 | `balances-simple-view` | `"1"`/`"0"` | desligada | `balances/BalancesPanel.js` | "Visão simplificada" da tabela de saldos |
 | `ordersOpenPairs` | JSON `string[]` | `[]` | `orders/OrdersPanel.js` | Pares expandidos em Ordens Abertas |
 | `walletBarSort` | `usdt·pctDesc·pctAsc` | `usdt` | `charts/ChartsPanel.js` | Ordem do gráfico "Valores (USDT)" (valor em USDT ou % de valorização) |

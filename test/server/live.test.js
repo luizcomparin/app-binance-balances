@@ -1,0 +1,104 @@
+// Tempo real no server: cliente de streams (server/stream/streamClient.js), estado de mercado
+// (server/stream/marketStore.js), velas (server/lib/klines.js) e pares da conversão (server/lib/priceConversion.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { diffStreams, reconnectDelay } from "../../server/stream/streamClient.js";
+import {
+	clearMarketStore,
+	klineToRow,
+	LIVE_FRESH_MS,
+	liveCandle,
+	overlayLivePrices,
+	parseKline,
+	parseMiniTicker,
+	setCandle,
+	setTicker,
+} from "../../server/stream/marketStore.js";
+import { klineRowToPoint, mergeLivePoint } from "../../server/lib/klines.js";
+import { getPriceInUSDT, priceSymbolsInUSDT } from "../../server/lib/priceConversion.js";
+
+test("reconnectDelay: 1 s, 2 s, 4 s... até 30 s", () => {
+	assert.deepEqual([0, 1, 2, 3, 4, 5, 10].map(reconnectDelay), [1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+});
+
+test("diffStreams: o que assinar e o que cancelar", () => {
+	const r = diffStreams(new Set(["a", "b"]), new Set(["b", "c"]));
+	assert.deepEqual(r, { add: ["c"], remove: ["a"] });
+});
+
+test("parseMiniTicker: preço e abertura de 24 h; ignora outros eventos", () => {
+	assert.deepEqual(parseMiniTicker({ e: "24hrMiniTicker", s: "BTCUSDT", c: "50000.5", o: "48000" }), {
+		symbol: "BTCUSDT",
+		price: 50000.5,
+		open: 48000,
+	});
+	assert.equal(parseMiniTicker({ e: "kline" }), null);
+	assert.equal(parseMiniTicker({ e: "24hrMiniTicker", s: "X", c: "0", o: "1" }), null);
+});
+
+const K = { t: 1000, T: 1999, i: "1h", o: "10", h: "12", l: "9", c: "11", v: "5", q: "55", n: 7, V: "2", Q: "22", x: false };
+
+test("parseKline / klineToRow: vela do stream no formato de linha do REST", () => {
+	assert.deepEqual(klineToRow(K), [1000, "10", "12", "9", "11", "5", 1999, "55", 7, "2", "22"]);
+	const r = parseKline({ e: "kline", s: "BTCUSDT", k: { ...K, x: true } });
+	assert.equal(r.symbol, "BTCUSDT");
+	assert.equal(r.interval, "1h");
+	assert.equal(r.closed, true);
+	assert.equal(parseKline({ e: "24hrMiniTicker" }), null);
+});
+
+test("overlayLivePrices: valores ao vivo recentes por cima; antigos não entram; não altera o original", () => {
+	clearMarketStore();
+	const now = 1_000_000;
+	setTicker({ symbol: "BTCUSDT", price: 51000, open: 49000 }, now - 1000);
+	setTicker({ symbol: "ETHUSDT", price: 3000, open: 2900 }, now - LIVE_FRESH_MS - 1);
+	const prices = { BTCUSDT: 50000, ETHUSDT: 2800 };
+	const opens = { BTCUSDT: 48000, ETHUSDT: 2700 };
+	const r = overlayLivePrices(prices, opens, now);
+	assert.deepEqual(r.prices, { BTCUSDT: 51000, ETHUSDT: 2800 });
+	assert.deepEqual(r.openPrices, { BTCUSDT: 49000, ETHUSDT: 2700 });
+	assert.equal(prices.BTCUSDT, 50000);
+});
+
+test("liveCandle: só a vela recente do par + vela", () => {
+	clearMarketStore();
+	const now = 2_000_000;
+	setCandle({ symbol: "BTCUSDT", interval: "1h", row: klineToRow(K), closed: false }, now - 500);
+	assert.ok(liveCandle("BTCUSDT", "1h", now));
+	assert.equal(liveCandle("BTCUSDT", "4h", now), null);
+	assert.equal(liveCandle("BTCUSDT", "1h", now + LIVE_FRESH_MS), null);
+});
+
+test("klineRowToPoint: par normal, invertido (1/preço) e USDT/BRL", () => {
+	const row = klineToRow(K);
+	assert.deepEqual(klineRowToPoint(row), { time: 1000, open: 10, high: 12, low: 9, close: 11, volume: 55, buyVolume: 22 });
+	const inv = klineRowToPoint(row, { inverted: true });
+	assert.equal(inv.high, 1 / 9);
+	assert.equal(inv.low, 1 / 12);
+	assert.equal(inv.volume, 5);
+	assert.equal(inv.buyVolume, 3);
+	const brl = klineRowToPoint(row, { usdtQuoted: true });
+	assert.equal(brl.close, 11);
+	assert.equal(brl.volume, 5);
+	assert.equal(brl.buyVolume, 2);
+});
+
+test("mergeLivePoint (server): substitui a última, acrescenta a seguinte, ignora a antiga", () => {
+	const pts = [{ time: 1 }, { time: 2 }];
+	assert.deepEqual(mergeLivePoint(pts, { time: 2, close: 9 }), [{ time: 1 }, { time: 2, close: 9 }]);
+	assert.deepEqual(mergeLivePoint(pts, { time: 3 }), [{ time: 1 }, { time: 2 }, { time: 3 }]);
+	assert.equal(mergeLivePoint(pts, { time: 1 }), null);
+	assert.deepEqual(mergeLivePoint([], { time: 5 }), [{ time: 5 }]);
+});
+
+test("priceSymbolsInUSDT: os mesmos pares que getPriceInUSDT usa", () => {
+	const prices = { BTCUSDT: 50000, USDTBRL: 5, XYZBTC: 0.001, LDBTC: 0, ETHUSDT: 3000 };
+	assert.deepEqual(priceSymbolsInUSDT("BTC", prices), ["BTCUSDT"]);
+	assert.deepEqual(priceSymbolsInUSDT("BRL", prices), ["USDTBRL"]);
+	assert.deepEqual(priceSymbolsInUSDT("XYZ", prices), ["XYZBTC", "BTCUSDT"]);
+	assert.deepEqual(priceSymbolsInUSDT("LDETH", prices), ["ETHUSDT"]);
+	assert.deepEqual(priceSymbolsInUSDT("USDT", prices), []);
+	assert.deepEqual(priceSymbolsInUSDT("NADA", prices), []);
+	// mudar só esses pares muda o preço calculado
+	assert.equal(getPriceInUSDT("XYZ", { ...prices, XYZBTC: 0.002 }), 100);
+});

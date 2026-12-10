@@ -1,6 +1,8 @@
 // Topbar: botão "Atualizar" (recarrega tudo o que a tela mostra), botão "Limpar cache" (apaga o cache
-// do server e recarrega a página, o que zera o cache da página) e o "Atualizado há X min".
-import { on, BALANCES_UPDATED } from "../../core/events.js";
+// do server e recarrega a página, o que zera o cache da página), o "Atualizado há X min" e o interruptor
+// "Ao vivo" (tempo real, core/live.js).
+import { on, BALANCES_UPDATED, LIVE_STATUS } from "../../core/events.js";
+import { isLiveEnabled, liveStatus, setLiveEnabled } from "../../core/live.js";
 import { loadBalances } from "../balances/BalancesPanel.js";
 import { loadOrders } from "../orders/OrdersPanel.js";
 import { refreshExecutedOrders } from "../executed/ExecutedOrdersPanel.js";
@@ -22,6 +24,29 @@ export function initTopbar() {
     renderLastUpdate();
   });
   setInterval(renderLastUpdate, TICK_MS);
+
+  document.getElementById("live-toggle")?.addEventListener("click", () => setLiveEnabled(!isLiveEnabled()));
+  on(LIVE_STATUS, renderLiveToggle);
+  renderLiveToggle(liveStatus());
+}
+
+const LIVE_TITLES = {
+  live: "Ao vivo: preços, P&L e a vela do gráfico se atualizam sozinhos. Clique para desligar.",
+  connecting: "Conectando ao tempo real... Clique para desligar.",
+  reconnecting: "Conexão do tempo real caiu, reconectando... Clique para desligar.",
+  idle: "Tempo real ligado, esperando a carteira carregar. Clique para desligar.",
+  paused: "Tempo real pausado enquanto a aba do navegador está escondida.",
+  off: "Tempo real desligado: os dados só mudam no Atualizar. Clique para ligar.",
+};
+
+function renderLiveToggle(status) {
+  const btn = document.getElementById("live-toggle");
+  if (!btn) return;
+  const on = isLiveEnabled();
+  btn.setAttribute("aria-pressed", String(on));
+  btn.classList.toggle("is-live", on && status === "live");
+  btn.classList.toggle("is-waiting", on && ["connecting", "reconnecting", "idle"].includes(status));
+  btn.title = LIVE_TITLES[status] || LIVE_TITLES.off;
 }
 
 // Recarrega carteira + P&L, ordens abertas, ordens executadas (se a aba já foi aberta)

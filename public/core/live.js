@@ -1,0 +1,101 @@
+// Tempo real: uma conexão SSE com o server (GET /live) que traz os preços da carteira (com P&L) e a vela em
+// andamento do gráfico aberto. Liga/desliga pelo interruptor "Ao vivo" do topo (lembrado no navegador) e fica
+// pausada com a aba do navegador escondida (ao voltar, o server manda o estado atual). Sem ela, o app volta ao
+// modo foto: só o botão Atualizar busca de novo.
+import { applyLivePrices } from "./wallet.js";
+import { CANDLE_UPDATED, emit, LIVE_STATUS, PRICES_UPDATED } from "./events.js";
+
+const STORAGE_KEY = "liveMode"; // "0" = desligado; ausente ou "1" = ligado
+
+let enabled = readEnabled();
+let source = null;
+let chart = null; // { asset, interval } do gráfico aberto
+let status = "off";
+
+function readEnabled() {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function initLive() {
+  document.addEventListener("visibilitychange", reconcile);
+  reconcile();
+}
+
+export const isLiveEnabled = () => enabled;
+export const liveStatus = () => status;
+
+export function setLiveEnabled(on) {
+  enabled = !!on;
+  try {
+    localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0");
+  } catch {
+    // sem armazenamento: vale só até recarregar
+  }
+  reconcile();
+}
+
+// Gráfico aberto mudou (moeda ou vela): reabre a conexão pedindo a vela do novo par
+export function setLiveChart(asset, interval) {
+  if (chart?.asset === asset && chart?.interval === interval) return;
+  chart = asset && interval ? { asset, interval } : null;
+  if (source) close();
+  reconcile();
+}
+
+function reconcile() {
+  const want = enabled && document.visibilityState === "visible";
+  if (!want) {
+    close();
+    setStatus(enabled ? "paused" : "off");
+    return;
+  }
+  if (!source) open();
+}
+
+function open() {
+  const query = chart ? `?chart=${encodeURIComponent(chart.asset)}&interval=${encodeURIComponent(chart.interval)}` : "";
+  const es = new EventSource(`/live${query}`);
+  source = es;
+  setStatus("connecting");
+  const parse = (e) => {
+    try {
+      return JSON.parse(e.data);
+    } catch {
+      return null;
+    }
+  };
+  es.addEventListener("status", (e) => {
+    const s = parse(e)?.status;
+    // "off" do server = nada a acompanhar ainda (sem carteira): conectado, esperando
+    if (s) setStatus(s === "off" ? "idle" : s);
+  });
+  es.addEventListener("prices", (e) => {
+    const payload = parse(e);
+    if (!payload || source !== es) return;
+    applyLivePrices(payload);
+    emit(PRICES_UPDATED, payload);
+  });
+  es.addEventListener("candle", (e) => {
+    const payload = parse(e);
+    if (payload && source === es) emit(CANDLE_UPDATED, payload);
+  });
+  // o EventSource reconecta sozinho (retry do server); até lá, mostra "reconectando"
+  es.onerror = () => {
+    if (source === es) setStatus("reconnecting");
+  };
+}
+
+function close() {
+  source?.close();
+  source = null;
+}
+
+function setStatus(next) {
+  if (next === status) return;
+  status = next;
+  emit(LIVE_STATUS, status);
+}

@@ -15,6 +15,7 @@ import { changeCoinalyzeKey, coinalyzeKeyStatus } from "./services/coinalyzeKeyS
 import { buildFearGreed } from "./services/fearGreed.js";
 import { buildMiningCost } from "./services/miningCost.js";
 import { clearAllCaches } from "./services/cacheReset.js";
+import { openLiveStream } from "./services/live.js";
 import { PORT } from "./config.js";
 import express from "express";
 
@@ -154,6 +155,15 @@ export function registerRoutes(app) {
 
 	// Custo de mineração do Bitcoin (energia por BTC; hashrate da mempool.space): faixa diária com dois cenários
 	app.get("/mining-cost", handle(() => buildMiningCost()));
+
+	// Tempo real (Server-Sent Events): preços da carteira, P&L e a vela em andamento do gráfico
+	//   ?chart=MOEDA&interval=1h|4h|1d|1w|1M → também a vela do gráfico aberto
+	app.get("/live", (req, res) => {
+		const asset = req.query.chart ? String(req.query.chart).toUpperCase() : null;
+		const interval = String(req.query.interval || "");
+		const chart = asset && /^[A-Z0-9]{1,20}$/.test(asset) && CHART_INTERVALS.has(interval) ? { asset, interval } : null;
+		openLiveStream(req, res, chart);
+	});
 
 	// Ordens executadas (agrupadas a partir dos trades)
 	app.get("/executed-orders", handle(() => buildExecutedOrders()));

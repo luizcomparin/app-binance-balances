@@ -862,6 +862,43 @@ export function createPriceChart(els, handlers = {}) {
       scheduleOffscreen();
     },
 
+    /**
+     * Caminho rápido do tempo real: `points` = as velas atuais com a última trocada ou uma nova no fim. Atualiza
+     * só a última vela da série principal e o último valor das médias móveis e do Bollinger (series.update), sem
+     * refazer o resto (painéis, sobreposições), que fica para o próximo update(). Devolve false se não deu
+     * (sem gráfico, ou as velas mudaram de outro jeito): aí é preciso um update() completo.
+     */
+    tick(points) {
+      if (!s.series || !s.opts || !s.points?.length || !points?.length) return false;
+      const appended = points.length === s.points.length + 1;
+      if (!appended && points.length !== s.points.length) return false;
+      const p = points.at(-1);
+      const time = toChartTime(p.time, s.interval);
+      s.points = points;
+      s.opts = { ...s.opts, points };
+      s.timeIndex?.set(time, points.length - 1);
+      s.series.update(s.mode === "candle" ? { time, open: p.open, high: p.high, low: p.low, close: p.close } : { time, value: p.close });
+
+      const value = (v) => (v === null || v === undefined ? { time } : { time, value: v });
+      for (const m of (s.opts.indicators || []).filter((x) => x.visible)) {
+        const ind = s.inds.get(m.id);
+        if (!ind) continue;
+        ind.points = points;
+        ind.times = appended ? [...ind.times, time] : ind.times;
+        if (m.kind === "bb") {
+          ind.values = bollinger(points, m.period, m.mult);
+          ind.series[0].update(value(ind.values.basis.at(-1)));
+          ind.series[1].update(value(ind.values.upper.at(-1)));
+          ind.series[2].update(value(ind.values.lower.at(-1)));
+          ind.fill.setData(ind.times, ind.values.upper, ind.values.lower, ind.fillColor);
+        } else {
+          ind.values = movingAverage(points, m.period, m.type);
+          ind.series[0].update(value(ind.values.at(-1)));
+        }
+      }
+      return true;
+    },
+
     // janela de tempo visível agora: { fromMs, toMs } (toMs null = encostado na última vela)
     getVisibleWindow() {
       const r = chart.timeScale().getVisibleRange();

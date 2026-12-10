@@ -72,6 +72,7 @@ API (só neste computador):
    • ${base}/order-history/:asset        histórico de ordens de uma moeda
    • ${base}/trade-history/:asset        histórico de trades de uma moeda
    • ${base}/price-chart/:asset          velas (?interval=1h|4h|1d|1w|1M [&before=ms])
+   • ${base}/live                        tempo real (SSE): preços, P&L e vela do gráfico (?chart=BTC&interval=1h)
    • ${base}/futures-data/:asset         open interest, long/short e funding (?period=1h|4h|1d)
    • ${base}/liquidation-map/:asset      mapa de liquidação estimado
    • ${base}/liquidations/:asset         liquidações reais via Coinalyze (?interval=...)

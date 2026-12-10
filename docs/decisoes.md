@@ -29,6 +29,9 @@ São comportamentos que **parecem** errados ou incompletos, mas são escolhas do
 | **Sem build, sem framework, sem TypeScript**; bibliotecas por CDN com versão fixa | Projeto pessoal e local, de manutenção simples | `public/index.html` |
 | **Chaves editáveis pelo dashboard**, gravadas no `.env` **depois** de responder | O nodemon reinicia o server ao ver o `.env` mudar | `routes.js`, `config.js` |
 | O secret **nunca volta** para a página (só `keyHint`) | Segurança | `apiKeySettings.js` |
+| Tempo real por **ponte no server com SSE** (`/live`), e não com o navegador conectado direto na Binance | Toda chamada externa passa pelo server, e foto (REST) e tempo real leem do mesmo estado (`marketStore`), então não divergem | `services/live.js`, `core/live.js` |
+| Saldos e ordens "ao vivo" por ***polling***, e não pelo *user data stream* da Binance | O *user data stream* pede uma requisição que não é GET para abrir a sessão (regra "só leitura": só GET). O *polling* a cada 30–60 s gasta menos de 3% do peso | [backlog/tempo-real.md](backlog/tempo-real.md) (F4) |
+| No tempo real, o gráfico atualiza só a última vela e as médias a cada vela recebida; painéis e sobreposições a cada 5 s | O `chart.update()` completo refaz tudo e pesaria se rodasse a cada segundo | `PriceChartPanel.js` (`LIVE_FULL_RENDER_MS`), `createChart.js` (`tick`) |
 | Cache curto no server (15 s ou mais) mesmo quando a pessoa clica em "Recarregar" ou "Atualizar" | Proteger o limite de peso da Binance em recargas seguidas | `lib/cache.js` |
 | Cache **incremental** de `myTrades` em memória (sem disco) | A primeira carga é cara, as seguintes são baratas. Reiniciar o server refaz tudo | `binance/account.js` |
 | Serviços de futuros e liquidações respondem **200 + `available: false`** em vez de erro | O front mostra uma mensagem específica por `reason` sem tratar exceção | `futuresData.js`, `liquidationMap.js`, `liquidations.js` |
