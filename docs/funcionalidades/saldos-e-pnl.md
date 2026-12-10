@@ -27,7 +27,7 @@ O **mesmo** P&L alimenta os gráficos de P&L ([graficos-de-distribuicao](grafico
 - `BalancesPanel.js`:
   - `loadBalances()`: mostra "Carregando...", dispara `loadPositions()` **em paralelo**, busca `/balances`, aplica com `applyWalletData()` (`core/wallet.js`, que faz o `mergePositions()`), chama `renderBalances()` e emite `BALANCES_UPDATED`.
   - Tempo real: em `ACCOUNT_CHANGED` com `balances` (o polling da conta viu saldo diferente), `loadBalances({ quiet: true })` busca carteira e P&L de novo sem o "Carregando...".
-  - Tempo real: em `PRICES_UPDATED` (o `state` já vem com os preços e o P&L reprecificados), redesenha a tabela e o resumo de P&L. Ver [tempo-real](tempo-real.md).
+  - Tempo real: em `PRICES_UPDATED` (o `state` já vem com os preços e o P&L reprecificados), atualiza a tabela e o resumo de P&L. A tabela usa `patchKeyedList` (`core/dom.js`; células em `balanceCells`): com as mesmas moedas na mesma ordem, troca só as células que mudaram, e a seleção de texto e o *hover* ficam. Ver [tempo-real](tempo-real.md).
   - `onPositionsUpdated()` (escuta `POSITIONS_UPDATED`) mostra o spinner do resumo enquanto carrega. Ao terminar, mescla e redesenha; em caso de erro, mostra "Falha ao calcular o P&L".
   - `mergePositions()` (`core/wallet.js`) copia os campos de `state.positions[asset]` para cada linha de `state.currentAssets` (para exibir e ordenar).
   - `sortBalances(key)` (via `onclick` no `<th>`) usa `toggleSort`. Valores ausentes vão sempre para o fim.

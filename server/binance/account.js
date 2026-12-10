@@ -17,6 +17,10 @@ export async function getAccountBalances() {
 // assinatura das últimas ordens abertas buscadas (o polling do tempo real compara com a seguinte)
 let openOrdersSig = null;
 export const lastOpenOrdersSignature = () => openOrdersSig;
+// a chave da Binance mudou: a assinatura era das ordens da outra conta
+export function clearOpenOrdersSignature() {
+	openOrdersSig = null;
+}
 
 export async function getOpenOrders() {
 	return cached("openOrders", SHORT_CACHE_MS, async () => {

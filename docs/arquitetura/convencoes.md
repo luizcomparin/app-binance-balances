@@ -35,6 +35,7 @@ O código existente nem sempre segue estes padrões ([debitos-tecnicos](../debit
 - **Chamada à API:** função nova em `public/api/binance.js`, usando `getJson()`.
 - **Estado de carga** de um dado assíncrono: `undefined` = carregando, `null` = erro ou não carregado, valor = pronto (padrão do `view` no gráfico de preço e das tabelas de histórico).
 - **Cache de dados na página:** `createClientCache(ttl)` de `public/core/clientCache.js` (ver [cache](../referencia/cache.md#página)). Não crie `Map` com `{ at, data }` à mão.
+- **Lista redesenhada pelo tempo real** (tabela, pílulas, lista lateral): `patchKeyedList(container, itens, { key, html, cells, canRebuild })` de `public/core/dom.js`. Com as mesmas chaves na mesma ordem, troca só o conteúdo e a classe dos elementos `data-cell` que mudaram; senão, refaz o HTML. Não refaça o `innerHTML` inteiro a cada preço (perde seleção, *hover*, foco e campos abertos).
 - **Valor em reais:** `formatBrl(usdt)` de `public/core/wallet.js` (cotação USDT/BRL atual, `"--"` sem cotação).
 - **Corrida entre respostas:** guarde `requestId`/`asset` antes do `await` e descarte o resultado se mudou (`if (view.asset !== asset) return;`).
 - **Eventos:** prefira `addEventListener` no `init*()` a `onclick` inline. Para listas, use delegação (um listener no container + `e.target.closest(...)`).

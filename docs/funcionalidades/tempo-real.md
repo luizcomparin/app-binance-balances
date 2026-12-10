@@ -55,6 +55,7 @@ Também acompanham o tempo real:
   - `applyWalletData(data)`: usado por `BalancesPanel.loadBalances` (foto) e pelo tempo real.
   - `applyLivePrices({ wallet, positions })`: só troca as posições se o P&L já foi carregado e não está recarregando nem com erro.
   - `mergePositions()`: veio do BalancesPanel.
+- As listas que redesenham a cada preço (tabela de Saldos, faixa de ativos e watchlist) usam `patchKeyedList` (`core/dom.js`): com as mesmas moedas na mesma ordem, só os números mudam, e seleção de texto, *hover*, arraste e o seletor de cor não são interrompidos. A faixa de ativos mantém a ordem da tela durante o tempo real (`keepOrder`) e só reordena por valor quando a carteira é carregada de novo.
 - Quem escuta `PRICES_UPDATED`: StatGrid (`renderStatCards(wallet)`), AssetStrip, BalancesPanel (`renderBalances` + `renderPnlSummary`) e PriceChartPanel (`watchlist.refresh()`). **Não** escutam: ChartsPanel, orderSimulation e o `#last-update` do topo (continuam no `BALANCES_UPDATED`, que só vem da foto).
 - Gráfico (`PriceChartPanel.js`, seção "tempo real"):
   - `onLiveCandle` encaixa a vela com `mergeLivePoint` (`liveCandle.js`).
@@ -69,6 +70,7 @@ Também acompanham o tempo real:
   - PriceChartPanel (`onAccountChanged`: `invalidateAssetCache` + `reloadOpenOrders`; com `balances`, também `reloadMyOrders`, `reloadHistory` e `reloadTrades`).
 - Futuros no gráfico (`PriceChartPanel.js`):
   - `onLiveFutures` troca `nextFunding` e acrescenta o OI atual (`withLiveOi`, `liveFutures.js`) em `view.fut.data` e no `futCache`;
+  - `liveLiqEvents` guarda, por moeda, as liquidações recebidas desde que o painel "só ao vivo" (sem chave da Coinalyze) apareceu para ela (`rememberLiquidations`, até 20 mil); trocar de vela ou voltar à moeda remonta o painel com elas (`liveOnlyLiquidations`). Enquanto outra moeda está aberta, as dela não chegam (o server só manda as do gráfico aberto);
   - `onLiveLiquidations` soma as liquidações (`addLiveLiquidations`) nas linhas de `view.liqReal` (período de 1h, 4h ou 1 dia, conforme a vela) e de `view.liqHourly` (1h), só as posteriores ao `generatedAt` de cada uma;
   - os dois pedem `scheduleLiveRender()` (o mesmo redesenho de no máximo a cada 5 s da vela).
 - Topbar: `#live-toggle` (`.live-dot`, classes `is-live` / `is-waiting`, `aria-pressed`) e `renderLiveToggle(status)`.

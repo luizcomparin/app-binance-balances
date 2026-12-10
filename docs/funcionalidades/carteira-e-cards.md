@@ -28,7 +28,7 @@ storage: []
   - `refreshAll()` chama em paralelo `loadBalances()`, `loadOrders()`, `refreshExecutedOrders()` (ExecutedOrdersPanel) e `refreshPriceChart()` (PriceChartPanel). Enquanto roda, o botão fica desabilitado com o ícone girando; cliques repetidos esperam a mesma atualização.
   - `refreshPriceChart()` descarta o cache do cliente da moeda (`invalidateAssetCache` em `chartData.js`, `reloadHistory`/`reloadTrades` nas tabelas) antes de buscar de novo. O cache curto do server continua valendo (ver [decisoes](../decisoes.md)).
 - "Simular Valorização" usa `onclick` → `window.openSimulationDialog`. O botão `#settings-btn` é ligado pelo `SettingsModal.js`.
-- `StatGrid.js` → `initStatGrid()` escuta `BALANCES_UPDATED` → `renderStatCards(data)`, e `PRICES_UPDATED` (tempo real) → `renderStatCards(wallet)`. O AssetStrip faz o mesmo com `renderAssetStrip`.
+- `StatGrid.js` → `initStatGrid()` escuta `BALANCES_UPDATED` → `renderStatCards(data)`, e `PRICES_UPDATED` (tempo real) → `renderStatCards(wallet)`. O AssetStrip faz o mesmo com `renderAssetStrip`: na carga da carteira ordena as pílulas por valor; no tempo real (`keepOrder`) mantém a ordem da tela e troca só os números (`patchKeyedList`), para as pílulas não trocarem de lugar quando dois valores se cruzam.
 - `Topbar.js` também liga `#live-toggle` a `setLiveEnabled` (`core/live.js`) e escuta `LIVE_STATUS` → `renderLiveToggle(status)`.
   - A constante `FIXED_CARD_ASSETS = ["USDT", "BTC", "XRP", "ETH"]` é **intencional** (ver [decisoes](../decisoes.md)).
   - Ids: `#total-balance`, `#total-brl`, `#total-change-24h` e, para cada moeda, `#<moeda>-percent|usdt|brl|change-24h` (em minúsculas), além de `#others-*`.

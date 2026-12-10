@@ -3,7 +3,7 @@
 // com BALANCES_UPDATED; o P&L chega depois, via POSITIONS_UPDATED. No tempo real, PRICES_UPDATED redesenha
 // preço, valor e P&L (o `state` já vem atualizado por core/live.js).
 import { fetchBalances } from "../../api/binance.js";
-import { escapeHtml } from "../../core/dom.js";
+import { escapeHtml, patchKeyedList } from "../../core/dom.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty, formatSigned, signClass } from "../../core/format.js";
 import { toggleSort, compareValues } from "../../core/sort.js";
@@ -192,43 +192,48 @@ function renderBalances() {
     return;
   }
 
-  tbody.innerHTML = assets
-    .map((asset) => {
-      const lowCoverage =
-        asset.avgBuyPriceUSDT !== null &&
-        asset.coverage !== null &&
-        asset.coverage < LOW_COVERAGE;
-      const coverageHint = lowCoverage
-        ? ` <span class="coverage-warn" title="Só ${(asset.coverage * 100).toFixed(0)}% da quantidade atual vem de trades na Binance; o restante (depósito, Convert, Earn...) foi considerado com o mesmo preço médio.">⚠</span>`
-        : "";
-      const pnlClass = signClass(asset.unrealizedPnlUSDT);
-      const change24h =
-        asset.change24hPct === null || asset.change24hPct === undefined
-          ? "--"
-          : `${formatSigned(asset.change24hPct)}%`;
+  // tempo real: com as mesmas moedas na mesma ordem, troca só as células que mudaram (seleção e hover ficam)
+  patchKeyedList(tbody, assets, {
+    key: (a) => a.asset,
+    cells: balanceCells,
+    html: (a) => {
+      const c = balanceCells(a);
+      const td = (name) => `<td data-cell="${name}"${c[name].cls ? ` class="${c[name].cls}"` : ""}>${c[name].html}</td>`;
+      return `<tr data-key="${a.asset}">${BALANCE_CELLS.map(td).join("")}</tr>`;
+    },
+  });
+}
 
-      return `
-          <tr>
-            <td>${
-              asset.asset === "USDT"
-                ? asset.asset
-                : `<button class="asset-link" title="Ver gráfico de preço" onclick="openPriceChart('${asset.asset}')">${asset.asset}</button>`
-            }</td>
-            <td>${asset.pct.toFixed(2)}%</td>
-            <td class="col-detail">${formatQty(asset.qty)}</td>
-            <td class="col-detail">${formatPrice(asset.priceUSDT)}</td>
-            <td class="col-detail ${signClass(asset.change24hPct)}">${change24h}</td>
-            <td>${formatPrice(asset.avgBuyPriceUSDT)}${coverageHint}</td>
-            <td>${asset.freeUSDT.toFixed(2).formatCurrency()} USDT</td>
-            <td>${asset.lockedUSDT.toFixed(2).formatCurrency()} USDT</td>
-            <td>${asset.totalUSDT.toFixed(2).formatCurrency()} USDT</td>
-            <td class="col-detail ${pnlClass}">${formatSigned(asset.unrealizedPnlUSDT)}</td>
-            <td class="col-detail ${pnlClass}">${
-              asset.unrealizedPnlPct === null ? "--" : `${formatSigned(asset.unrealizedPnlPct)}%`
-            }</td>
-            <td class="col-detail ${signClass(asset.realizedPnlUSDT)}">${formatSigned(asset.realizedPnlUSDT)}</td>
-          </tr>
-        `;
-    })
-    .join("");
+// colunas da tabela de saldos, na ordem
+const BALANCE_CELLS = ["asset", "pct", "qty", "price", "change", "avg", "free", "locked", "total", "pnl", "pnlPct", "realized"];
+
+// conteúdo e classe de cada célula de uma linha de saldo
+function balanceCells(asset) {
+  const lowCoverage = asset.avgBuyPriceUSDT !== null && asset.coverage !== null && asset.coverage < LOW_COVERAGE;
+  const coverageHint = lowCoverage
+    ? ` <span class="coverage-warn" title="Só ${(asset.coverage * 100).toFixed(0)}% da quantidade atual vem de trades na Binance; o restante (depósito, Convert, Earn...) foi considerado com o mesmo preço médio.">⚠</span>`
+    : "";
+  const pnlClass = signClass(asset.unrealizedPnlUSDT);
+  const change24h = asset.change24hPct === null || asset.change24hPct === undefined ? "--" : `${formatSigned(asset.change24hPct)}%`;
+  const usdt = (v) => `${v.toFixed(2).formatCurrency()} USDT`;
+  const detail = (cls) => `col-detail${cls ? ` ${cls}` : ""}`;
+  return {
+    asset: {
+      html:
+        asset.asset === "USDT"
+          ? asset.asset
+          : `<button class="asset-link" title="Ver gráfico de preço" onclick="openPriceChart('${asset.asset}')">${asset.asset}</button>`,
+    },
+    pct: { html: `${asset.pct.toFixed(2)}%` },
+    qty: { html: formatQty(asset.qty), cls: detail() },
+    price: { html: formatPrice(asset.priceUSDT), cls: detail() },
+    change: { html: change24h, cls: detail(signClass(asset.change24hPct)) },
+    avg: { html: `${formatPrice(asset.avgBuyPriceUSDT)}${coverageHint}` },
+    free: { html: usdt(asset.freeUSDT) },
+    locked: { html: usdt(asset.lockedUSDT) },
+    total: { html: usdt(asset.totalUSDT) },
+    pnl: { html: formatSigned(asset.unrealizedPnlUSDT), cls: detail(pnlClass) },
+    pnlPct: { html: asset.unrealizedPnlPct === null ? "--" : `${formatSigned(asset.unrealizedPnlPct)}%`, cls: detail(pnlClass) },
+    realized: { html: formatSigned(asset.realizedPnlUSDT), cls: detail(signClass(asset.realizedPnlUSDT)) },
+  };
 }

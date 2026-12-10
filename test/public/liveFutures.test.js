@@ -1,7 +1,7 @@
 // Futuros do tempo real encaixados nos dados do REST (public/components/price-chart/liveFutures.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addLiveLiquidations, fundingCountdownText, liveOnlyLiquidations, withLiveOi } from "../../public/components/price-chart/liveFutures.js";
+import { addLiveLiquidations, fundingCountdownText, liveOnlyLiquidations, rememberLiquidations, withLiveOi } from "../../public/components/price-chart/liveFutures.js";
 
 const H = 3600000;
 
@@ -45,10 +45,20 @@ test("fundingCountdownText: horas e minutos até a cobrança", () => {
   assert.equal(fundingCountdownText(undefined, 0), "");
 });
 
-test("liveOnlyLiquidations: vazio, só Binance, e recebe as liquidações posteriores", () => {
-  const d = liveOnlyLiquidations("BTC", 1000);
+test("liveOnlyLiquidations: monta as já recebidas no período da vela; recebe as posteriores", () => {
+  const d = liveOnlyLiquidations("BTC", { since: 1000, events: [{ t: 1500, side: "long", usd: 9 }], periodMs: H });
   assert.equal(d.available, true);
   assert.equal(d.reason, "no-key");
-  const rows = addLiveLiquidations(d.rows, [{ t: 500, side: "long", usd: 9 }, { t: 2000, side: "short", usd: 4 }], H, d.generatedAt);
-  assert.deepEqual(rows, [{ t: 0, long: 0, short: 4, by: { Binance: { long: 0, short: 4 } } }]);
+  assert.equal(d.generatedAt, 1000);
+  assert.deepEqual(d.rows, [{ t: 0, long: 9, short: 0, by: { Binance: { long: 9, short: 0 } } }]);
+  const rows = addLiveLiquidations(d.rows, [{ t: 2000, side: "short", usd: 4 }], H, d.generatedAt);
+  assert.deepEqual(rows[0], { t: 0, long: 9, short: 4, by: { Binance: { long: 9, short: 4 } } });
+});
+
+test("rememberLiquidations: cria com since, acumula e corta os mais antigos", () => {
+  const s = rememberLiquidations(undefined, [], 100);
+  assert.deepEqual(s, { since: 100, events: [] });
+  rememberLiquidations(s, [{ t: 200 }, { t: 300 }, { t: 400 }], 500, 2);
+  assert.deepEqual(s.events, [{ t: 300 }, { t: 400 }]);
+  assert.equal(s.since, 300);
 });

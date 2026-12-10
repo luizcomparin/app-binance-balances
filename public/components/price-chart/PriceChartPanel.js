@@ -12,7 +12,7 @@ import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, FUTURES_UPDATED, LIQ
 import { isLiveEnabled, setLiveChart } from "../../core/live.js";
 import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
-import { addLiveLiquidations, liveOnlyLiquidations, withLiveOi } from "./liveFutures.js";
+import { addLiveLiquidations, liveOnlyLiquidations, rememberLiquidations, withLiveOi } from "./liveFutures.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
 import { getKlines, KLINES_PAGE, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
@@ -762,10 +762,13 @@ function liqRealData() {
   if (!liqRealWanted() || !view.asset) return null;
   if (view.liqReal?.key !== liqRealKey()) loadLiquidations();
   if (view.liqReal?.loading) return PANE_LOADING;
-  // sem chave da Coinalyze e com o tempo real ligado: só as liquidações da Binance que chegarem ao vivo
+  // sem chave da Coinalyze e com o tempo real ligado: só as liquidações da Binance recebidas ao vivo (as já
+  // guardadas da moeda entram no período da vela atual)
   const r = view.liqReal;
   if (r?.data?.reason === "no-key" && !r.data.liveOnly && isLiveEnabled()) {
-    view.liqReal = { ...r, data: liveOnlyLiquidations(view.asset) };
+    const store = (liveLiqEvents[view.asset] ??= rememberLiquidations(undefined, []));
+    const periodMs = LIQ_PERIOD_MS[view.interval] || DAY;
+    view.liqReal = { ...r, data: liveOnlyLiquidations(view.asset, { since: store.since, events: store.events, periodMs }) };
     updateLiquidationsAvailability();
   }
   return view.liqReal?.data?.available ? view.liqReal.data : null;
@@ -1823,8 +1826,13 @@ function onLiveFutures({ asset, mark, nextFunding, oi }) {
 // liquidações da Binance ao vivo somadas às da Coinalyze (painel, bolhas e o dado horário das bolhas)
 // períodos da Coinalyze por vela do gráfico (ver services/liquidations.js): 1h, 4h; o resto é diário
 const LIQ_PERIOD_MS = { "1h": INTERVAL_MS["1h"], "4h": INTERVAL_MS["4h"] };
+// liquidações ao vivo guardadas por moeda, só das moedas que já mostraram o painel "só ao vivo" (sem chave da
+// Coinalyze): trocar de vela ou voltar à moeda remonta o painel com elas
+const liveLiqEvents = {}; // ASSET -> { since, events }
+
 function onLiveLiquidations({ asset, events }) {
   if (asset !== view.asset) return;
+  if (liveLiqEvents[asset]) rememberLiquidations(liveLiqEvents[asset], events);
   const r = view.liqReal;
   if (r && !r.loading && r.data?.available && r.key === liqRealKey()) {
     const period = LIQ_PERIOD_MS[view.interval] || DAY;

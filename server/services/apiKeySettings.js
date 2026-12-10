@@ -4,7 +4,7 @@
 //     passa a usá-las na hora e grava no .env.
 import { CREDENTIAL_PATTERN, getApiKey, hasCredentials, saveCredentialsToEnv, setCredentials } from "../config.js";
 import { signedGetWith } from "../binance/client.js";
-import { clearTradesCache } from "../binance/account.js";
+import { clearOpenOrdersSignature, clearTradesCache } from "../binance/account.js";
 import { clearCache } from "../lib/cache.js";
 import { clearWalletSnapshot } from "./wallet.js";
 import { clearPositionsSnapshot } from "./positions.js";
@@ -62,6 +62,7 @@ export async function changeApiKey(body) {
 	clearTradesCache();
 	clearWalletSnapshot();
 	clearPositionsSnapshot();
+	clearOpenOrdersSignature();
 
 	return { status: apiKeyStatus(), warnings, persist: () => saveCredentialsToEnv(apiKey, apiSecret) };
 }
