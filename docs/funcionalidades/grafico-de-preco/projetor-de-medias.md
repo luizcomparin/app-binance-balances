@@ -51,7 +51,7 @@ A lista de médias de foco mostra as médias visíveis nos Indicadores e é atua
 
 ## Cálculo (`maProjection.js`, funções puras)
 
-- **Ponto de partida:** a última vela carregada é a vela aberta, e o fechamento dela é o preço atual no momento da carga. As médias "de hoje" já incluem essa vela. O botão Atualizar, no topo, recarrega as velas.
+- **Ponto de partida:** a última vela carregada é a vela aberta, e o fechamento dela é o preço atual no momento da carga. As médias "de hoje" já incluem essa vela. O botão Atualizar, no topo, recarrega as velas. **Com o tempo real**, a vela ao vivo não recalcula a projeção: `maProjection()` só recalcula quando as velas são carregadas (`view.pointsVersion`: moeda, vela, Atualizar, histórico antigo) ou quando mudam as médias e os parâmetros, e `drawMaProjection` (`createChart.js`) só recria as séries quando os dados ou a vela mudam. Recalcular a cada vela ao vivo mudava a curva e quantas velas futuras o gráfico reserva à direita, e a tela andava sozinha.
 - **Caminho em log:** `pricePath(p0, g, c, n)` dá `p0·e^(g·i + c·i²/2)` para i = 1..n. O ritmo `g` e a aceleração `c` são constantes em log (%). Assim o preço nunca fica negativo, e o ritmo vale igual para moedas de qualquer preço.
 - **Ritmo:** `logSlope(points, lookback)` é a inclinação da regressão linear do log do fechamento nas últimas `lookback` velas. Na caixa aparece como `e^g − 1` por vela.
 - **Médias sobre o caminho:** `averageSeed` guarda o estado da média na última vela (valor e últimos `period` fechamentos). `continueAverage(seed, path)` continua a média vela a vela: na EMA, `E ← p·k + E·(1−k)`, com `k = 2/(period+1)`; na SMA, uma janela que anda. O resultado é idêntico a recalcular `movingAverage` com as velas futuras (há teste para isso).

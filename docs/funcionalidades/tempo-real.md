@@ -129,6 +129,7 @@ Nada novo: o tempo real usa as mesmas funções da foto (`computeWallet`, `price
 - **Moeda sem par no gráfico** (`resolveChartSymbol` falha): a conexão segue só com os preços.
 - **Par invertido (`USDT<moeda>`)** e **USDT/BRL**: `klineRowToPoint` aplica as mesmas regras do REST.
 - **Computador suspenso / aba escondida por muito tempo:** ao voltar, a primeira vela do stream pode estar várias velas à frente → `"gap"` → recarga da página mais recente.
+- **Projetor de médias:** fica com o ponto de partida da carga (não acompanha a vela ao vivo), para o redesenho de 5 s não mexer na tela. Ver [projetor-de-medias](grafico-de-preco/projetor-de-medias.md).
 - **Buraco de velas e recarga:** `resyncLatest` recarrega no máximo a cada 30 s (`RESYNC_MIN_GAP_MS`), e o server não encaixa a vela ao vivo na página REST quando faltam velas entre as duas (`mergeLivePoint` de `lib/klines.js`).
 - **nodemon reiniciando o server:** o `EventSource` reconecta sozinho (`retry: 3000`).
 - **Moeda nova na carteira** passa a ter stream no *polling* seguinte (até 45 s).

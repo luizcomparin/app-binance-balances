@@ -178,7 +178,9 @@ const view = {
   mining: null, // { data, at } | { data: null (erro), at } | { loading: true, data (os anteriores, numa recarga) }
   // projetor de médias: ligado? e a última projeção calculada (cache: mesmas velas, médias e configurações)
   showMaProj: readStored(MAPROJ_STORAGE_KEY) === "1",
-  maProj: null, // { key, points, result, chart }
+  maProj: null, // { key, version, result, chart }
+  // muda só quando as velas são carregadas (moeda, vela, Atualizar, histórico antigo), não a cada vela do tempo real
+  pointsVersion: 0,
 };
 
 function clampStatsDays(n) {
@@ -449,9 +451,11 @@ function maProjection() {
   const mas = visibleMas();
   const settings = getMaProjectionSettings();
   const key = JSON.stringify([view.interval, settings, mas.map((m) => [m.id, m.type, m.period, m.color, m.opacity])]);
-  if (view.maProj?.key === key && view.maProj.points === view.points) return view.maProj;
+  // O ponto de partida é o preço de quando o gráfico carregou: a vela do tempo real não recalcula a projeção (mudaria a
+  // curva e quantas velas futuras o gráfico reserva a cada poucos segundos, e a tela "andaria" sozinha)
+  if (view.maProj?.key === key && view.maProj.version === view.pointsVersion) return view.maProj;
   const result = projectMovingAverages(view.points, mas, settings);
-  view.maProj = { key, points: view.points, result, chart: maProjectionChart(result) };
+  view.maProj = { key, version: view.pointsVersion, result, chart: maProjectionChart(result) };
   return view.maProj;
 }
 
@@ -1201,6 +1205,7 @@ async function loadOlder() {
     if (older.length < KLINES_PAGE) view.reachedStart = true;
     if (!older.length) return;
     view.points = [...older, ...view.points];
+    view.pointsVersion++;
     render({ prepended: older.length });
   } catch {
     // falhou: tenta de novo no próximo arrasto
@@ -2196,6 +2201,7 @@ async function loadChart({ keepWindow = false, position = null } = {}) {
     }
 
     view.points = points;
+    view.pointsVersion++;
     view.reachedStart = reachedStart;
     setSimContext({ asset: view.asset, lastPrice: points.at(-1)?.close ?? null });
     watchlist?.refresh(); // preço da moeda na lista = último preço do gráfico

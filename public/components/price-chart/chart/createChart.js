@@ -620,7 +620,9 @@ export function createPriceChart(els, handlers = {}) {
 
   function drawMaProjection() {
     const data = s.opts.maProjection || null;
-    if (s.proj?.data === data && s.proj.points === s.points) {
+    // mesmos dados e mesma vela: mantém as séries (recriá-las a cada vela do tempo real reajustaria a escala de tempo,
+    // porque elas se estendem para depois da última vela)
+    if (s.proj?.data === data && s.proj.interval === s.interval) {
       if (s.priceFormat) for (const series of s.proj.series) series.applyOptions({ priceFormat: s.priceFormat });
       return;
     }
@@ -643,7 +645,7 @@ export function createPriceChart(els, handlers = {}) {
     }
     const path = line(data.price, { color: "rgba(229, 236, 255, 0.8)", lineStyle: LWC.LineStyle.Dotted });
     series.push(path);
-    s.proj = { data, points: s.points, series, path, markers: LWC.createSeriesMarkers(path, []) };
+    s.proj = { data, interval: s.interval, series, path, markers: LWC.createSeriesMarkers(path, []) };
     setProjectionMarker();
   }
 
