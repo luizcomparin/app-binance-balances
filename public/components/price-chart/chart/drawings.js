@@ -19,6 +19,7 @@ import { INTERVAL_MS } from "../timeframe.js";
 import { DRAWING_STYLES, isConfigurable, sameStyle, styleOf } from "./drawingStyles.js";
 import { channelShape, paintChannel } from "./channel.js";
 import { fibRows, fibSpan, paintFib } from "./fibonacci.js";
+import { hlineTextBox, paintHline } from "./horizontalLine.js";
 import { paintRect, rectShape } from "./rectangle.js";
 import { paintTrend, trendSegment } from "./trendLine.js"; // também pinta o raio
 import { measureLines, paintMeasure } from "./measureTool.js";
@@ -167,28 +168,36 @@ export function createDrawings(chart, handlers) {
       labelSeries = series;
     }
     if (!series) return;
-    const wanted = new Map(visible ? items.filter((d) => d.type === "hline").map((d) => [d.id, d.points[0].price]) : []);
+    // etiqueta de cada linha horizontal com "Etiqueta de preço no eixo" ligada, na cor da linha
+    const wanted = new Map(
+      visible
+        ? items
+            .filter((d) => d.type === "hline" && styleOf(d).showPrice)
+            .map((d) => [d.id, { price: d.points[0].price, color: styleOf(d).color }])
+        : []
+    );
     for (const [id, label] of axisLabels) {
       if (wanted.has(id)) continue;
       series.removePriceLine(label.line);
       axisLabels.delete(id);
     }
-    for (const [id, price] of wanted) {
+    for (const [id, { price, color }] of wanted) {
       const label = axisLabels.get(id);
       if (!label) {
         const line = series.createPriceLine({
           price,
-          color: COLOR,
+          color,
           lineVisible: false, // a linha é desenhada pelo primitive (selecionável e arrastável)
           axisLabelVisible: true,
-          axisLabelColor: COLOR,
+          axisLabelColor: color,
           axisLabelTextColor: "#fff",
           title: "",
         });
-        axisLabels.set(id, { line, price });
-      } else if (label.price !== price) {
-        label.line.applyOptions({ price }); // arrastando a linha
+        axisLabels.set(id, { line, price, color });
+      } else if (label.price !== price || label.color !== color) {
+        label.line.applyOptions({ price, color, axisLabelColor: color }); // arrastando a linha ou mudando a cor
         label.price = price;
+        label.color = color;
       }
     }
   }
@@ -292,8 +301,12 @@ export function createDrawings(chart, handlers) {
         const k = (2 * (pane.width + pane.height)) / (Math.hypot(dx, dy) || 1);
         return { segs: [[a, { x: a.x + dx * k, y: a.y + dy * k }]], style: styleOf(d) };
       }
-      case "hline":
-        return { segs: [[{ x: 0, y: a.y }, { x: pane.width, y: a.y }]] };
+      case "hline": {
+        // o texto também pega a linha (poly), para dar para selecioná-la clicando nele
+        const style = styleOf(d);
+        const poly = hlineTextBox(a.y, pane.width, style);
+        return { segs: [[{ x: 0, y: a.y }, { x: pane.width, y: a.y }]], y: a.y, width: pane.width, style, ...(poly && { poly }) };
+      }
       case "rect": {
         const style = styleOf(d);
         return { ...rectShape(a, b, pane.width, style), style };
@@ -397,16 +410,9 @@ export function createDrawings(chart, handlers) {
         } else if (d.type === "channel") {
           paintChannel(scope, g, g.style);
           ctx.strokeStyle = COLOR; // bolinhas
-        } else {
-          // linha horizontal
-          ctx.strokeStyle = COLOR;
-          ctx.lineWidth = 2 * hr;
-          ctx.beginPath();
-          for (const [a, b] of g.segs) {
-            ctx.moveTo(...P(a));
-            ctx.lineTo(...P(b));
-          }
-          ctx.stroke();
+        } else if (d.type === "hline") {
+          paintHline(scope, g.y, g.width, g.style);
+          ctx.strokeStyle = COLOR; // bolinhas
         }
         if (d === preview || d.id === selected || d.id === hovered) {
           ctx.lineWidth = 1.5 * hr;

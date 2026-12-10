@@ -6,8 +6,10 @@
 //     { kind: "section", label }
 //     { kind: "levels", k }                           lista [{ on, value, color }]
 //     { kind: "check" | "color" | "range", k, label, title }
+//     { kind: "text", k, label, title, max }           texto livre (o desenho muda a cada tecla)
 //     { kind: "select", k, label, title, options: [[valor, texto]] }
 import { CHANNEL_DEFAULT, CHANNEL_WIDTHS, normalizeChannelStyle } from "./channel.js";
+import { HLINE_DEFAULT, HLINE_FONT_SIZES, HLINE_TEXT_MAX, HLINE_WIDTHS, normalizeHlineStyle } from "./horizontalLine.js";
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
 import { RECT_DEFAULT, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
 import { RAY_DEFAULT, TREND_DEFAULT, TREND_WIDTHS, normalizeRayStyle, normalizeTrendStyle } from "./trendLine.js";
@@ -16,6 +18,23 @@ const LINE_STYLES = [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted",
 const px = (w) => [w, `${String(w).replace(".", ",")} px`];
 
 export const DRAWING_STYLES = {
+  hline: {
+    defaults: HLINE_DEFAULT,
+    normalize: normalizeHlineStyle,
+    fields: [
+      { kind: "section", label: "Linha" },
+      { kind: "color", k: "color", label: "Cor", title: "Cor da linha (e da etiqueta no eixo)" },
+      { kind: "select", k: "width", label: "Espessura", title: "Espessura da linha", options: HLINE_WIDTHS.map(px) },
+      { kind: "select", k: "lineStyle", label: "Traço", title: "Traço da linha", options: LINE_STYLES },
+      { kind: "check", k: "showPrice", label: "Etiqueta de preço no eixo", title: "Mostra o preço da linha no eixo da direita" },
+      { kind: "section", label: "Texto" },
+      { kind: "text", k: "text", label: "Texto", title: "Texto escrito na linha (vazio = sem texto)", max: HLINE_TEXT_MAX },
+      { kind: "color", k: "textColor", label: "Cor do texto", title: "Cor do texto" },
+      { kind: "select", k: "fontSize", label: "Tamanho", title: "Tamanho do texto", options: HLINE_FONT_SIZES.map(px) },
+      { kind: "select", k: "textAlign", label: "Alinhamento", title: "Posição do texto ao longo da linha", options: [["left", "Esquerda"], ["center", "Centro"], ["right", "Direita"]] },
+      { kind: "select", k: "textPosition", label: "Posição", title: "Texto acima ou abaixo da linha", options: [["above", "Acima da linha"], ["below", "Abaixo da linha"]] },
+    ],
+  },
   channel: {
     defaults: CHANNEL_DEFAULT,
     normalize: normalizeChannelStyle,

@@ -77,7 +77,7 @@ Ver [grafico-de-preco/README](../funcionalidades/grafico-de-preco/README.md#como
 
 ### Nova ferramenta de desenho
 
-Toda ferramenta nova da barra de desenhos **já nasce configurável**, com as configurações que fizerem sentido para ela (engrenagem, duplo clique e estilos salvos com ★), no mesmo padrão da linha de tendência, do raio, do retângulo, do canal paralelo e do Fibonacci:
+Toda ferramenta nova da barra de desenhos **já nasce configurável**, com as configurações que fizerem sentido para ela (engrenagem, duplo clique e estilos salvos com ★), no mesmo padrão das ferramentas atuais (todas, menos a medição de preço):
 
 1. Entrada em `TOOLS` (`chart/drawings.js`) e o desenho em `geom()`/`draw()`.
 2. Módulo próprio em `chart/` (ex.: `rectangle.js`, `trendLine.js`) com `X_DEFAULT` (o estilo Padrão), `normalizeXStyle` (o que faltar ou for inválido volta ao Padrão) e a pintura, usando `styleOf(d)`.
@@ -86,9 +86,8 @@ Toda ferramenta nova da barra de desenhos **já nasce configurável**, com as co
    - **linhas:** cor, espessura e traço;
    - **áreas:** fundo (ligar/desligar, cor e opacidade);
    - **extensões** até a borda do gráfico, quando o desenho não for até ela por natureza;
-   - **etiquetas:** o que mostrar e em que lado.
-5. Dica da engrenagem desabilitada (`setConfigurable` em `drawingToolbar.js`) citando a ferramenta.
-6. Testes da normalização e da geometria pura em `test/public/`, a chave nova no `lib` de `test/public/drawingStyleLibrary.test.js`, e o doc [desenhos-e-regua](../funcionalidades/grafico-de-preco/desenhos-e-regua.md) (ferramenta, configurações e "Como verificar").
+   - **etiquetas e texto:** o que mostrar, em que lado e com que alinhamento (texto livre: campo `kind: "text"`).
+5. Testes da normalização e da geometria pura em `test/public/`, a chave nova no `lib` de `test/public/drawingStyleLibrary.test.js`, e o doc [desenhos-e-regua](../funcionalidades/grafico-de-preco/desenhos-e-regua.md) (ferramenta, configurações e "Como verificar").
 
 ### Nova chave de `localStorage`
 

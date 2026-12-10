@@ -89,6 +89,13 @@
   padding: 0;
 }
 
+/* texto livre (ex.: texto da linha horizontal): ocupa o resto da linha */
+.ds-dialog .ds-text input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+
 /* níveis: duas colunas de [liga/desliga, valor, cor] */
 .ds-levels {
   display: grid;

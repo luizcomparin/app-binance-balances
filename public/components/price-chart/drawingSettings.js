@@ -33,6 +33,8 @@ function fieldsHtml(fields, style) {
     color: (f) => row(f, build.color(f.k, f.title), " ds-color"),
     range: (f) => build.range(f.k, f.label),
     select: (f) => row(f, build.select(f.k, f.options, f.title)),
+    text: (f) =>
+      row(f, `<input type="text" data-k="${f.k}" data-live maxlength="${f.max}" value="${escapeHtml(style[f.k])}" title="${f.title}" placeholder="Sem texto" autocomplete="off" />`, " ds-text"),
   };
   return fields.map((f) => html[f.kind](f)).join("");
 }
@@ -120,6 +122,8 @@ export function createDrawingSettings(wrap) {
     };
     form.addEventListener("input", (e) => {
       if (e.target.dataset.prop === "color") setLevel(e.target, e.target.value);
+      // texto livre: o desenho muda a cada tecla (o change de mountKeyedForm aplica de novo ao sair do campo)
+      else if ("live" in e.target.dataset) apply({ ...style, [e.target.dataset.k]: e.target.value });
     });
     form.addEventListener("change", (e) => {
       const { prop, level } = e.target.dataset;
