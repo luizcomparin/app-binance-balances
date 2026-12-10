@@ -1,5 +1,6 @@
-// Linha de tendência (ferramenta "trend" da barra de desenhos, em drawings.js): configurações e pintura.
-// As extensões prolongam a reta além do ponto da esquerda e/ou da direita, até bem além da borda (o canvas corta).
+// Linha de tendência e raio (ferramentas "trend" e "ray" da barra de desenhos, em drawings.js): configurações e pintura.
+// As extensões da linha prolongam a reta além do ponto da esquerda e/ou da direita, até bem além da borda (o canvas
+// corta). O raio já sai do 1º ponto e passa pelo 2º até a borda, então só tem cor, espessura e traço.
 
 /** Estilo Padrão (o visual de antes das configurações: azul, 2 px, contínua, sem extensões) */
 export const TREND_DEFAULT = {
@@ -27,6 +28,15 @@ export function normalizeTrendStyle(raw) {
     extendLeft: bool("extendLeft"),
     extendRight: bool("extendRight"),
   };
+}
+
+/** Estilo Padrão do raio (o visual de antes das configurações: azul, 2 px, contínuo) */
+export const RAY_DEFAULT = { color: TREND_DEFAULT.color, width: TREND_DEFAULT.width, lineStyle: TREND_DEFAULT.lineStyle };
+
+/** Estilo completo e válido do raio (mesmas regras da linha, sem as extensões) */
+export function normalizeRayStyle(raw) {
+  const { color, width, lineStyle } = normalizeTrendStyle(raw);
+  return { color, width, lineStyle };
 }
 
 /**

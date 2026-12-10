@@ -9,7 +9,7 @@
 //     { kind: "select", k, label, title, options: [[valor, texto]] }
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
 import { RECT_DEFAULT, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
-import { TREND_DEFAULT, TREND_WIDTHS, normalizeTrendStyle } from "./trendLine.js";
+import { RAY_DEFAULT, TREND_DEFAULT, TREND_WIDTHS, normalizeRayStyle, normalizeTrendStyle } from "./trendLine.js";
 
 const LINE_STYLES = [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted", "Pontilhado"]];
 const px = (w) => [w, `${String(w).replace(".", ",")} px`];
@@ -26,6 +26,16 @@ export const DRAWING_STYLES = {
       { kind: "section", label: "Extensão" },
       { kind: "check", k: "extendLeft", label: "Estender para a esquerda", title: "Prolonga a linha além do ponto da esquerda" },
       { kind: "check", k: "extendRight", label: "Estender para a direita", title: "Prolonga a linha além do ponto da direita" },
+    ],
+  },
+  ray: {
+    defaults: RAY_DEFAULT,
+    normalize: normalizeRayStyle,
+    fields: [
+      { kind: "section", label: "Linha" },
+      { kind: "color", k: "color", label: "Cor", title: "Cor do raio" },
+      { kind: "select", k: "width", label: "Espessura", title: "Espessura do raio", options: TREND_WIDTHS.map(px) },
+      { kind: "select", k: "lineStyle", label: "Traço", title: "Traço do raio", options: LINE_STYLES },
     ],
   },
   fib: {

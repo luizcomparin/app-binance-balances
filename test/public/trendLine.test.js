@@ -1,7 +1,7 @@
-// Linha de tendência (public/components/price-chart/chart/trendLine.js): estilo e extensões.
+// Linha de tendência e raio (public/components/price-chart/chart/trendLine.js): estilo e extensões.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TREND_DEFAULT, normalizeTrendStyle, trendSegment } from "../../public/components/price-chart/chart/trendLine.js";
+import { RAY_DEFAULT, TREND_DEFAULT, normalizeRayStyle, normalizeTrendStyle, trendSegment } from "../../public/components/price-chart/chart/trendLine.js";
 
 test("normalizeTrendStyle: Padrão é estável e lixo volta ao Padrão", () => {
   assert.equal(JSON.stringify(normalizeTrendStyle(TREND_DEFAULT)), JSON.stringify(TREND_DEFAULT));
@@ -29,4 +29,10 @@ test("trendSegment: extensões prolongam pela esquerda e pela direita, em qualqu
 test("trendSegment: pontos iguais não quebram", () => {
   const a = { x: 10, y: 10 };
   assert.deepEqual(trendSegment(a, { ...a }, 1000, { ...TREND_DEFAULT, extendLeft: true, extendRight: true }), [a, a]);
+});
+
+test("normalizeRayStyle: Padrão é estável, lixo volta ao Padrão e não há extensões", () => {
+  assert.equal(JSON.stringify(normalizeRayStyle(RAY_DEFAULT)), JSON.stringify(RAY_DEFAULT));
+  assert.deepEqual(normalizeRayStyle(null), RAY_DEFAULT);
+  assert.deepEqual(normalizeRayStyle({ color: "#ff0000", width: 9, extendLeft: true }), { ...RAY_DEFAULT, color: "#ff0000" });
 });

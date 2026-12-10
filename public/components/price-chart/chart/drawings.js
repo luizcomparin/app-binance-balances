@@ -19,7 +19,7 @@ import { INTERVAL_MS } from "../timeframe.js";
 import { DRAWING_STYLES, isConfigurable, sameStyle, styleOf } from "./drawingStyles.js";
 import { fibRows, fibSpan, paintFib } from "./fibonacci.js";
 import { paintRect, rectShape } from "./rectangle.js";
-import { paintTrend, trendSegment } from "./trendLine.js";
+import { paintTrend, trendSegment } from "./trendLine.js"; // também pinta o raio
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { createUndoHistory } from "./undoHistory.js";
 
@@ -290,7 +290,7 @@ export function createDrawings(chart, handlers) {
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const k = (2 * (pane.width + pane.height)) / (Math.hypot(dx, dy) || 1);
-        return { segs: [[a, { x: a.x + dx * k, y: a.y + dy * k }]] };
+        return { segs: [[a, { x: a.x + dx * k, y: a.y + dy * k }]], style: styleOf(d) };
       }
       case "hline":
         return { segs: [[{ x: 0, y: a.y }, { x: pane.width, y: a.y }]] };
@@ -391,7 +391,7 @@ export function createDrawings(chart, handlers) {
           const rows = g.rows.map((r) => ({ ...r, text: format.format(r.price) }));
           paintFib(scope, g.a, g.b, g.span, rows, g.style);
           ctx.strokeStyle = COLOR; // bolinhas
-        } else if (d.type === "trend") {
+        } else if (d.type === "trend" || d.type === "ray") {
           paintTrend(scope, g.segs[0], g.style);
           ctx.strokeStyle = COLOR; // bolinhas
         } else if (d.type === "rect") {
