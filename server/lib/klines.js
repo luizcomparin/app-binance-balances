@@ -23,7 +23,8 @@ export function klineRowToPoint(k, { inverted = false, usdtQuoted = false } = {}
 }
 
 // Encaixa a vela em andamento no fim das velas: mesma abertura substitui a última, a seguinte entra no fim.
-// Devolve o novo array, ou null se ela for mais antiga que a última (nada a fazer).
+// Devolve o novo array, ou null se ela for mais antiga que a última ou se faltarem velas entre as duas (mais de
+// 1,5 vela de distância, medida pelas duas últimas): encaixar aí deixaria um buraco escondido no gráfico.
 // (A página faz o mesmo em public/components/price-chart/liveCandle.js, com a detecção de buraco.)
 export function mergeLivePoint(points, point) {
 	if (!point) return null;
@@ -31,5 +32,7 @@ export function mergeLivePoint(points, point) {
 	const last = points.at(-1);
 	if (point.time < last.time) return null;
 	if (point.time === last.time) return [...points.slice(0, -1), point];
+	const step = points.length > 1 ? last.time - points.at(-2).time : 0;
+	if (step && point.time - last.time > step * 1.5) return null;
 	return [...points, point];
 }

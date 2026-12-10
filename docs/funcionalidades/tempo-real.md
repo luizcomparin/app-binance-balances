@@ -76,15 +76,17 @@ Também acompanham o tempo real:
 
 ## Server
 
-- `GET /live` (`routes.js`) → `openLiveStream(req, res, chart)` em `services/live.js`. `chart` só vale com moeda `/^[A-Z0-9]{1,20}$/` e `interval` em `CHART_INTERVALS`.
+- `GET /live` (`routes.js`) → `openLiveStream(res, chart)` em `services/live.js`. `chart` só vale com moeda `/^[A-Z0-9]{1,20}$/` e `interval` em `CHART_INTERVALS`.
 - `stream/streamClient.js`: `createStreamClient({ name, url, onMessage, onStatus })` → `{ setStreams(list) }`.
   - **Uma** conexão WebSocket com streams combinados (`wss://stream.binance.com:9443/stream`).
   - `SUBSCRIBE`/`UNSUBSCRIBE` pela diferença (`diffStreams`), com no máximo 4 mensagens por segundo, até 100 streams por mensagem e até `MAX_STREAMS` (1024).
   - Reconexão com `reconnectDelay` (1 s, 2 s, 4 s… até 30 s) e renovação com 23 h. Lista vazia fecha a conexão.
+  - *Watchdog*: 2 min sem nenhuma mensagem (conexão "meio aberta" depois de trocar de rede ou acordar da suspensão) derruba e reconecta.
+  - Fechar (lista vazia, renovação, *watchdog*) trata a conexão como fechada na hora (`drop`): o `close` do WebSocket pode levar segundos, e uma assinatura nova nesse meio tempo iria para um socket fechando.
 - Conexão dos **futuros** (segundo `createStreamClient`, em `wss://fstream.binance.com/market/stream`): `<contrato>@markPrice@1s` e `<contrato>@forceOrder` do contrato perpétuo de cada gráfico aberto (`getPerpetualFor`, guardado em `client.futures`).
 - `stream/marketStore.js`: o "agora" do mercado.
   - `setTicker` / `setCandle` (a partir de `parseMiniTicker` / `parseKline`).
-  - `overlayLivePrices(prices, openPrices)` sobrepõe os preços ao vivo recentes (`LIVE_FRESH_MS`, 30 s) a um mapa de cotações.
+  - `overlayLivePrices(prices, openPrices, baseAt)` sobrepõe a um mapa de cotações os preços ao vivo **mais novos que ele** (`baseAt` = quando o mapa foi buscado: `lastTickers24h().at`, `allPricesFetchedAt()`). Não há prazo: o miniTicker só chega quando há negócio, então numa moeda parada o último valor do stream continua sendo o atual (descartá-lo por idade faria o preço voltar para uma foto mais velha).
   - `liveCandle(symbol, interval)` devolve a vela em andamento recente.
 - `services/live.js` (hub): só conecta na Binance enquanto houver página conectada.
   - **Streams:** `<par>@miniTicker` dos pares que dão preço às moedas da carteira (`priceSymbolsInUSDT`, atualizados a cada `/balances` por `onWalletBalances`), mais `usdtbrl@miniTicker` e `<par>@kline_<vela>` do gráfico de cada página.
@@ -117,7 +119,7 @@ Nada novo: o tempo real usa as mesmas funções da foto (`computeWallet`, `price
 ## Cache e estado persistido
 
 - `liveMode` (`localStorage`): `"0"` desligado; ausente ou `"1"` ligado.
-- Server: `marketStore` em memória (sem TTL; o que tem mais de 30 s não é usado). Os últimos saldos e a última carga de posições ficam em memória (`clearWalletSnapshot` / `clearPositionsSnapshot` na troca da chave da Binance).
+- Server: `marketStore` em memória, sem TTL. Preço: vale o mais novo entre o stream e a foto REST. Vela: a do stream só entra na página REST se tiver menos de 30 s (`LIVE_FRESH_MS`) e não houver velas faltando entre as duas. Os últimos saldos e a última carga de posições ficam em memória (`clearWalletSnapshot` / `clearPositionsSnapshot` na troca da chave da Binance).
 
 ## Casos de borda e armadilhas
 
@@ -125,6 +127,7 @@ Nada novo: o tempo real usa as mesmas funções da foto (`computeWallet`, `price
 - **Moeda sem par no gráfico** (`resolveChartSymbol` falha): a conexão segue só com os preços.
 - **Par invertido (`USDT<moeda>`)** e **USDT/BRL**: `klineRowToPoint` aplica as mesmas regras do REST.
 - **Computador suspenso / aba escondida por muito tempo:** ao voltar, a primeira vela do stream pode estar várias velas à frente → `"gap"` → recarga da página mais recente.
+- **Buraco de velas e recarga:** `resyncLatest` recarrega no máximo a cada 30 s (`RESYNC_MIN_GAP_MS`), e o server não encaixa a vela ao vivo na página REST quando faltam velas entre as duas (`mergeLivePoint` de `lib/klines.js`).
 - **nodemon reiniciando o server:** o `EventSource` reconecta sozinho (`retry: 3000`).
 - **Moeda nova na carteira** passa a ter stream no *polling* seguinte (até 45 s).
 - **P&L depois de um trade:** o *polling* faz a página buscar o `/positions` de novo, e os pares das moedas que mudaram sincronizam os trades nessa consulta.

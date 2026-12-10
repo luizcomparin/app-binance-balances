@@ -64,12 +64,15 @@ export function liveCandle(symbol, interval, now = Date.now()) {
 	return c && now - c.at <= LIVE_FRESH_MS ? c : null;
 }
 
-// Cópias de `prices` e `openPrices` (SYMBOL -> número) com os valores ao vivo recentes por cima
-export function overlayLivePrices(prices, openPrices, now = Date.now()) {
+// Cópias de `prices` e `openPrices` (SYMBOL -> número) com os valores ao vivo por cima, quando são mais novos
+// que eles (baseAt = quando o mapa foi buscado na Binance). Vale o mais recente dos dois, sem prazo: o miniTicker
+// só chega quando há negócio, então numa moeda parada o último valor do stream continua sendo o atual, e
+// descartá-lo por idade faria o preço voltar para uma foto mais velha.
+export function overlayLivePrices(prices, openPrices, baseAt = 0) {
 	const p = { ...prices };
 	const o = { ...openPrices };
 	for (const [symbol, t] of tickers) {
-		if (now - t.at > LIVE_FRESH_MS) continue;
+		if (t.at <= baseAt) continue;
 		p[symbol] = t.price;
 		if (t.open) o[symbol] = t.open;
 	}

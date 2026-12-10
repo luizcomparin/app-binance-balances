@@ -39,7 +39,7 @@ export async function buildWalletData() {
 
 	setWalletBalances(nonZeroBalances(balances), tickers.prices);
 
-	const { prices, openPrices } = overlayLivePrices(tickers.prices, tickers.openPrices);
+	const { prices, openPrices } = overlayLivePrices(tickers.prices, tickers.openPrices, tickers.at);
 	return computeWallet(lastBalances, prices, openPrices);
 }
 

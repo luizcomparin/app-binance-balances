@@ -162,7 +162,7 @@ export function registerRoutes(app) {
 		const asset = req.query.chart ? String(req.query.chart).toUpperCase() : null;
 		const interval = String(req.query.interval || "");
 		const chart = asset && /^[A-Z0-9]{1,20}$/.test(asset) && CHART_INTERVALS.has(interval) ? { asset, interval } : null;
-		openLiveStream(req, res, chart);
+		openLiveStream(res, chart);
 	});
 
 	// Ordens executadas (agrupadas a partir dos trades)

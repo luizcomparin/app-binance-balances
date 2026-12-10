@@ -49,16 +49,17 @@ test("parseKline / klineToRow: vela do stream no formato de linha do REST", () =
 	assert.equal(parseKline({ e: "24hrMiniTicker" }), null);
 });
 
-test("overlayLivePrices: valores ao vivo recentes por cima; antigos não entram; não altera o original", () => {
+test("overlayLivePrices: o valor ao vivo vale se for mais novo que a foto, sem prazo; não altera o original", () => {
 	clearMarketStore();
-	const now = 1_000_000;
-	setTicker({ symbol: "BTCUSDT", price: 51000, open: 49000 }, now - 1000);
-	setTicker({ symbol: "ETHUSDT", price: 3000, open: 2900 }, now - LIVE_FRESH_MS - 1);
-	const prices = { BTCUSDT: 50000, ETHUSDT: 2800 };
-	const opens = { BTCUSDT: 48000, ETHUSDT: 2700 };
-	const r = overlayLivePrices(prices, opens, now);
-	assert.deepEqual(r.prices, { BTCUSDT: 51000, ETHUSDT: 2800 });
-	assert.deepEqual(r.openPrices, { BTCUSDT: 49000, ETHUSDT: 2700 });
+	setTicker({ symbol: "BTCUSDT", price: 51000, open: 49000 }, 2000);
+	// moeda parada: último miniTicker há muito tempo, mas ainda mais novo que a foto REST → continua valendo
+	setTicker({ symbol: "XYZUSDT", price: 3, open: 2 }, 1500);
+	setTicker({ symbol: "ETHUSDT", price: 3000, open: 2900 }, 500); // mais velho que a foto
+	const prices = { BTCUSDT: 50000, ETHUSDT: 2800, XYZUSDT: 1 };
+	const opens = { BTCUSDT: 48000, ETHUSDT: 2700, XYZUSDT: 1 };
+	const r = overlayLivePrices(prices, opens, 1000);
+	assert.deepEqual(r.prices, { BTCUSDT: 51000, ETHUSDT: 2800, XYZUSDT: 3 });
+	assert.deepEqual(r.openPrices, { BTCUSDT: 49000, ETHUSDT: 2700, XYZUSDT: 2 });
 	assert.equal(prices.BTCUSDT, 50000);
 });
 
@@ -91,6 +92,8 @@ test("mergeLivePoint (server): substitui a última, acrescenta a seguinte, ignor
 	assert.deepEqual(mergeLivePoint(pts, { time: 3 }), [{ time: 1 }, { time: 2 }, { time: 3 }]);
 	assert.equal(mergeLivePoint(pts, { time: 1 }), null);
 	assert.deepEqual(mergeLivePoint([], { time: 5 }), [{ time: 5 }]);
+	// faltam velas no meio (2 → 5, com velas de 1): não encaixa
+	assert.equal(mergeLivePoint(pts, { time: 5 }), null);
 });
 
 test("priceSymbolsInUSDT: os mesmos pares que getPriceInUSDT usa", () => {

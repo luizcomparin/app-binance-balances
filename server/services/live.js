@@ -146,8 +146,13 @@ function sync() {
 	for (const s of futuresState.keys()) if (!symbols.includes(s)) futuresState.delete(s); // dado parado não vale
 }
 
+// escreve só em conexão ainda aberta (a página pode ter fechado no mesmo instante)
+function write(client, text) {
+	if (!client.res.writableEnded && !client.res.destroyed) client.res.write(text);
+}
+
 function send(client, event, data) {
-	client.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+	write(client, `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
 function broadcast(event, data) {
@@ -158,7 +163,7 @@ function broadcast(event, data) {
 function pricesPayload() {
 	const base = lastTickers24h();
 	if (!base) return null;
-	const { prices, openPrices } = overlayLivePrices(base.prices, base.openPrices);
+	const { prices, openPrices } = overlayLivePrices(base.prices, base.openPrices, base.at);
 	const wallet = liveWallet(prices, openPrices);
 	if (!wallet) return null;
 	return { wallet, positions: livePositions(prices), at: Date.now() };
@@ -212,8 +217,20 @@ function flushFutures() {
 	dirtyFutures.clear();
 }
 
-// open interest atual de cada contrato acompanhado, em USDT (contratos × mark price)
+// open interest atual de cada contrato acompanhado, em USDT (contratos × mark price). Uma rodada por vez: a do
+// timer e a de uma página que acabou de conectar não se sobrepõem
+let oiPolling = false;
 async function pollOpenInterest() {
+	if (oiPolling) return;
+	oiPolling = true;
+	try {
+		await pollOpenInterestOnce();
+	} finally {
+		oiPolling = false;
+	}
+}
+
+async function pollOpenInterestOnce() {
 	for (const symbol of futuresSymbols()) {
 		try {
 			const r = await fapiGet(`/fapi/v1/openInterest?symbol=${symbol}`);
@@ -262,7 +279,7 @@ function startTimers() {
 	pollTimer ??= setInterval(pollAccount, ACCOUNT_POLL_MS);
 	oiTimer ??= setInterval(pollOpenInterest, OI_POLL_MS);
 	keepAliveTimer ??= setInterval(() => {
-		for (const c of clients) c.res.write(": ping\n\n");
+		for (const c of clients) write(c, ": ping\n\n");
 	}, KEEPALIVE_MS);
 }
 
@@ -275,7 +292,7 @@ function stopTimers() {
 }
 
 /** Abre a conexão SSE de uma página. chart = { asset, interval } (gráfico aberto) ou null */
-export async function openLiveStream(req, res, chart) {
+export async function openLiveStream(res, chart) {
 	res.writeHead(200, {
 		"Content-Type": "text/event-stream; charset=utf-8",
 		"Cache-Control": "no-cache",
@@ -286,7 +303,9 @@ export async function openLiveStream(req, res, chart) {
 	const client = { res, chart: null, futures: null };
 	clients.add(client);
 	startTimers();
-	req.on("close", () => {
+	res.on("error", () => {}); // conexão cortada no meio de uma escrita: o "close" abaixo cuida
+	// "close" da resposta = a página desconectou (o do req pode vir antes, quando a requisição termina de ser lida)
+	res.on("close", () => {
 		clients.delete(client);
 		if (!clients.size) stopTimers();
 		sync();

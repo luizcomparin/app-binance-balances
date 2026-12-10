@@ -80,12 +80,9 @@ function open() {
     applyLivePrices(payload);
     emit(PRICES_UPDATED, payload);
   });
-  es.addEventListener("candle", (e) => {
-    const payload = parse(e);
-    if (payload && source === es) emit(CANDLE_UPDATED, payload);
-  });
   // eventos repassados como vêm
   for (const [name, event] of [
+    ["candle", CANDLE_UPDATED],
     ["account", ACCOUNT_CHANGED],
     ["futures", FUTURES_UPDATED],
     ["liquidations", LIQUIDATIONS_UPDATED],

@@ -1,5 +1,5 @@
 // Posições / P&L (rotas /positions e /avg-buy-prices): preço médio, custo, P&L realizado e não realizado.
-import { getPriceInUSDT, resolveSymbol } from "../binance/market.js";
+import { allPricesFetchedAt, getPriceInUSDT, resolveSymbol } from "../binance/market.js";
 import { loadTradeHistory, rateToUSDTAt } from "./tradeHistory.js";
 import { computePosition } from "./positionMath.js";
 import { overlayLivePrices } from "../stream/marketStore.js";
@@ -44,7 +44,7 @@ export async function buildPositions() {
 	}
 
 	lastBase = { base, errors };
-	return pricePositions(base, overlayLivePrices(prices, {}).prices, errors);
+	return pricePositions(base, overlayLivePrices(prices, {}, allPricesFetchedAt()).prices, errors);
 }
 
 // Posições da última carga reprecificadas com `prices` (tempo real); null se nunca foram calculadas

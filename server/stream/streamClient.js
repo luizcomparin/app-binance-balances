@@ -9,6 +9,10 @@
 const MAX_LIFETIME_MS = 23 * 60 * 60 * 1000; // a Binance encerra a conexão com 24 h
 const SEND_GAP_MS = 250; // intervalo entre mensagens enviadas (≤ 4 por segundo)
 const PARAMS_PER_MESSAGE = 100; // streams por SUBSCRIBE/UNSUBSCRIBE
+// conexão "meio aberta" (rede trocou, computador voltou da suspensão): sem close nem mensagem. Sem nada chegando por
+// esse tempo, derruba e reconecta (as velas chegam a cada ~2 s e o mark price a cada 1 s; uma moeda parada sozinha
+// pode ficar quieta, e o custo de um alarme falso é só uma reconexão)
+const SILENCE_MS = 2 * 60 * 1000;
 export const MAX_STREAMS = 1024;
 
 // Espera antes da tentativa `attempt` (0, 1, 2...): 1 s, 2 s, 4 s... até 30 s
@@ -38,6 +42,8 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 	let retryTimer = null;
 	let lifeTimer = null;
 	let sendTimer = null;
+	let watchdog = null;
+	let lastMessageAt = 0;
 	let nextId = 1;
 	const queue = [];
 
@@ -82,9 +88,18 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 			active = new Set();
 			apply();
 			onStatus("live");
-			lifeTimer = setTimeout(() => socket.close(), MAX_LIFETIME_MS);
+			lifeTimer = setTimeout(() => drop(socket), MAX_LIFETIME_MS);
+			lastMessageAt = Date.now();
+			watchdog = setInterval(() => {
+				if (Date.now() - lastMessageAt > SILENCE_MS) {
+					console.warn(`[stream ${name}] sem mensagens há ${SILENCE_MS / 1000} s: reconectando`);
+					drop(socket);
+				}
+			}, SILENCE_MS / 4);
 		});
 		socket.addEventListener("message", (e) => {
+			if (ws !== socket) return; // conexão já descartada (ex.: pelo watchdog)
+			lastMessageAt = Date.now();
 			let msg;
 			try {
 				msg = JSON.parse(e.data);
@@ -95,21 +110,33 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 			else if (msg?.data) onMessage(msg.data, msg.stream);
 		});
 		socket.addEventListener("error", () => {}); // o "close" vem logo depois e cuida da reconexão
-		socket.addEventListener("close", () => {
-			if (ws !== socket) return;
-			ws = null;
-			ready = false;
-			active = new Set();
-			queue.length = 0;
-			clearTimeout(lifeTimer);
-			if (wanted.size) {
-				onStatus("reconnecting");
-				retryTimer = setTimeout(connect, reconnectDelay(attempt++));
-			} else {
-				attempt = 0;
-				onStatus("off");
-			}
-		});
+		socket.addEventListener("close", () => closed(socket));
+	}
+
+	// Fecha a conexão e já a trata como fechada: o "close" pode levar segundos (espera a resposta do outro lado, ou
+	// nunca vem numa conexão morta), e nesse meio tempo uma assinatura nova iria para um socket que está fechando
+	function drop(socket) {
+		socket.close();
+		closed(socket);
+	}
+
+	// a conexão acabou (fechou, caiu ou foi dada como morta): limpa e reconecta se ainda há streams pedidos.
+	// Só vale para a conexão atual (um "close" atrasado de uma conexão já descartada é ignorado)
+	function closed(socket) {
+		if (ws !== socket) return;
+		ws = null;
+		ready = false;
+		active = new Set();
+		queue.length = 0;
+		clearTimeout(lifeTimer);
+		clearInterval(watchdog);
+		if (wanted.size) {
+			onStatus("reconnecting");
+			retryTimer = setTimeout(connect, reconnectDelay(attempt++));
+		} else {
+			attempt = 0;
+			onStatus("off");
+		}
 	}
 
 	return {
@@ -118,7 +145,7 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 			if (!wanted.size) {
 				clearTimeout(retryTimer);
 				retryTimer = null;
-				if (ws) ws.close();
+				if (ws) drop(ws);
 				else onStatus("off");
 				return;
 			}

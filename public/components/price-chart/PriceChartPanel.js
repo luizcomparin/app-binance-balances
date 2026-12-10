@@ -1781,11 +1781,18 @@ const LIVE_FULL_RENDER_MS = 5000;
 let liveRenderTimer = null;
 let lastLiveRender = 0;
 let liveResyncing = false;
+let lastResyncAt = 0;
+// recarga por buraco de velas no máximo a cada 30 s: se o server ainda responder do cache dele (até 60 s) a página
+// sem as velas que faltam, cada vela do stream (a cada ~2 s) pediria outra recarga
+const RESYNC_MIN_GAP_MS = 30 * 1000;
 
 function onLiveCandle({ asset, interval, point }) {
   if (asset !== view.asset || interval !== view.interval || view.loading || !view.points?.length) return;
   const merged = mergeLivePoint(view.points, point, INTERVAL_MS[interval]);
-  if (merged === "gap") return resyncLatest();
+  if (merged === "gap") {
+    if (isOpen()) resyncLatest(); // com a aba escondida, a próxima vela depois de voltar pede a recarga
+    return;
+  }
   if (!merged) return;
   const appended = merged.length > view.points.length;
   view.points = merged;
@@ -1861,8 +1868,9 @@ function onAccountChanged({ balances, orders }) {
 // faltaram velas entre as carregadas e a do stream (computador suspenso, aba escondida por muito tempo):
 // recarrega a página mais recente mantendo o trecho na tela
 function resyncLatest() {
-  if (liveResyncing) return;
+  if (liveResyncing || Date.now() - lastResyncAt < RESYNC_MIN_GAP_MS) return;
   liveResyncing = true;
+  lastResyncAt = Date.now();
   invalidateLatestKlines(view.asset, view.interval);
   const place = chart?.getPosition();
   loadChart(place ? { position: { asset: view.asset, interval: view.interval, ...place } } : { keepWindow: true }).finally(() => {

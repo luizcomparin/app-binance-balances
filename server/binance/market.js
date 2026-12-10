@@ -7,7 +7,12 @@ export async function getAllPrices() {
 	return cached("prices", SHORT_CACHE_MS, fetchAllPrices);
 }
 
+// quando as últimas cotações foram buscadas (o tempo real só sobrepõe valores mais novos que isso)
+let pricesAt = 0;
+export const allPricesFetchedAt = () => pricesAt;
+
 async function fetchAllPrices() {
+	pricesAt = Date.now();
 	const list = await publicGet("/api/v3/ticker/price");
 	const priceMap = {};
 	for (const item of list) {
@@ -26,6 +31,7 @@ let lastTickers = null;
 export const lastTickers24h = () => lastTickers;
 
 async function fetchTickers24h() {
+	const requestedAt = Date.now();
 	const list = await publicGet("/api/v3/ticker/24hr?type=MINI");
 	const prices = {};
 	const openPrices = {};
@@ -33,7 +39,7 @@ async function fetchTickers24h() {
 		prices[t.symbol] = Number(t.lastPrice);
 		openPrices[t.symbol] = Number(t.openPrice);
 	}
-	lastTickers = { prices, openPrices };
+	lastTickers = { prices, openPrices, at: requestedAt };
 	return lastTickers;
 }
 
