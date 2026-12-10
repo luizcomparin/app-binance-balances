@@ -3,7 +3,7 @@ titulo: Ordens Executadas
 resumo: Aba com as ordens preenchidas (trades agrupados por ordem) das moedas em carteira, com filtros de par/lado, ordenação e somatórios; carrega só ao abrir a aba.
 arquivos: [server/services/executedOrders.js, server/services/tradeHistory.js, public/components/executed/ExecutedOrdersPanel.js, public/components/executed/ExecutedOrdersPanel.html, public/components/executed/ExecutedOrdersPanel.css]
 rotas: [GET /executed-orders]
-eventos: [TAB_CHANGED]
+eventos: [TAB_CHANGED, ACCOUNT_CHANGED]
 storage: []
 ---
 
@@ -27,6 +27,7 @@ A aba `data-tab="executed"` (URL `/site/ordens-executadas`) tem:
   - `initExecutedOrdersPanel()` escuta `TAB_CHANGED` (`"executed"` e ainda não carregado → `loadExecutedOrders()`), liga o `pairCombo` e os chips.
   - `loadExecutedOrders()` (exposta em `window`, botão Recarregar) deduplica a carga em andamento.
   - `refreshExecutedOrders()` é chamada pelo "Atualizar" do topo: só recarrega se a aba já foi carregada (senão a carga acontece ao entrar nela).
+  - Tempo real: `ACCOUNT_CHANGED` com `balances` (saldo mudou, pode ser trade novo) → `refreshExecutedOrders({ quiet: true })`, sem o "Carregando...". O server já fez os pares das moedas que mudaram sincronizarem os trades (`expireTradesFor`). Ver [tempo-real](tempo-real.md).
   - `applyExecutedFilters()`, `sortExecutedOrders(key)` (via `onclick`) e `renderExecutedOrders()`.
 - Ids: `#executedPairSearch`, `#executedPairList`, `#executedSideBuy`, `#executedSideSell`, `#executed-count`, `#executed-buys`, `#executed-sells`, `#executed-status`, `#table-body-executed`.
 

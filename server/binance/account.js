@@ -1,6 +1,7 @@
 // Dados da conta (endpoints assinados): saldos, ordens abertas e histórico de trades.
 import { cached, SHORT_CACHE_MS } from "../lib/cache.js";
 import { signedGet } from "./client.js";
+import { ordersSignature } from "../lib/accountSignature.js";
 
 // Retorna dados crus da Binance (inclui balances, permissões, etc.)
 export async function getRawBinanceAccount() {
@@ -13,8 +14,16 @@ export async function getAccountBalances() {
 	return data.balances;
 }
 
+// assinatura das últimas ordens abertas buscadas (o polling do tempo real compara com a seguinte)
+let openOrdersSig = null;
+export const lastOpenOrdersSignature = () => openOrdersSig;
+
 export async function getOpenOrders() {
-	return cached("openOrders", SHORT_CACHE_MS, () => signedGet("/api/v3/openOrders"));
+	return cached("openOrders", SHORT_CACHE_MS, async () => {
+		const orders = await signedGet("/api/v3/openOrders");
+		openOrdersSig = ordersSignature(orders);
+		return orders;
+	});
 }
 
 // Últimas 1000 ordens de um símbolo, de qualquer status (executadas, canceladas, expiradas, abertas)
@@ -46,6 +55,14 @@ export function clearTradesCache() {
 // deles, para não refazer centenas de consultas de peso 20 a cada clique.
 export function expireTradesCache() {
 	for (const entry of tradesCache.values()) if (entry.trades.length) entry.lastSync = 0;
+}
+
+// Saldo de `assets` mudou (tempo real): os pares delas (com a moeda como base) sincronizam na próxima consulta,
+// para o P&L e as executadas pegarem o trade novo sem esperar os 5 min
+export function expireTradesFor(assets) {
+	for (const [symbol, entry] of tradesCache) {
+		if (assets.some((a) => symbol.startsWith(a))) entry.lastSync = 0;
+	}
 }
 
 export function getAllMyTrades(symbol, opts) {

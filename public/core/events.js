@@ -8,6 +8,9 @@ export const BALANCES_UPDATED = "balances:updated";
 export const PRICES_UPDATED = "prices:updated";
 // Tempo real: vela em andamento do gráfico aberto (detail = { asset, interval, point, closed })
 export const CANDLE_UPDATED = "candle:updated";
+// Tempo real: o polling da conta viu saldos e/ou ordens abertas diferentes (detail = { balances, orders, assets }):
+// cada painel busca de novo o que é seu (sem o "Carregando...")
+export const ACCOUNT_CHANGED = "account:changed";
 // Tempo real: estado da conexão mudou (detail = "off" | "paused" | "connecting" | "live" | "reconnecting" | "idle")
 export const LIVE_STATUS = "live:status";
 // Posições/P&L mudaram de estado (carregando, carregadas ou com erro) — dados em `state`

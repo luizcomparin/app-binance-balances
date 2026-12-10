@@ -2,7 +2,7 @@ import { fetchExecutedOrders } from "../../api/binance.js";
 import { escapeHtml } from "../../core/dom.js";
 import { toggleSort, compareValues } from "../../core/sort.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { on, TAB_CHANGED } from "../../core/events.js";
+import { ACCOUNT_CHANGED, on, TAB_CHANGED } from "../../core/events.js";
 import { createPairCombo } from "../../core/pairCombo.js";
 
 const COLUMNS = 8;
@@ -22,6 +22,8 @@ export function initExecutedOrdersPanel() {
   on(TAB_CHANGED, (tab) => {
     if (tab === "executed" && !executed.loaded) loadExecutedOrders();
   });
+  // tempo real: saldo mudou (pode ser trade novo); só se a aba já foi aberta
+  on(ACCOUNT_CHANGED, ({ balances }) => balances && refreshExecutedOrders({ quiet: true }));
   const input = document.getElementById("executedPairSearch");
   const list = document.getElementById("executedPairList");
   if (input && list) {
@@ -39,16 +41,17 @@ export function initExecutedOrdersPanel() {
 }
 
 // Botão Atualizar do topo: só recarrega se a aba já foi aberta (senão carrega ao entrar nela)
-export function refreshExecutedOrders() {
-  return executed.loaded ? loadExecutedOrders() : Promise.resolve();
+export function refreshExecutedOrders(opts) {
+  return executed.loaded ? loadExecutedOrders(opts) : Promise.resolve();
 }
 
-export async function loadExecutedOrders() {
+// quiet: sem trocar a tabela por "Carregando..." (recarga pedida pelo tempo real)
+export async function loadExecutedOrders({ quiet = false } = {}) {
   if (executed.loading) return executed.loading;
 
   const tbody = document.getElementById("table-body-executed");
   const status = document.getElementById("executed-status");
-  if (tbody) {
+  if (tbody && !quiet) {
     tbody.innerHTML = `<tr><td colspan="${COLUMNS}"><span class="inline-loading"><span class="mini-spinner"></span>Carregando histórico de trades... (a primeira carga pode levar alguns segundos)</span></td></tr>`;
   }
 

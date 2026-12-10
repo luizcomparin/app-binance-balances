@@ -51,6 +51,8 @@ Usado pelo tempo real ([tempo-real](../funcionalidades/tempo-real.md)). É gratu
 | `<par>@miniTicker` | ~1 s | preços e 24h da carteira (pares de `priceSymbolsInUSDT`) e USDT/BRL |
 | `<par>@kline_<1h\|4h\|1d\|1w\|1M>` | ~2 s | vela em andamento do gráfico aberto |
 
+**Polling da conta (tempo real, F4):** com página conectada em `/live` e chave configurada, `services/live.js` busca `/api/v3/account` (peso 20) e `/api/v3/openOrders` (peso 80) a cada 45 s pelo `signedGet` de sempre, com os caches de 15 s. São cerca de 133 de peso por minuto, ~2% do limite. Uma página que conecta de novo confere a conta 10 s depois, se o último *polling* foi há mais de 15 s. Saldo diferente também faz os pares das moedas que mudaram sincronizarem os trades na próxima consulta (`expireTradesFor`: `myTrades` de peso 20 por par, só nessas moedas).
+
 ## Binance Futures USDⓈ-M (`https://fapi.binance.com`)
 
 Dados **públicos**, sem chave. O cliente é `fapiGet` em `server/binance/futures.js`.

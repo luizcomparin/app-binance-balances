@@ -23,11 +23,21 @@ export function clearWalletSnapshot() {
 	lastBalances = null;
 }
 
+export const walletBalances = () => lastBalances;
+
+// Saldos não zerados de uma resposta de /api/v3/account
+export const nonZeroBalances = (balances) => balances.filter((b) => Number(b.free) > 0 || Number(b.locked) > 0);
+
+// Guarda os saldos (não zerados) e avisa quem acompanha; prices = cotações (para saber os pares de cada moeda)
+export function setWalletBalances(nonZero, prices) {
+	lastBalances = nonZero;
+	for (const fn of balanceListeners) fn(lastBalances, prices);
+}
+
 export async function buildWalletData() {
 	const [balances, tickers] = await Promise.all([getAccountBalances(), getTickers24h()]);
 
-	lastBalances = balances.filter((b) => Number(b.free) > 0 || Number(b.locked) > 0);
-	for (const fn of balanceListeners) fn(lastBalances, tickers.prices);
+	setWalletBalances(nonZeroBalances(balances), tickers.prices);
 
 	const { prices, openPrices } = overlayLivePrices(tickers.prices, tickers.openPrices);
 	return computeWallet(lastBalances, prices, openPrices);

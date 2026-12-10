@@ -3,7 +3,7 @@ titulo: Gráfico de preço — visão geral do módulo
 resumo: Aba principal do app, um gráfico estilo TradingView (Lightweight Charts) da moeda em USDT com camadas de análise, painéis de futuros, desenhos, watchlist e abas de ordens; mapa dos ~25 arquivos.
 arquivos: [public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/chart.css, public/components/price-chart/loadError.js, public/components/price-chart/holding.js]
 rotas: [GET /price-chart/:asset, GET /orders/:asset, GET /executed-orders, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost]
-eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, CANDLE_UPDATED]
+eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED]
 storage: [priceChartAsset, priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval]
 ---
 

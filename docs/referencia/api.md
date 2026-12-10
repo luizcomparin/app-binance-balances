@@ -120,6 +120,7 @@ Erro quando não existe par: `500 "Não existe par X/USDT na Binance"` (ou `"Nã
 Conexão **Server-Sent Events** (`text/event-stream`), aberta pela página com `EventSource`. Parâmetros opcionais: `chart=<moeda>&interval=1h|4h|1d|1w|1M` (com moeda inválida ou intervalo fora de `CHART_INTERVALS`, a conexão segue sem gráfico). Eventos:
 - `status`: `{ status: "connecting" | "live" | "reconnecting" | "off" }`. É o estado do stream da Binance; `"off"` = nada a acompanhar ainda (sem carteira).
 - `prices`: `{ wallet, positions, at }`. `wallet` tem o formato de `/balances` e `positions` o de `/positions` (ou `null` se o P&L nunca foi calculado), ambos recalculados com os preços ao vivo. No máximo 1 por segundo, só quando algum preço mudou.
+- `account`: `{ balances, orders, assets }`. Vem quando o *polling* da conta (a cada 45 s, só com página conectada e chave configurada) vê saldos ou ordens abertas diferentes do que foi buscado da última vez. `balances`/`orders` dizem o que mudou e `assets` traz as moedas com saldo diferente. A página busca de novo o que é seu.
 - `candle`: `{ asset, interval, point: { time, open, high, low, close, volume, buyVolume }, closed }`. É a vela em andamento do gráfico pedido, no formato dos `points` de `/price-chart`. No máximo 1 por segundo.
 
 Na conexão, o server manda logo o `status` e o estado atual (`prices` e `candle`, se já houver). Comentário de *keep-alive* a cada 15 s, `retry: 3000`. Veja [tempo-real](../funcionalidades/tempo-real.md).

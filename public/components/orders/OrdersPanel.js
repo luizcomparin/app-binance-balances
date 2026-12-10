@@ -1,5 +1,6 @@
 ﻿import { fetchOrders } from "../../api/binance.js";
 import { state } from "../../core/state.js";
+import { ACCOUNT_CHANGED, on } from "../../core/events.js";
 import { toggleSort, compareValues } from "../../core/sort.js";
 import { formatPrice, formatQty, formatSigned } from "../../core/format.js";
 import { renderOrderSimulation } from "./orderSimulation.js";
@@ -33,6 +34,8 @@ function saveOpenPairs() {
 
 // filtros: par com busca e chips BUY/SELL (aplicam na hora)
 export function initOrdersPanel() {
+  // tempo real: ordens abertas mudaram (criada, executada, cancelada)
+  on(ACCOUNT_CHANGED, ({ orders }) => orders && loadOrders({ quiet: true }));
   const input = document.getElementById("ordersPairSearch");
   const list = document.getElementById("ordersPairList");
   if (input && list) {
@@ -94,9 +97,10 @@ function updateExpandAllLabel() {
   btn.classList.toggle("is-open", allOpen);
 }
 
-export async function loadOrders() {
+// quiet: sem trocar a tabela por "Carregando..." (recarga pedida pelo tempo real). No onclick do HTML vem sem argumento.
+export async function loadOrders({ quiet = false } = {}) {
   const tbody = document.querySelector("#table-body-orders");
-  if (tbody) {
+  if (tbody && !quiet) {
     tbody.innerHTML = `<tr><td colspan='${COLUMNS}'>Carregando...</td></tr>`;
   }
 

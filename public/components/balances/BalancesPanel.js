@@ -7,7 +7,7 @@ import { escapeHtml } from "../../core/dom.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty, formatSigned, signClass } from "../../core/format.js";
 import { toggleSort, compareValues } from "../../core/sort.js";
-import { BALANCES_UPDATED, emit, on, POSITIONS_UPDATED, PRICES_UPDATED } from "../../core/events.js";
+import { ACCOUNT_CHANGED, BALANCES_UPDATED, emit, on, POSITIONS_UPDATED, PRICES_UPDATED } from "../../core/events.js";
 import { loadPositions } from "../../core/positions.js";
 import { applyWalletData, mergePositions } from "../../core/wallet.js";
 
@@ -23,6 +23,8 @@ export function initBalancesPanel() {
     renderBalances();
     renderPnlSummary();
   });
+  // saldo mudou (trade, ordem criada ou cancelada, depósito): carteira e P&L de novo, sem o "Carregando..."
+  on(ACCOUNT_CHANGED, ({ balances }) => balances && loadBalances({ quiet: true }));
   initSimpleView();
 }
 
@@ -47,10 +49,11 @@ function initSimpleView() {
   });
 }
 
-export async function loadBalances() {
+// quiet: sem trocar a tabela por "Carregando..." (recarga pedida pelo tempo real)
+export async function loadBalances({ quiet = false } = {}) {
   const tbody = document.querySelector("#table-body-balances");
 
-  if (tbody) {
+  if (tbody && !quiet) {
     tbody.innerHTML = `<tr><td colspan='${BALANCE_COLUMNS}'>Carregando...</td></tr>`;
   }
 

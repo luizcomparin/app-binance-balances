@@ -3,7 +3,7 @@ titulo: Saldos por moeda, preço médio e P&L
 resumo: Aba Saldos com tabela por moeda e resumo de P&L; /positions calcula custo médio dinâmico, P&L realizado/não realizado e cobertura a partir do histórico de trades.
 arquivos: [server/services/positions.js, server/services/positionMath.js, server/services/tradeHistory.js, server/binance/account.js, public/core/positions.js, public/components/balances/BalancesPanel.js, public/components/balances/BalancesPanel.html, public/components/balances/BalancesPanel.css]
 rotas: [GET /positions, GET /avg-buy-prices, GET /balances]
-eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, PRICES_UPDATED]
+eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, PRICES_UPDATED, ACCOUNT_CHANGED]
 storage: [balances-simple-view]
 ---
 
@@ -26,6 +26,7 @@ O **mesmo** P&L alimenta os gráficos de P&L ([graficos-de-distribuicao](grafico
 
 - `BalancesPanel.js`:
   - `loadBalances()`: mostra "Carregando...", dispara `loadPositions()` **em paralelo**, busca `/balances`, aplica com `applyWalletData()` (`core/wallet.js`, que faz o `mergePositions()`), chama `renderBalances()` e emite `BALANCES_UPDATED`.
+  - Tempo real: em `ACCOUNT_CHANGED` com `balances` (o polling da conta viu saldo diferente), `loadBalances({ quiet: true })` busca carteira e P&L de novo sem o "Carregando...".
   - Tempo real: em `PRICES_UPDATED` (o `state` já vem com os preços e o P&L reprecificados), redesenha a tabela e o resumo de P&L. Ver [tempo-real](tempo-real.md).
   - `onPositionsUpdated()` (escuta `POSITIONS_UPDATED`) mostra o spinner do resumo enquanto carrega. Ao terminar, mescla e redesenha; em caso de erro, mostra "Falha ao calcular o P&L".
   - `mergePositions()` (`core/wallet.js`) copia os campos de `state.positions[asset]` para cada linha de `state.currentAssets` (para exibir e ordenar).

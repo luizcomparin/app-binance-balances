@@ -28,7 +28,7 @@ Tudo era foto. Nada se atualizava sozinho, só no **Atualizar** ou ao trocar de 
 | Futures `<par>@markPrice@1s` | 1 s | mark price, funding atual, contagem até o próximo funding | F3 |
 | Futures `<par>@forceOrder` | ≤ 1/s por par (amostra) | liquidações chegando ao vivo, complemento da Coinalyze | F3 |
 | fapi REST `/fapi/v1/openInterest` (*polling*) | 30–60 s | open interest atual | F3 |
-| `/api/v3/account` + `/api/v3/openOrders` (*polling*) | 30–60 s | saldos, ordens abertas, linhas de ordens no gráfico, marcadores | F4 |
+| `/api/v3/account` + `/api/v3/openOrders` (*polling*) | 45 s | saldos, ordens abertas, linhas de ordens no gráfico, marcadores | F4 ✅ |
 
 Ficam como estão: long/short (a Binance só publica em períodos de 5 min), Fear & Greed (diário), custo de mineração (muda a cada bloco) e Coinalyze (só REST, com limite de chamadas).
 
@@ -68,11 +68,15 @@ Ficam como estão: long/short (a Binance só publica em períodos de 5 min), Fea
 - [ ] `<par>@forceOrder` → bolhas de liquidação ao vivo (amostra da Binance; somar às da Coinalyze sem duplicar).
 - [ ] Open interest por *polling* (`/fapi/v1/openInterest`, peso 1) a cada 30–60 s, pelo `fapiGet`.
 
-### F4. Conta por *polling*
+### F4. Conta por *polling* ✅ (dezembro de 2026)
 
-- [ ] *Polling* de `/balances` (conta, peso 20) e das ordens abertas (peso 80) a cada 30–60 s, só com o **Ao vivo** ligado e a aba visível.
-- [ ] Moeda nova na carteira passa a ter stream (já acontece a cada `/balances`).
-- [ ] Linhas de ordens abertas e marcadores de executadas no gráfico.
+- [x] *Polling* no server (`pollAccount` em `services/live.js`) de `/account` (peso 20) e `/openOrders` (peso 80) a cada 45 s (~2% do peso), só com página conectada, ou seja, **Ao vivo** ligado e aba visível. Ao reconectar, confere em 10 s.
+- [x] Detecção pela comparação com o que foi buscado por último (`lib/accountSignature.js`); evento `account` → `ACCOUNT_CHANGED` só quando algo mudou.
+- [x] Página busca de novo sem "Carregando...": carteira + P&L, Ordens Abertas, Ordens Executadas, linhas de ordens, marcadores e abas de histórico do gráfico.
+- [x] P&L pega o trade novo na hora: `expireTradesFor` nos pares das moedas que mudaram.
+- [x] Moeda nova na carteira passa a ter stream no *polling* seguinte.
+- [ ] **Pendente:** verificar no navegador com uma ordem real (criar/cancelar pelo app da Binance) — a detecção foi testada com dados reais sem mudança e com testes unitários.
+- [ ] **Pendente:** `/order-history` usa `allOrders` com cache de 60 s; a aba de histórico pode levar até 1 min a mais para mostrar a ordem encerrada.
 
 ### F5. Padronização
 

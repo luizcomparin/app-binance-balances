@@ -8,7 +8,7 @@ import { parsePosition, POSITION_STORAGE_KEY, positionPrices, positionWindow, sa
 import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { BALANCES_UPDATED, CANDLE_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
+import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
 import { setLiveChart } from "../../core/live.js";
 import { mergeLivePoint } from "./liveCandle.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
@@ -1363,6 +1363,7 @@ export function initPriceChartPanel() {
   // tempo real: preços novos na lista; vela em andamento no gráfico
   on(PRICES_UPDATED, () => watchlist.refresh());
   on(CANDLE_UPDATED, onLiveCandle);
+  on(ACCOUNT_CHANGED, onAccountChanged);
 
   const container = document.getElementById("priceChartContainer");
   const wrap = document.getElementById("price-chart-canvas-wrap");
@@ -1794,6 +1795,19 @@ function fullLiveRender() {
   render();
   renderInfo();
   setSimContext({ asset: view.asset, lastPrice: view.points.at(-1)?.close ?? null });
+}
+
+// polling da conta viu mudança (core/live.js → ACCOUNT_CHANGED): busca de novo, da moeda aberta, as ordens
+// abertas (linhas no gráfico e aba) e, se o saldo mudou, as executadas (marcadores) e as abas de histórico
+function onAccountChanged({ balances, orders }) {
+  const asset = view.asset;
+  if (!asset) return;
+  invalidateAssetCache(asset);
+  if (orders || balances) reloadOpenOrders(asset);
+  if (!balances) return;
+  reloadMyOrders(asset);
+  reloadHistory(ordersTab === "history");
+  reloadTrades(ordersTab === "trades");
 }
 
 // faltaram velas entre as carregadas e a do stream (computador suspenso, aba escondida por muito tempo):

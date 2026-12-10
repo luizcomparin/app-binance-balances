@@ -3,7 +3,7 @@ titulo: Ordens Abertas
 resumo: Aba com ordens abertas agrupadas por par (linha-resumo expansível), filtros de par/lado, distância até executar, somatórios e simulação "se todas executarem".
 arquivos: [server/services/openOrders.js, server/binance/account.js, public/components/orders/OrdersPanel.js, public/components/orders/OrdersPanel.html, public/components/orders/OrdersPanel.css, public/components/orders/orderSimulation.js, public/core/pairCombo.js, public/core/sort.js]
 rotas: [GET /orders]
-eventos: [BALANCES_UPDATED]
+eventos: [BALANCES_UPDATED, ACCOUNT_CHANGED]
 storage: [ordersOpenPairs]
 ---
 
@@ -29,7 +29,7 @@ A aba `data-tab="orders"` (URL `/site/ordens-abertas`) tem:
 
 - `OrdersPanel.js`:
   - `initOrdersPanel()` liga `pairCombo`, os chips, a delegação de clique em `#table-body-orders` e `#orders-expand-all`.
-  - `loadOrders()` (exposta em `window` para o botão Recarregar da aba; também chamada pelo "Atualizar" do topo em `Topbar.js`) busca `/orders` via `fetchOrders`. Achata o resultado em `state.orders` com `pair, side, type, quoteAsset, price, amount, totalQuote, total (USDT), totalUnknown, time, distancePct, marketValueUSDT`.
+  - `loadOrders()` (exposta em `window` para o botão Recarregar da aba; também chamada pelo "Atualizar" do topo em `Topbar.js`) busca `/orders` via `fetchOrders`. Com `{ quiet: true }` (tempo real: `ACCOUNT_CHANGED` com `orders`, ver [tempo-real](tempo-real.md)) não troca a tabela por "Carregando...". Achata o resultado em `state.orders` com `pair, side, type, quoteAsset, price, amount, totalQuote, total (USDT), totalUnknown, time, distancePct, marketValueUSDT`.
   - `applyOrderFilters()` preenche `state.filteredOrders` e chama `renderOrders()`.
   - `renderOrders()`: `groupedOrders()` → `summarize()` por par → `groupRow` + `orderRow`. Também atualiza o resumo e chama `renderOrderSimulation()`.
   - `sortOrders(key)` (via `onclick` nos `<th>`): o mapa `GROUP_SORT` define como cada coluna ordena os grupos.

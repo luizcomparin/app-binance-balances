@@ -1,9 +1,9 @@
 ---
 titulo: Tempo real (preços, P&L e vela do gráfico)
 resumo: Ponte SSE (GET /live) entre os streams públicos da Binance e a página. Preços da carteira, P&L e a vela em andamento do gráfico se atualizam sozinhos; interruptor "Ao vivo" no topo.
-arquivos: [server/stream/streamClient.js, server/stream/marketStore.js, server/services/live.js, server/lib/klines.js, server/lib/priceConversion.js, public/core/live.js, public/core/wallet.js, public/components/price-chart/liveCandle.js]
+arquivos: [server/stream/streamClient.js, server/stream/marketStore.js, server/services/live.js, server/lib/klines.js, server/lib/priceConversion.js, server/lib/accountSignature.js, public/core/live.js, public/core/wallet.js, public/components/price-chart/liveCandle.js]
 rotas: [GET /live]
-eventos: [PRICES_UPDATED, CANDLE_UPDATED, LIVE_STATUS]
+eventos: [PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, LIVE_STATUS]
 storage: [liveMode]
 ---
 
@@ -21,9 +21,14 @@ Com o interruptor **Ao vivo** do topo ligado (padrão), estes dados se atualizam
 - a watchlist do gráfico de preço;
 - a **vela em andamento** do gráfico de preço, com as médias móveis e o Bollinger. Os painéis (volume, CVD, RSI, MACD, futuros), as sobreposições e o "Preço atual" são refeitos a cada 5 s e quando nasce uma vela nova.
 
+Saldos e ordens também acompanham a conta, por *polling* no server a cada 45 s. Quando algo muda (trade, ordem criada, executada ou cancelada, depósito), a página busca de novo, sem o "Carregando...":
+- carteira e P&L;
+- a aba Ordens Abertas e a aba Ordens Executadas (esta só se já foi aberta);
+- no gráfico: as linhas de ordens abertas, os marcadores de executadas e as abas de histórico da moeda aberta.
+
 A bolinha do botão mostra o estado: **verde** = ao vivo, **âmbar pulsando** = conectando, reconectando ou esperando a carteira, **cinza** = desligado ou pausado. Com a aba do navegador escondida, a conexão fica pausada e, ao voltar, o server manda o estado atual. Desligado, o app volta ao modo foto: só o **Atualizar** busca de novo.
 
-**Ainda não ficam ao vivo:** saldos (quantidades) e ordens (vêm na fase de *polling*), gráficos de distribuição, simulação de ordens, simulação de valorização, painéis de futuros (funding/OI) e liquidações. Ver as fases no backlog.
+**Ainda não ficam ao vivo:** gráficos de distribuição (só se atualizam quando a conta muda), simulação de ordens, simulação de valorização, painéis de futuros (funding/OI) e liquidações. Ver as fases no backlog.
 
 ## Página (front)
 
@@ -31,7 +36,7 @@ A bolinha do botão mostra o estado: **verde** = ao vivo, **âmbar pulsando** = 
   - `initLive()` (chamado no boot, depois de os componentes passarem a escutar os eventos) e o `visibilitychange`: abre ou fecha a conexão.
   - `setLiveEnabled(on)` / `isLiveEnabled()`: o interruptor, salvo em `liveMode`.
   - `setLiveChart(asset, interval)`: chamado pelo `loadChart` do PriceChartPanel; troca de moeda ou de vela reabre a conexão pedindo o novo par.
-  - Evento `prices` do server → `applyLivePrices(payload)` (`core/wallet.js`) → `PRICES_UPDATED`. Evento `candle` → `CANDLE_UPDATED`. Evento `status` → `LIVE_STATUS`.
+  - Evento `prices` do server → `applyLivePrices(payload)` (`core/wallet.js`) → `PRICES_UPDATED`. Evento `candle` → `CANDLE_UPDATED`. Evento `account` → `ACCOUNT_CHANGED`. Evento `status` → `LIVE_STATUS`.
 - `public/core/wallet.js`: **um só caminho** para a carteira entrar no `state`, seja da foto, seja do tempo real.
   - `applyWalletData(data)`: usado por `BalancesPanel.loadBalances` (foto) e pelo tempo real.
   - `applyLivePrices({ wallet, positions })`: só troca as posições se o P&L já foi carregado e não está recarregando nem com erro.
@@ -43,6 +48,11 @@ A bolinha do botão mostra o estado: **verde** = ao vivo, **âmbar pulsando** = 
   - `fullLiveRender()` refaz o resto no máximo a cada `LIVE_FULL_RENDER_MS` (5 s) e na hora quando nasce uma vela nova.
   - Faltando velas (`"gap"`), `resyncLatest()` descarta a página mais recente do cache (`invalidateLatestKlines`) e recarrega mantendo a posição.
   - Com a aba do gráfico fora da tela, só `view.points` é atualizado; o `TAB_CHANGED` redesenha ao voltar.
+- Quem escuta `ACCOUNT_CHANGED`:
+  - BalancesPanel (`balances` → `loadBalances({ quiet: true })`, que também refaz o P&L e emite `BALANCES_UPDATED`);
+  - OrdersPanel (`orders` → `loadOrders({ quiet: true })`);
+  - ExecutedOrdersPanel (`balances` → `refreshExecutedOrders({ quiet: true })`);
+  - PriceChartPanel (`onAccountChanged`: `invalidateAssetCache` + `reloadOpenOrders`; com `balances`, também `reloadMyOrders`, `reloadHistory` e `reloadTrades`).
 - Topbar: `#live-toggle` (`.live-dot`, classes `is-live` / `is-waiting`, `aria-pressed`) e `renderLiveToggle(status)`.
 - Watchlist: não redesenha no meio de um arraste nem com o seletor de cor focado (a cor escolhida tira o foco).
 
@@ -61,6 +71,10 @@ A bolinha do botão mostra o estado: **verde** = ao vivo, **âmbar pulsando** = 
   - **Streams:** `<par>@miniTicker` dos pares que dão preço às moedas da carteira (`priceSymbolsInUSDT`, atualizados a cada `/balances` por `onWalletBalances`), mais `usdtbrl@miniTicker` e `<par>@kline_<vela>` do gráfico de cada página.
   - A cada 1 s (`FLUSH_MS`), se algo mudou, manda `prices` = `{ wallet: liveWallet(...), positions: livePositions(...), at }` e `candle` = `{ asset, interval, point, closed }` às páginas daquele par.
   - Comentário de *keep-alive* a cada 15 s.
+  - ***Polling* da conta** (`pollAccount`, a cada `ACCOUNT_POLL_MS` = 45 s, só com página conectada e chave configurada):
+    - busca `/account` e `/openOrders` (caches de 15 s) e compara com os últimos saldos guardados (`walletBalances`, `changedAssets`) e com a assinatura das últimas ordens abertas buscadas (`lastOpenOrdersSignature`, `ordersSignature`);
+    - saldo diferente: `expireTradesFor(moedas)`, `setWalletBalances` (a carteira ao vivo passa a usar as quantidades novas e os pares acompanhados se ajustam) e manda `account` = `{ balances, orders, assets }`;
+    - página que (re)conecta: confere 10 s depois (`ACCOUNT_POLL_ON_CONNECT_MS`), se o último *polling* foi há mais de 15 s.
   - Na conexão, manda logo o estado atual. Com o server recém-iniciado, busca a carteira uma vez.
 - **Foto = tempo real.** As rotas REST leem do mesmo estado:
   - `buildWalletData` e `buildPositions` passam os preços por `overlayLivePrices`.
@@ -92,7 +106,10 @@ Nada novo: o tempo real usa as mesmas funções da foto (`computeWallet`, `price
 - **Par invertido (`USDT<moeda>`)** e **USDT/BRL**: `klineRowToPoint` aplica as mesmas regras do REST.
 - **Computador suspenso / aba escondida por muito tempo:** ao voltar, a primeira vela do stream pode estar várias velas à frente → `"gap"` → recarga da página mais recente.
 - **nodemon reiniciando o server:** o `EventSource` reconecta sozinho (`retry: 3000`).
-- **Moeda nova na carteira** só passa a ter stream depois de um `/balances` (Atualizar, ou a fase de *polling*).
+- **Moeda nova na carteira** passa a ter stream no *polling* seguinte (até 45 s).
+- **P&L depois de um trade:** o *polling* faz a página buscar o `/positions` de novo, e os pares das moedas que mudaram sincronizam os trades nessa consulta.
+- **Sem baseline de ordens** (server reiniciado e a página ainda não buscou `/orders`): o primeiro *polling* só guarda a assinatura e não avisa.
+- **Mudança detectada só por saldo e ordens abertas:** uma ordem a mercado executada entre dois *pollings* aparece pela mudança de saldo.
 - O payload de `prices` tem ~9 KB (carteira + posições completas). Só circula no próprio computador.
 
 ## Checklist ao alterar
@@ -109,3 +126,4 @@ Nada novo: o tempo real usa as mesmas funções da foto (`computeWallet`, `price
 4. Clique no **Ao vivo**: a bolinha fica cinza e nada mais se mexe. Recarregue a página: continua desligado. Ligue de novo.
 5. Troque para outra aba do navegador por alguns segundos e volte: a bolinha passa por âmbar e volta a verde.
 6. DevTools → Network → `live`: chegam eventos `prices` (1 por segundo) e `candle`.
+7. Com a página aberta, crie ou cancele uma ordem pelo app da Binance: em até ~45 s, a aba Ordens Abertas, o saldo bloqueado na aba Saldos e a linha da ordem no gráfico mudam sozinhos (DevTools: evento `account`).
