@@ -78,6 +78,8 @@ Uso:
 - Aplicar **copia** as configurações: mudar ou excluir um estilo não altera os desenhos já feitos.
 - São **globais**: valem para todas as moedas e todos os [layouts](templates.md). Por isso `priceChartDrawingStyles` está em `EXCLUDED_KEYS`. Entram no Exportar/Importar do menu Layouts.
 
+**Regra:** toda ferramenta de desenho nova já nasce configurável, com as configurações cabíveis (ver [convenções → Nova ferramenta de desenho](../../arquitetura/convencoes.md#nova-ferramenta-de-desenho)).
+
 **Tornar outra ferramenta configurável:**
 
 1. Registre-a em `DRAWING_STYLES` (`chart/drawingStyles.js`) com `defaults`, `normalize` e `fields`. O diálogo, os estilos e o exportador passam a atendê-la sozinhos.

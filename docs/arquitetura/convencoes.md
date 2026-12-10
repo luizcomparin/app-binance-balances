@@ -75,6 +75,21 @@ O código existente nem sempre segue estes padrões ([debitos-tecnicos](../debit
 
 Ver [grafico-de-preco/README](../funcionalidades/grafico-de-preco/README.md#como-adicionar-uma-camada).
 
+### Nova ferramenta de desenho
+
+Toda ferramenta nova da barra de desenhos **já nasce configurável**, com as configurações que fizerem sentido para ela (engrenagem, duplo clique e estilos salvos com ★), no mesmo padrão da linha de tendência, do raio, do retângulo e do Fibonacci:
+
+1. Entrada em `TOOLS` (`chart/drawings.js`) e o desenho em `geom()`/`draw()`.
+2. Módulo próprio em `chart/` (ex.: `rectangle.js`, `trendLine.js`) com `X_DEFAULT` (o estilo Padrão), `normalizeXStyle` (o que faltar ou for inválido volta ao Padrão) e a pintura, usando `styleOf(d)`.
+3. Registro em `DRAWING_STYLES` (`chart/drawingStyles.js`) com `defaults`, `normalize` e `fields`.
+4. Configurações cabíveis, como referência:
+   - **linhas:** cor, espessura e traço;
+   - **áreas:** fundo (ligar/desligar, cor e opacidade);
+   - **extensões** até a borda do gráfico, quando o desenho não for até ela por natureza;
+   - **etiquetas:** o que mostrar e em que lado.
+5. Dica da engrenagem desabilitada (`setConfigurable` em `drawingToolbar.js`) citando a ferramenta.
+6. Testes da normalização e da geometria pura em `test/public/`, a chave nova no `lib` de `test/public/drawingStyleLibrary.test.js`, e o doc [desenhos-e-regua](../funcionalidades/grafico-de-preco/desenhos-e-regua.md) (ferramenta, configurações e "Como verificar").
+
 ### Nova chave de `localStorage`
 
 1. Constante `X_STORAGE_KEY` no módulo dono.

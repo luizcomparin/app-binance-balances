@@ -142,6 +142,7 @@ Os detalhes ficam em [convencoes.md](docs/arquitetura/convencoes.md#checklists).
   3. Dado novo em `render()` → `chart.update()`.
   4. Desenho em `chart/`.
   5. Doc em `docs/funcionalidades/grafico-de-preco/`.
+- **Nova ferramenta de desenho:** já nasce configurável (engrenagem e estilos salvos), com as configurações cabíveis: módulo em `chart/` com `X_DEFAULT`/`normalizeXStyle`, registro em `DRAWING_STYLES`, testes e doc. Ver [convencoes.md](docs/arquitetura/convencoes.md#nova-ferramenta-de-desenho).
 - **Nova chave de `localStorage`:** use leitura e escrita com `try/catch` e registre em [armazenamento-local.md](docs/referencia/armazenamento-local.md).
 - **Novo evento:** constante em `public/core/events.js` e registro em [eventos-e-estado.md](docs/referencia/eventos-e-estado.md).
 
