@@ -300,7 +300,7 @@ export class LiquidationBubbles {
     this._opts = null;
     const self = this;
     this._view = {
-      zOrder: () => "normal",
+      zOrder: () => "bottom", // atrás de todas as séries: as velas (e as médias) ficam na frente
       renderer: () => ({ draw: (target) => self._draw(target) }),
     };
   }
