@@ -243,11 +243,14 @@ export function createPriceChart(els, handlers = {}) {
   // preço da linha (avg, avgSell ou breakeven), ou null se ela foi escondida pela legenda
   const visibleLine = (key) => (s.hidden[key] ? null : s.opts?.[key]);
 
-  // o eixo inclui o preço médio (e o projetado), mas não as ordens abertas nem as linhas escondidas
+  // o eixo inclui o preço médio de compra (e o projetado), mas não o médio de venda, as ordens abertas nem as linhas
+  // escondidas. O médio de venda costuma ficar bem acima do preço (vendas antigas) e, como chega com o P&L, depois
+  // das velas, mudava a área padrão do eixo alguns segundos depois de abrir o gráfico (a linha continua desenhada,
+  // e o valor dela fica na legenda mesmo fora da tela)
   const autoscaleInfoProvider = (original) => {
     const res = original();
     if (!res?.priceRange) return res;
-    for (const v of [visibleLine("avg"), visibleLine("avgSell"), visibleLine("breakeven"), s.opts?.projectedAvg, s.opts?.projectedSellAvg, s.opts?.fixedAvg, s.opts?.dcaAvg]) {
+    for (const v of [visibleLine("avg"), visibleLine("breakeven"), s.opts?.projectedAvg, s.opts?.projectedSellAvg, s.opts?.fixedAvg, s.opts?.dcaAvg]) {
       if (v === null || v === undefined) continue;
       res.priceRange.minValue = Math.min(res.priceRange.minValue, v);
       res.priceRange.maxValue = Math.max(res.priceRange.maxValue, v);
