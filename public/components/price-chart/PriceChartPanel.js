@@ -45,7 +45,7 @@ import { fetchFuturesData, fetchLiquidationMap, fetchLiquidations, fetchMiningCo
 import { openSettings } from "../settings/SettingsModal.js";
 import { formatUsdShort } from "../../core/format.js";
 import { FUTURES_HELP, FUTURES_PANES, PANE_LOADING } from "./chart/futuresPanes.js";
-import { BUBBLE_SOURCES, LIQ_STYLES, liquidationEvents, parseBubblesLimit, TOP_COUNTS } from "./chart/liquidationBubbles.js";
+import { BUBBLE_MAX_RADII, BUBBLE_SOURCES, LIQ_STYLES, MAX_RADIUS, liquidationEvents, parseBubblesLimit, TOP_COUNTS } from "./chart/liquidationBubbles.js";
 import { initOrderHistory, setHistoryAsset, showHistory, reloadHistory } from "./orderHistoryTable.js";
 import { initTradeHistory, setTradesAsset, showTrades, reloadTrades } from "./tradeHistoryTable.js";
 import { annualizedPct, dailyVolatility, priceBand, touchProbability } from "./volatility.js";
@@ -99,6 +99,7 @@ const LIQBUBBLES_SOURCE_STORAGE_KEY = "priceChartLiqBubblesSource"; // "all" (3 
 const LIQBUBBLES_MIN_STORAGE_KEY = "priceChartLiqBubblesMin"; // limite mínimo das bolhas (US$; 0 = todas)
 const LIQBUBBLES_STYLE_STORAGE_KEY = "priceChartLiqBubblesStyle"; // "profile" (padrão) | "bubbles" | "top"
 const LIQBUBBLES_TOP_STORAGE_KEY = "priceChartLiqBubblesTop"; // quantos maiores eventos (3 | 5 | 10)
+const LIQBUBBLES_RADIUS_STORAGE_KEY = "priceChartLiqBubblesRadius"; // raio máximo das bolhas (px; BUBBLE_MAX_RADII)
 const FNG_STORAGE_KEY = "priceChartFearGreed"; // painel do Fear & Greed Index (Alternative.me)
 const MAPROJ_STORAGE_KEY = "priceChartMaProjection"; // projetor de médias (configurações em paneSettings.js)
 const MINING_STORAGE_KEY = "priceChartMiningCost"; // faixa do custo de mineração do BTC (mempool.space)
@@ -162,6 +163,9 @@ const view = {
   liqBubblesPct: readBubblesPct(), // ou em %: só as N% maiores do histórico carregado (0 = desligado)
   liqBubblesStyle: LIQ_STYLES.includes(readStored(LIQBUBBLES_STYLE_STORAGE_KEY)) ? readStored(LIQBUBBLES_STYLE_STORAGE_KEY) : "profile",
   liqBubblesTop: TOP_COUNTS.includes(Number(readStored(LIQBUBBLES_TOP_STORAGE_KEY))) ? Number(readStored(LIQBUBBLES_TOP_STORAGE_KEY)) : 5,
+  liqBubblesRadius: BUBBLE_MAX_RADII.includes(Number(readStored(LIQBUBBLES_RADIUS_STORAGE_KEY)))
+    ? Number(readStored(LIQBUBBLES_RADIUS_STORAGE_KEY))
+    : MAX_RADIUS,
   // liquidações de 1h + velas de 1h da moeda, para posicionar cada hora no preço: { asset, loading } | { asset, data }
   liqHourly: null,
   // painéis de volume e de CVD/Delta (sem escolha salva, o CVD herda o indicador da versão anterior)
@@ -826,6 +830,7 @@ function liquidationBubblesForChart() {
     minUsd: view.liqBubblesMin,
     pct: view.liqBubblesPct,
     top: view.liqBubblesTop,
+    maxRadius: view.liqBubblesRadius,
     colors: { long: getLiqPaneSettings().longColor, short: getLiqPaneSettings().shortColor }, // as do painel (engrenagem dele)
   };
 }
@@ -1522,17 +1527,20 @@ export function initPriceChartPanel() {
     writeStored(LIQBUBBLES_SOURCE_STORAGE_KEY, view.liqBubblesSource);
     render();
   });
-  // estilo (perfil, bolhas, maiores eventos) e quantos maiores eventos; os campos que não valem para o
+  // estilo (perfil, bolhas, maiores eventos), quantos maiores eventos e raio das bolhas; os campos que não valem para o
   // estilo escolhido ficam desabilitados
   const bubblesStyle = document.getElementById("price-chart-liqbubbles-style");
   const bubblesTop = document.getElementById("price-chart-liqbubbles-top");
+  const bubblesRadius = document.getElementById("price-chart-liqbubbles-radius");
   const syncStyleFields = () => {
     const minInput = document.getElementById("price-chart-liqbubbles-min");
     if (minInput) minInput.disabled = view.liqBubblesStyle === "profile";
     if (bubblesTop) bubblesTop.disabled = view.liqBubblesStyle !== "top";
+    if (bubblesRadius) bubblesRadius.disabled = view.liqBubblesStyle !== "bubbles";
   };
   if (bubblesStyle) bubblesStyle.value = view.liqBubblesStyle;
   if (bubblesTop) bubblesTop.value = String(view.liqBubblesTop);
+  if (bubblesRadius) bubblesRadius.value = String(view.liqBubblesRadius);
   syncStyleFields();
   bubblesStyle?.addEventListener("change", () => {
     view.liqBubblesStyle = LIQ_STYLES.includes(bubblesStyle.value) ? bubblesStyle.value : "profile";
@@ -1543,6 +1551,12 @@ export function initPriceChartPanel() {
   bubblesTop?.addEventListener("change", () => {
     view.liqBubblesTop = TOP_COUNTS.includes(Number(bubblesTop.value)) ? Number(bubblesTop.value) : 5;
     writeStored(LIQBUBBLES_TOP_STORAGE_KEY, String(view.liqBubblesTop));
+    render();
+  });
+  // raio máximo das bolhas (o da maior; as outras seguem a proporção)
+  bubblesRadius?.addEventListener("change", () => {
+    view.liqBubblesRadius = BUBBLE_MAX_RADII.includes(Number(bubblesRadius.value)) ? Number(bubblesRadius.value) : MAX_RADIUS;
+    writeStored(LIQBUBBLES_RADIUS_STORAGE_KEY, String(view.liqBubblesRadius));
     render();
   });
   // limite mínimo (todas as moedas): aceita "5M", "500K", "1,5M"... ou "20%" (as 20% maiores do histórico);

@@ -15,6 +15,7 @@ import { formatPrice, formatUsdShort } from "../../../core/format.js";
 export const BUBBLE_SOURCES = ["all", "binance"]; // 3 corretoras somadas | só Binance
 export const LIQ_STYLES = ["profile", "bubbles", "top"];
 export const TOP_COUNTS = [3, 5, 10];
+export const BUBBLE_MAX_RADII = [10, 14, 18, 24, 32, 40]; // raio máximo das bolhas (px CSS), escolhido na engrenagem
 const BINANCE = "Binance";
 
 // ---- Painel de liquidações (engrenagem no título do painel; paneSettings.js) ----
@@ -99,7 +100,7 @@ export function formatLiqLimit(m, formatUsd) {
 
 const DEFAULT_COLORS = { long: LIQ_PANE_DEFAULT.longColor, short: LIQ_PANE_DEFAULT.shortColor };
 const MIN_RADIUS = 2.5; // px (CSS)
-const MAX_RADIUS = 18;
+export const MAX_RADIUS = 18; // padrão do raio máximo (BUBBLE_MAX_RADII)
 const MIN_SHARE = 0.03; // bolhas menores que 3% da escala não são desenhadas (poluem sem informar)
 const LABELS = 3; // rótulos de valor nas maiores bolhas visíveis / faixas do perfil
 const PROFILE_MAX_WIDTH = 140; // px (CSS)
@@ -287,11 +288,15 @@ export function topShareCutoff(bubbles, pct) {
   return values[Math.ceil((values.length * pct) / 100) - 1];
 }
 
-/** Raio (px CSS) de uma bolha, proporcional à raiz do valor (área ∝ valor); null = pequena demais */
-export function bubbleRadius(usd, scale) {
+/**
+ * Raio (px CSS) de uma bolha, proporcional à raiz do valor (área ∝ valor); null = pequena demais.
+ * maxRadius = raio da maior bolha (a da escala), configurável na engrenagem
+ */
+export function bubbleRadius(usd, scale, maxRadius = MAX_RADIUS) {
   const share = Math.min(1, usd / scale);
   if (share < MIN_SHARE) return null;
-  return MIN_RADIUS + (MAX_RADIUS - MIN_RADIUS) * Math.sqrt(share);
+  const max = Math.max(MIN_RADIUS, maxRadius);
+  return MIN_RADIUS + (max - MIN_RADIUS) * Math.sqrt(share);
 }
 
 
@@ -316,7 +321,7 @@ export class LiquidationBubbles {
   }
 
   /**
-   * opts = { events (liquidationEvents), style: "profile" | "bubbles" | "top", minUsd, pct, top, colors: { long, short } } ou null
+   * opts = { events (liquidationEvents), style: "profile" | "bubbles" | "top", minUsd, pct, top, maxRadius (px; bolhas), colors: { long, short } } ou null
    * para esconder. minUsd (US$) ou pct (só as pct% maiores de todo o histórico carregado; o corte é
    * calculado aqui, uma vez por dado) valem para as bolhas e os maiores eventos; o perfil usa tudo.
    */
@@ -379,7 +384,7 @@ export class LiquidationBubbles {
     const visible = [];
     for (const b of o.shown) {
       if (b.index < fromIndex || b.index > toIndex) continue;
-      const r = bubbleRadius(b.usd, o.scale);
+      const r = bubbleRadius(b.usd, o.scale, o.maxRadius);
       if (r === null) continue;
       const x = ts.logicalToCoordinate(b.index);
       const y = this._series.priceToCoordinate(b.price);

@@ -4,7 +4,7 @@ resumo: Painel abaixo do gráfico e camada sobre ele (perfil por preço, bolhas 
 arquivos: [server/services/liquidations.js, server/coinalyze/client.js, server/config.js, public/components/price-chart/chart/futuresPanes.js, public/components/price-chart/chart/liquidationBubbles.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/paneSettings.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css]
 rotas: [GET /liquidations/:asset, GET /price-chart/:asset]
 eventos: [COINALYZE_KEY_CHANGED, LIQUIDATIONS_UPDATED]
-storage: [priceChartRealLiquidations, priceChartLiqBubbles, priceChartLiqBubblesStyle, priceChartLiqBubblesSource, priceChartLiqBubblesMin, priceChartLiqBubblesTop, priceChartLiqPane]
+storage: [priceChartRealLiquidations, priceChartLiqBubbles, priceChartLiqBubblesStyle, priceChartLiqBubblesSource, priceChartLiqBubblesMin, priceChartLiqBubblesTop, priceChartLiqBubblesRadius, priceChartLiqPane]
 ---
 
 # Liquidações reais
@@ -54,6 +54,7 @@ As opções ficam na engrenagem do próprio checkbox (`#price-chart-liqbubbles-g
   - **Em porcentagem** (`20%`, `12,5%`): só as N% maiores **de todo o histórico carregado** da moeda no tamanho de vela atual (uma por vela e por lado, longs e shorts juntos). O corte é calculado uma vez por dado (`topShareCutoff`, em `setData`), não a cada desenho: arrastar ou dar zoom não muda quais aparecem, e um trecho calmo pode ficar sem nenhuma. Muda ao trocar de moeda, de vela ou de Corretoras, e quando chega mais histórico. Arredonda para cima (sempre sobra pelo menos uma) e empates no corte entram. `100%` e `0%` mostram todas; acima de 100 é inválido. Nos maiores eventos, vale junto com "Quantos eventos" (no máximo N, e só entre as N% maiores). Em Bolhas, as menores que 3% da escala continuam sem desenho, mesmo dentro das N%. Fica em `view.liqBubblesPct` e zera o limite em US$ (e vice-versa).
   - O limite é **global**, o mesmo para todas as moedas (`view.liqBubblesMin`). Uma versão anterior salvava um limite por moeda (`{ MOEDA: US$ }`); nesse caso, `readBubblesMin` usa o limite da última moeda vista. Esconder as bolhas menores não muda o tamanho das que ficam, porque a escala é calculada com todas (`bubblesAbove`).
 - **Quantos eventos** (`#price-chart-liqbubbles-top`): 3, 5 (padrão) ou 10. Só vale para os maiores eventos.
+- **Raio máximo** (`#price-chart-liqbubbles-radius`): raio, em px, da maior bolha (a da escala): 10, 14, 18 (padrão), 24, 32 ou 40 (`BUBBLE_MAX_RADII`). As outras seguem a proporção da raiz do valor, a partir do mínimo de 2,5 px (`bubbleRadius(usd, scale, maxRadius)`). Só vale para as Bolhas; fica desabilitado nos outros estilos. Fica em `view.liqBubblesRadius`.
 
 As liquidações reais também calibram o [mapa de liquidação estimado](mapa-de-liquidacao.md) (só com a parte da Binance).
 
@@ -104,6 +105,7 @@ Cache de 5 min por `asset:interval`.
 4. Ligue "Liquidações reais no gráfico": aparece o perfil por preço na borda esquerda (verde = longs, vermelho = shorts). Arraste o gráfico: o perfil muda com as velas visíveis.
 5. Na engrenagem (a camada continua ligada), troque o Estilo para Bolhas e depois para Maiores eventos. Em Bolhas, troque Corretoras para "Só Binance": as bolhas encolhem. As escolhas continuam depois de recarregar a página.
 6. Em Bolhas ou Maiores eventos, digite `20M` em "Acima de (US$)": ficam só as grandes. Digite `20%`: ficam só as 20% maiores de todo o histórico carregado, e o conjunto não muda ao dar zoom ou arrastar; o `20%` continua no campo depois de recarregar a página. No Perfil o campo fica desabilitado.
+6b. Em Bolhas, troque "Raio máximo" para 40 px: todas as bolhas crescem na mesma proporção; volte para 10 px e elas encolhem. A escolha continua depois de recarregar a página. Nos outros estilos o campo fica desabilitado.
 7. Em vela 4h ou D, nos últimos ~80 dias, as bolhas ficam no meio da vela (onde a maior parte aconteceu, pelas velas de 1h), e não sempre na mínima ou máxima. Antes disso, voltam ao extremo da vela.
 8. Com o painel "Liquidações" ligado: longs em verde (para cima) e shorts em vermelho (para baixo). Abra a engrenagem do título do painel:
    - troque Mostrar para "Só longs": somem as barras e o valor dos shorts no título;

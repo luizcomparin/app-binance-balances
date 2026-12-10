@@ -159,6 +159,10 @@ test("escala pelo percentil 98 e raio proporcional à raiz do valor", () => {
   assert.ok(big > quarter);
   assert.equal(bubbleRadius(1000, 100), big); // acima da escala fica no máximo
   assert.equal(bubbleRadius(1, 100), null); // pequena demais
+  assert.equal(bubbleRadius(100, 100), 18); // raio máximo padrão
+  assert.equal(bubbleRadius(100, 100, 40), 40); // raio máximo configurado
+  assert.ok(bubbleRadius(25, 100, 40) > quarter);
+  assert.equal(bubbleRadius(1, 100, 40), null);
 });
 
 test("parseUsdAmount: sufixos K/M/B (e mil/mi/bi), vírgula decimal, vazio = 0, inválido = null", () => {
