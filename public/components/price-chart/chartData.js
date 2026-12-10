@@ -2,56 +2,45 @@
 import { fetchKlines, fetchExecutedOrders, fetchOpenOrdersForAsset } from "../../api/binance.js";
 import { state } from "../../core/state.js";
 import { executedTotalOnChart, orderPriceOnChart } from "./chartQuote.js";
+import { createClientCache } from "../../core/clientCache.js";
 
 const CLIENT_CACHE_MS = 60 * 1000;
 // páginas antigas não mudam mais: podem ficar mais tempo em cache
 const OLDER_PAGE_CACHE_MS = 10 * 60 * 1000;
 export const KLINES_PAGE = 1000;
 
-// Cache por moeda + tamanho de vela + página: trocar Linha/Velas nunca refaz requisição,
-// e voltar a uma combinação já vista dentro do prazo também não.
-const chartCache = new Map();
+// Cache por moeda + tamanho de vela + página ("ASSET|vela|before"; before vazio = a mais recente): trocar
+// Linha/Velas nunca refaz requisição, e voltar a uma combinação já vista dentro do prazo também não.
+const klinesCache = createClientCache((key) => (key.endsWith("|") ? CLIENT_CACHE_MS : OLDER_PAGE_CACHE_MS));
 
 // Uma página de velas (as mais recentes, ou as anteriores a `before` em ms)
-export async function getKlines(asset, interval, before = null) {
-  const key = `${asset}|${interval}|${before || ""}`;
-  const ttl = before ? OLDER_PAGE_CACHE_MS : CLIENT_CACHE_MS;
-  const hit = chartCache.get(key);
-  if (hit && Date.now() - hit.at < ttl) return hit.data;
-  const data = await fetchKlines(asset, interval, { before, limit: KLINES_PAGE });
-  chartCache.set(key, { at: Date.now(), data });
-  return data;
+export function getKlines(asset, interval, before = null) {
+  return klinesCache.load(`${asset}|${interval}|${before || ""}`, () => fetchKlines(asset, interval, { before, limit: KLINES_PAGE }));
 }
 
 // Suas ordens executadas (todas as moedas) — uma requisição por minuto no máximo.
 // O servidor já tem o histórico de trades em cache (é o mesmo do cálculo do P&L).
-const myOrders = { at: 0, list: null, loading: null };
+// Falhou: fica com a lista que já tinha (ou nenhuma).
+const myOrdersCache = createClientCache(CLIENT_CACHE_MS);
+const MY_ORDERS = "all";
+const myOrdersList = () => myOrdersCache.peek(MY_ORDERS)?.value || null;
 
 export function loadMyOrders() {
-  if (myOrders.list && Date.now() - myOrders.at < CLIENT_CACHE_MS) return Promise.resolve(myOrders.list);
-  if (myOrders.loading) return myOrders.loading;
-  myOrders.loading = fetchExecutedOrders()
-    .then((data) => {
-      myOrders.list = data.orders || [];
-      myOrders.at = Date.now();
-      return myOrders.list;
-    })
-    .catch(() => myOrders.list || [])
-    .finally(() => {
-      myOrders.loading = null;
-    });
-  return myOrders.loading;
+  return myOrdersCache
+    .load(MY_ORDERS, async () => (await fetchExecutedOrders()).orders || [])
+    .catch(() => myOrdersList() || []);
 }
 
 // Ordens abertas por moeda, já convertidas para a cotação do gráfico (USDT; BRL no USDT/BRL, ver
 // chartQuote.js): { buys, sells, all, error }, cada item de buys/sells = { priceUSDT (preço na cotação do
 // gráfico), qty, order }; all = lista crua de todas as ordens (null se a requisição falhou, com o
 // motivo em error). Falhas não entram no cache: chamar de novo tenta de novo.
-const openOrdersCache = new Map();
+const openOrdersCache = createClientCache(CLIENT_CACHE_MS);
 
 export async function loadOpenOrders(asset) {
-  const hit = openOrdersCache.get(asset);
-  if (hit && Date.now() - hit.at < CLIENT_CACHE_MS) return hit.data;
+  const valid = openOrdersCache.get(asset);
+  if (valid) return valid;
+  const hit = openOrdersCache.peek(asset); // vencido: só para o aviso de dados antigos, se a busca falhar
 
   let error = null;
   const raw = await fetchOpenOrdersForAsset(asset).catch((err) => {
@@ -60,7 +49,7 @@ export async function loadOpenOrders(asset) {
   });
   // falhou: sem cache, all = null (a tabela mostra o erro); com cache, devolve os dados antigos marcados
   // como desatualizados (stale + horário + motivo), para a tabela avisar em vez de mostrá-los como atuais
-  if (!raw) return hit ? { ...hit.data, stale: true, staleAt: hit.at, error } : { buys: [], sells: [], all: null, error };
+  if (!raw) return hit ? { ...hit.value, stale: true, staleAt: hit.at, error } : { buys: [], sells: [], all: null, error };
 
   const buys = [];
   const sells = [];
@@ -73,7 +62,7 @@ export async function loadOpenOrders(asset) {
     (o.side === "BUY" ? buys : sells).push(item);
   }
   const data = { buys, sells, all: raw };
-  openOrdersCache.set(asset, { at: Date.now(), data });
+  openOrdersCache.set(asset, data);
   return data;
 }
 
@@ -81,15 +70,13 @@ export async function loadOpenOrders(asset) {
 // e das suas ordens executadas. Páginas antigas de velas ficam, porque não mudam mais.
 // Só a página mais recente de velas de uma moeda + vela (tempo real: faltaram velas, recarrega)
 export function invalidateLatestKlines(asset, interval) {
-  chartCache.delete(`${asset}|${interval}|`);
+  klinesCache.delete(`${asset}|${interval}|`);
 }
 
 export function invalidateAssetCache(asset) {
-  for (const key of chartCache.keys()) {
-    if (key.startsWith(`${asset}|`) && key.endsWith("|")) chartCache.delete(key);
-  }
+  klinesCache.deleteWhere((key) => key.startsWith(`${asset}|`) && key.endsWith("|"));
   openOrdersCache.delete(asset);
-  myOrders.at = 0;
+  myOrdersCache.expire(MY_ORDERS);
 }
 
 /**
@@ -99,7 +86,8 @@ export function invalidateAssetCache(asset) {
  * carregado (referência do tamanho das bolinhas, ver markerSizeScale).
  */
 export function ordersOnChart(points, asset) {
-  if (!myOrders.list || !points.length) return { buys: [], sells: [], totals: [] };
+  const list = myOrdersList();
+  if (!list || !points.length) return { buys: [], sells: [], totals: [] };
   const buys = [];
   const sells = [];
   const totals = [];
@@ -107,7 +95,7 @@ export function ordersOnChart(points, asset) {
   const step = points.length > 1 ? points[1].time - points[0].time : 0;
   const last = points.at(-1).time + step;
 
-  for (const o of myOrders.list) {
+  for (const o of list) {
     if (o.baseAsset !== asset || !o.qty) continue;
     if (o.totalUSDT > 0) totals.push(o.totalUSDT);
     if (o.time < first || o.time > last) continue;

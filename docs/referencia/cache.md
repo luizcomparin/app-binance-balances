@@ -1,7 +1,7 @@
 ---
 titulo: Caches e TTLs
 resumo: Todos os caches do server e do front, com chave, duração e quando são limpos.
-arquivos: [server/lib/cache.js, server/services/cacheReset.js]
+arquivos: [server/lib/cache.js, server/services/cacheReset.js, public/core/clientCache.js]
 rotas: []
 eventos: []
 storage: []
@@ -42,18 +42,24 @@ O app tem **duas camadas de cache**: memória do server, que se perde ao reinici
 
 ## Página
 
-| Dado | Estrutura | TTL | Onde |
+Todos os caches de dados da página são criados com `createClientCache(ttl)` (`public/core/clientCache.js`), que espelha o `cached()` do server:
+- cada valor vale `ttl` ms (número, ou função da chave quando o TTL muda por chave);
+- `load(key, fn, { fresh, keep })` reaproveita o valor válido, faz chamadas simultâneas com a mesma chave compartilharem a mesma promise, não guarda erros, e `keep(valor)` decide o que fica (ex.: só respostas com dados);
+- `get` (valor válido), `peek` (último valor, mesmo vencido: para mostrar o antigo quando a busca falha), `set`, `update` (troca o valor sem renovar a validade: dado ao vivo encaixado), `expire` (vence mas mantém para `peek`), `delete`, `deleteWhere(pred)` e `clear`.
+
+Cache de dado novo: crie um `createClientCache` no módulo dono e registre-o na tabela abaixo (não crie `Map` com `at` à mão).
+
+| Dado | Cache (`createClientCache`) e chave | TTL | Onde |
 |---|---|---|---|
-| Velas (página mais recente) | `Map chartCache` `asset\|interval\|` | 60 s | `price-chart/chartData.js` |
+| Velas (página mais recente) | `klinesCache` `asset\|interval\|` | 60 s | `price-chart/chartData.js` |
 | Velas (páginas antigas, `before`) | idem `asset\|interval\|before` | 10 min | `price-chart/chartData.js` |
-| Suas ordens executadas (todas) | `myOrders` | 60 s | `price-chart/chartData.js` |
-| Ordens abertas por moeda | `Map openOrdersCache` | 60 s (falhas não entram) | `price-chart/chartData.js` |
-| Mapa de liquidação | `Map liqCache` por moeda | 2 min | `PriceChartPanel.js` |
-| Dados de futuros | `Map futCache` `asset\|período` | 2 min (`FUT_CACHE_MS`) | `PriceChartPanel.js` |
-| Liquidações reais | `Map liqRealCache` `asset\|vela` | 5 min (só sucesso ou `no-market`) | `PriceChartPanel.js` |
-| Fear & Greed Index | `view.fng` (um só, vale para todas as moedas) | 10 min (`FNG_CACHE_MS`); na recarga, o dado antigo fica na tela até o novo chegar | `PriceChartPanel.js` |
+| Suas ordens executadas (todas) | `myOrdersCache` (chave única `all`) | 60 s; o Atualizar vence (`expire`) e, se a busca falhar, fica a lista antiga | `price-chart/chartData.js` |
+| Ordens abertas por moeda | `openOrdersCache` | 60 s (falhas não entram; com dado vencido, a falha devolve o antigo marcado `stale`) | `price-chart/chartData.js` |
+| Mapa de liquidação | `liqCache` por moeda | 2 min | `PriceChartPanel.js` |
+| Dados de futuros | `futCache` `asset\|período` | 2 min (`FUT_CACHE_MS`); o tempo real troca o valor (`update`) sem renovar | `PriceChartPanel.js` |
+| Liquidações reais | `liqRealCache` `asset\|vela` | 5 min (só sucesso ou `no-market`); idem | `PriceChartPanel.js` |
+| Fear & Greed Index (painel do gráfico **e** sinais) | `fearGreedData.js` (chave única) | 10 min (`FNG_CACHE_MS`); o Atualizar busca de novo (`fresh`); se a busca falhar, fica a última resposta boa | `price-chart/fearGreedData.js` |
 | Custo de mineração do BTC | `view.mining` (um só, vale para todas as velas) | 1 h (`MINING_CACHE_MS`); na recarga, a faixa antiga fica na tela até a nova chegar | `PriceChartPanel.js` |
-| Fear & Greed Index dos sinais | `fng` (um só, vale para todas as moedas) | 10 min (`FNG_CACHE_MS`); o "Atualizar" do topo busca de novo; se a recarga falhar, ficam as linhas antigas | `signals/signalsPanel.js` |
 | Histórico dos sinais ("o que aconteceu depois") | `historyCache` (por moeda) | 6 h (`HISTORY_CACHE_MS`); o "Atualizar" do topo não refaz | `signals/signalsPanel.js` |
 | Funding e liquidações diárias dos sinais | `optionalCache` (chave `funding\|MOEDA` / `liquidations\|MOEDA`) | funding 10 min, liquidações 30 min (`OPTIONAL_CACHE_MS`); só respostas com dados ou "sem contrato"; o "Atualizar" do topo ignora, e `COINALYZE_KEY_CHANGED` limpa as liquidações | `signals/signalsPanel.js` |
 | Histórico de ordens | `hist.cache` por moeda | 60 s | `orderHistoryTable.js` |
@@ -62,4 +68,4 @@ O app tem **duas camadas de cache**: memória do server, que se perde ao reinici
 
 Para descartar **tudo** (server e página), use o botão **Limpar cache** do topo: ele apaga o cache do server e recarrega a página, o que zera todos os caches da tabela acima. Aba, moeda e camadas voltam como estavam (URL e `localStorage`).
 
-Os botões "Recarregar" das abas e o "Atualizar" do topo refazem o fetch, mas o server ainda pode responder do cache dele (15 s ou mais). Isso é intencional, para poupar o peso da API. O "Atualizar" também descarta o cache do cliente da moeda aberta no gráfico de preço (velas mais recentes, ordens abertas, `myOrders`, `hist.cache`, o cache de trades, `liqCache`, `futCache` e `liqRealCache`); as páginas antigas de velas ficam. As camadas ligadas recarregam na hora; as desligadas carregam frescas quando forem ligadas (`refreshLayers` em `PriceChartPanel.js`). O Fear & Greed, que não é da moeda, também recarrega no "Atualizar" se estiver ligado, e o custo de mineração também, se estiver ligado e o BTC aberto.
+Os botões "Recarregar" das abas e o "Atualizar" do topo refazem o fetch, mas o server ainda pode responder do cache dele (15 s ou mais). Isso é intencional, para poupar o peso da API. O "Atualizar" também descarta o cache do cliente da moeda aberta no gráfico de preço (velas mais recentes, ordens abertas, `myOrdersCache`, `hist.cache`, o cache de trades, `liqCache`, `futCache` e `liqRealCache`); as páginas antigas de velas ficam. As camadas ligadas recarregam na hora; as desligadas carregam frescas quando forem ligadas (`refreshLayers` em `PriceChartPanel.js`). O Fear & Greed, que não é da moeda, também recarrega no "Atualizar" se estiver ligado, e o custo de mineração também, se estiver ligado e o BTC aberto.

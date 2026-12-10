@@ -5,6 +5,7 @@ import { formatDateTime, formatPrice, formatQty } from "../../core/format.js";
 import { quoteAmount, triggerText, typeLabel } from "./openOrdersTable.js";
 import { createPeriodFilter } from "./periodFilter.js";
 import { loadErrorHtml, onLoadRetry } from "./loadError.js";
+import { createClientCache } from "../../core/clientCache.js";
 
 const CACHE_MS = 60 * 1000;
 const DEFAULT_PRESET = "90d"; // como na Binance: 3 meses
@@ -29,7 +30,7 @@ const hist = {
   asset: null,
   orders: undefined, // lista | undefined (carregando/não carregado) | null (erro)
   error: null, // mensagem do último erro de carga
-  cache: new Map(), // asset -> { at, orders }
+  cache: createClientCache(CACHE_MS), // asset -> orders
   period: null, // filtro de período (periodFilter.js)
   sort: { key: "time", dir: -1 },
   expanded: new Set(),
@@ -146,8 +147,8 @@ function render() {
 
 async function load(asset) {
   const hit = hist.cache.get(asset);
-  if (hit && Date.now() - hit.at < CACHE_MS) {
-    hist.orders = hit.orders;
+  if (hit) {
+    hist.orders = hit;
     return render();
   }
   hist.orders = undefined;
@@ -155,7 +156,7 @@ async function load(asset) {
   render();
   try {
     const data = await fetchOrderHistory(asset);
-    hist.cache.set(asset, { at: Date.now(), orders: data.orders || [] });
+    hist.cache.set(asset, data.orders || []);
     if (hist.asset !== asset) return;
     hist.orders = data.orders || [];
   } catch (err) {

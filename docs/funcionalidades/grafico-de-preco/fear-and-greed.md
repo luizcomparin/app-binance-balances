@@ -1,7 +1,7 @@
 ---
 titulo: Camada Fear & Greed Index
 resumo: Painel abaixo do gráfico com o Crypto Fear & Greed Index da Alternative.me (sentimento do mercado, 0 a 100, um valor por dia), em linha colorida pela zona de cada dia sobre um fundo dividido nas 5 zonas; é o mesmo para todas as moedas.
-arquivos: [server/services/fearGreed.js, server/alternativeme/client.js, public/components/price-chart/chart/fearGreed.js]
+arquivos: [server/services/fearGreed.js, server/alternativeme/client.js, public/components/price-chart/chart/fearGreed.js, public/components/price-chart/fearGreedData.js]
 rotas: [GET /fear-greed]
 eventos: []
 storage: [priceChartFearGreed]
@@ -56,6 +56,7 @@ Cache de 10 min (`fearGreed`). A API não exige chave; o limite informado é de 
 - `PriceChartPanel.js`:
   - flag `view.showFng` (`priceChartFearGreed`) e dados em `view.fng`;
   - `fearGreedForChart()` devolve os dados, `PANE_LOADING` (painel vazio com spinner) ou `null`, e dispara `loadFearGreed()` quando não há dados ou eles têm mais de 10 min (`FNG_CACHE_MS`);
+  - a busca passa pelo cache **compartilhado com os sinais** (`loadFearGreed({ fresh })` de `fearGreedData.js`): uma carga serve ao painel e ao sinal; o Atualizar do topo pede `fresh: true`;
   - `loadFearGreed()` carrega **uma vez para todas as moedas e velas**. Numa recarga, os dados que estão na tela continuam até os novos chegarem; se a recarga falhar, ficam os que já estavam;
   - `updateFearGreedAvailability()` atualiza o checkbox: "Carregando Fear & Greed..." na primeira carga e "Fear & Greed Index: indisponível" quando a fonte não respondeu (a mensagem do erro vai no `title`);
   - `render()` envia `fearGreed: fearGreedForChart()`;

@@ -141,6 +141,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `public/core/state.js`, `events.js` | [eventos-e-estado](referencia/eventos-e-estado.md) |
 | `public/core/positions.js` | [saldos-e-pnl](funcionalidades/saldos-e-pnl.md) |
 | `public/core/live.js`, `wallet.js` | [tempo-real](funcionalidades/tempo-real.md) |
+| `public/core/clientCache.js` | [cache](referencia/cache.md), [convencoes](arquitetura/convencoes.md) |
 | `public/core/format.js`, `sort.js`, `dom.js`, `base.css` | [convencoes](arquitetura/convencoes.md) |
 | `public/core/pairCombo.js` | [ordens-abertas](funcionalidades/ordens-abertas.md) |
 | `public/components/app/*` | [frontend](arquitetura/frontend.md) |

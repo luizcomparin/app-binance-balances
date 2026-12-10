@@ -82,9 +82,10 @@ Ficam como estão: long/short (a Binance só publica em períodos de 5 min), Fea
 - [ ] **Pendente:** verificar no navegador com uma ordem real (criar/cancelar pelo app da Binance) — a detecção foi testada com dados reais sem mudança e com testes unitários.
 - [ ] **Pendente:** `/order-history` usa `allOrders` com cache de 60 s; a aba de histórico pode levar até 1 min a mais para mostrar a ordem encerrada.
 
-### F5. Padronização
+### F5. Padronização ✅ (dezembro de 2026)
 
-- [ ] `clientCached(key, ttl, fn)` na página, espelhando o `cached()` do server, no lugar dos ~15 caches próprios.
-- [ ] Um só cache do Fear & Greed (hoje há dois: gráfico e sinais).
-- [ ] `priceOf(asset)` único na página (cotação ao vivo), no lugar de `priceUSDT`, `last.close` e `usdtBrlPrice` espalhados.
-- [ ] Revisar o "Atualizar" e os TTLs curtos (perdem importância com o tempo real) e registrar em [decisoes.md](../decisoes.md).
+- [x] `createClientCache(ttl)` (`public/core/clientCache.js`, testado), espelhando o `cached()` do server: `load` com reaproveitamento, promise compartilhada, erros fora do cache e `keep`; `peek` para mostrar o antigo quando a busca falha; `update` para dado ao vivo. Migrados os 11 caches de dados da página: velas, executadas, ordens abertas, históricos de ordens e de trades, mapa de liquidação, futuros, liquidações reais, Fear & Greed e os caches dos sinais (funding/liquidações e histórico). Comportamento mantido; a única novidade é a deduplicação de chamadas simultâneas onde não havia.
+- [x] Um só cache do Fear & Greed (`fearGreedData.js`), usado pelo painel do gráfico e pelos sinais.
+- [x] **Preço:** depois da F1, todo preço da página já vem de um só lugar (o `state`, preenchido por `core/wallet.js` pela foto e pelo tempo real). Um `priceOf(asset)` não ganharia nada; o que estava repetido era a conversão para BRL, agora `formatBrl(usdt)` (`core/wallet.js`), usada pelos cards, pela faixa de ativos e pelos gráficos de distribuição.
+- [x] Atualizar e TTLs revisados e registrados em [decisoes.md](../decisoes.md): o Atualizar continua (nem tudo é ao vivo), os caches curtos do server continuam (protegem o peso, e a foto já usa os valores ao vivo por cima), e o "Atualizado há X min" some com o tempo real conectado.
+- [ ] **Fica de fora:** `view.mining` (custo de mineração) continua como estado do painel, por ter um só consumidor e a regra de manter a faixa antiga na tela durante a recarga.

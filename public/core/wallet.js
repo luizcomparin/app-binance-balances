@@ -20,6 +20,12 @@ export function applyLivePrices({ wallet, positions }) {
   if (wallet) applyWalletData(wallet);
 }
 
+// Valor em USDT convertido para reais pela cotação USDT/BRL atual (ao vivo com o tempo real):
+// "1.234,56 BRL", ou "--" sem cotação. Usado pelos cards, pela faixa de ativos e pelos gráficos de distribuição.
+export function formatBrl(usdt) {
+  return state.usdtBrlPrice ? `${(usdt * state.usdtBrlPrice).toFixed(2).formatCurrency()} BRL` : "--";
+}
+
 // Junta os dados de /positions em cada linha de saldo (para exibir e ordenar)
 export function mergePositions() {
   state.currentAssets = state.currentAssets.map((asset) => {

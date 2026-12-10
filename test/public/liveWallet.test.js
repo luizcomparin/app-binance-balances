@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { state } from "../../public/core/state.js";
-import { applyLivePrices, applyWalletData } from "../../public/core/wallet.js";
+import "../../public/core/format.js"; // formatCurrency
+import { applyLivePrices, applyWalletData, formatBrl } from "../../public/core/wallet.js";
 
 const wallet = (price) => ({
   usdt_brl_price: 5.5,
@@ -36,4 +37,11 @@ test("applyLivePrices: com o P&L carregando, não mexe nas posições", () => {
   assert.equal(state.currentAssets[0].priceUSDT, 52000);
   assert.equal(state.positionsTotals.unrealizedPnlUSDT, 11000);
   state.positionsLoading = false;
+});
+
+test("formatBrl: USDT em reais pela cotação do state; sem cotação, --", () => {
+  state.usdtBrlPrice = 5;
+  assert.match(formatBrl(10), /^50[,.]00 BRL$/);
+  state.usdtBrlPrice = 0;
+  assert.equal(formatBrl(10), "--");
 });

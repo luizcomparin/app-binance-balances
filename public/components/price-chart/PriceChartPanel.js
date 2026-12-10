@@ -10,6 +10,7 @@ import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
 import { setLiveChart } from "../../core/live.js";
+import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
 import { addLiveLiquidations, withLiveOi } from "./liveFutures.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
@@ -39,7 +40,8 @@ import {
 } from "./paneSettings.js";
 import { formatAxisPrice, priceFormatFor } from "./chart/axis.js";
 import { durationText, FLAT_MAX_BARS, futureTimes, projectMovingAverages } from "./maProjection.js";
-import { fetchFearGreed, fetchFuturesData, fetchLiquidationMap, fetchLiquidations, fetchMiningCost } from "../../api/binance.js";
+import { FNG_CACHE_MS, loadFearGreed as loadFearGreedData } from "./fearGreedData.js";
+import { fetchFuturesData, fetchLiquidationMap, fetchLiquidations, fetchMiningCost } from "../../api/binance.js";
 import { openSettings } from "../settings/SettingsModal.js";
 import { formatUsdShort } from "../../core/format.js";
 import { FUTURES_HELP, FUTURES_PANES, PANE_LOADING } from "./chart/futuresPanes.js";
@@ -98,7 +100,6 @@ const LIQBUBBLES_MIN_STORAGE_KEY = "priceChartLiqBubblesMin"; // limite mínimo 
 const LIQBUBBLES_STYLE_STORAGE_KEY = "priceChartLiqBubblesStyle"; // "profile" (padrão) | "bubbles" | "top"
 const LIQBUBBLES_TOP_STORAGE_KEY = "priceChartLiqBubblesTop"; // quantos maiores eventos (3 | 5 | 10)
 const FNG_STORAGE_KEY = "priceChartFearGreed"; // painel do Fear & Greed Index (Alternative.me)
-const FNG_CACHE_MS = 10 * 60 * 1000; // o índice sai uma vez por dia
 const MAPROJ_STORAGE_KEY = "priceChartMaProjection"; // projetor de médias (configurações em paneSettings.js)
 const MINING_STORAGE_KEY = "priceChartMiningCost"; // faixa do custo de mineração do BTC (mempool.space)
 const MINING_CACHE_MS = 60 * 60 * 1000; // o hashrate sai uma vez por dia
@@ -686,7 +687,7 @@ function renderDca() {
 // painéis de futuros: open interest, long/short e funding (abaixo do gráfico)
 // ---------------------------------------------------------------------------
 
-const futCache = new Map(); // "ASSET|período" -> { at, data }
+const futCache = createClientCache(FUT_CACHE_MS); // "ASSET|período" -> data
 const futKey = () => `${view.asset}|${FUT_PERIOD[view.interval] || "1d"}`;
 
 // dados prontos para o gráfico, PANE_LOADING (painéis ficam com spinner) ou null; se faltam para a
@@ -705,8 +706,8 @@ async function loadFutures() {
   const key = futKey();
   const [asset, period] = key.split("|");
   const hit = futCache.get(key);
-  if (hit && Date.now() - hit.at < FUT_CACHE_MS) {
-    view.fut = { key, data: hit.data };
+  if (hit) {
+    view.fut = { key, data: hit };
     updateFuturesAvailability();
     return;
   }
@@ -715,7 +716,7 @@ async function loadFutures() {
   let data = null;
   try {
     data = await fetchFuturesData(asset, period);
-    futCache.set(key, { at: Date.now(), data });
+    futCache.set(key, data);
   } catch {}
   if (futKey() !== key) return; // trocou de moeda/vela no meio
   view.fut = { key, data };
@@ -750,7 +751,7 @@ function updateFuturesAvailability() {
 // liquidações reais (Binance + Bybit + OKX via Coinalyze; painel abaixo do gráfico)
 // ---------------------------------------------------------------------------
 
-const liqRealCache = new Map(); // "ASSET|vela" -> { at, data }
+const liqRealCache = createClientCache(LIQREAL_CACHE_MS); // "ASSET|vela" -> data
 const liqRealKey = () => `${view.asset}|${view.interval}`;
 
 // os mesmos dados servem ao painel e às bolhas sobre o gráfico
@@ -823,13 +824,8 @@ async function loadLiqHourly(asset) {
   let data = null;
   try {
     const key = `${asset}|1h`;
-    let liq = liqRealCache.get(key);
-    if (!liq || Date.now() - liq.at >= LIQREAL_CACHE_MS) {
-      const fresh = await fetchLiquidations(asset, "1h");
-      liq = { at: Date.now(), data: fresh };
-      if (fresh.available) liqRealCache.set(key, liq);
-    }
-    const rows = liq.data?.available ? liq.data.rows : [];
+    const liq = await liqRealCache.load(key, () => fetchLiquidations(asset, "1h"), { keep: (d) => d.available });
+    const rows = liq?.available ? liq.rows : [];
     if (rows.length) {
       let candles = [];
       let before = null;
@@ -841,7 +837,7 @@ async function loadLiqHourly(asset) {
         if (candles[0].time <= rows[0].t || pts.length < KLINES_PAGE) break;
         before = candles[0].time;
       }
-      if (candles.length) data = { rows, candles, generatedAt: liq.data.generatedAt };
+      if (candles.length) data = { rows, candles, generatedAt: liq.generatedAt };
     }
   } catch {}
   if (view.liqHourly?.asset !== asset) return; // trocou de moeda no meio
@@ -853,8 +849,8 @@ async function loadLiquidations() {
   const key = liqRealKey();
   const [asset, interval] = key.split("|");
   const hit = liqRealCache.get(key);
-  if (hit && Date.now() - hit.at < LIQREAL_CACHE_MS) {
-    view.liqReal = { key, data: hit.data };
+  if (hit) {
+    view.liqReal = { key, data: hit };
     updateLiquidationsAvailability();
     return;
   }
@@ -864,7 +860,7 @@ async function loadLiquidations() {
   try {
     data = await fetchLiquidations(asset, interval);
     // só guarda o que deu certo (sem chave ou com erro, tenta de novo na próxima vez)
-    if (data.available || data.reason === "no-market") liqRealCache.set(key, { at: Date.now(), data });
+    if (data.available || data.reason === "no-market") liqRealCache.set(key, data);
   } catch {}
   if (liqRealKey() !== key) return; // trocou de moeda/vela no meio
   view.liqReal = { key, data };
@@ -938,7 +934,8 @@ function fearGreedForChart() {
   return view.fng?.loading ? PANE_LOADING : null;
 }
 
-async function loadFearGreed() {
+// fresh: Atualizar do topo (busca de novo mesmo com o cache compartilhado válido; fearGreedData.js)
+async function loadFearGreed({ fresh = false } = {}) {
   if (view.fng?.loading) return;
   // numa recarga, os dados que já estão na tela continuam até os novos chegarem (sem spinner)
   const previous = fngReady() ? view.fng.data : null;
@@ -946,7 +943,7 @@ async function loadFearGreed() {
   updateFearGreedAvailability();
   let data = null;
   try {
-    data = await fetchFearGreed();
+    data = await loadFearGreedData({ fresh });
   } catch {}
   // a recarga falhou: fica com o que já tinha (tenta de novo quando o cache do cliente vencer)
   if (!data?.available && previous) data = previous;
@@ -1031,18 +1028,18 @@ function updateMiningAvailability() {
 // mapa de liquidação estimado (futuros: open interest + long/short)
 // ---------------------------------------------------------------------------
 
-const liqCache = new Map(); // asset -> { at, data }
+const liqCache = createClientCache(LIQ_CACHE_MS); // asset -> data
 
 async function loadLiquidation(asset) {
   const hit = liqCache.get(asset);
-  if (hit && Date.now() - hit.at < LIQ_CACHE_MS) {
-    view.liq = hit.data;
+  if (hit) {
+    view.liq = hit;
   } else {
     view.liq = undefined;
     renderLiq();
     try {
       const data = await fetchLiquidationMap(asset);
-      liqCache.set(asset, { at: Date.now(), data });
+      liqCache.set(asset, data);
       if (view.asset !== asset) return;
       view.liq = data;
     } catch {
@@ -1800,8 +1797,7 @@ function onLiveFutures({ asset, nextFunding, oi }) {
   if (asset !== view.asset || view.fut?.loading || !data?.available) return;
   const next = { ...data, nextFunding: nextFunding || data.nextFunding, oi: withLiveOi(data.oi, oi) };
   view.fut = { ...view.fut, data: next };
-  const hit = futCache.get(view.fut.key);
-  if (hit) hit.data = next; // voltar a esta moeda/período dentro do cache já mostra o valor ao vivo
+  futCache.update(view.fut.key, next); // voltar a esta moeda/período dentro do cache já mostra o valor ao vivo
   if (futPanesOn().length && isOpen()) scheduleLiveRender();
 }
 
@@ -1816,8 +1812,7 @@ function onLiveLiquidations({ asset, events }) {
     const rows = addLiveLiquidations(r.data.rows, events, period, r.data.generatedAt);
     if (rows !== r.data.rows) {
       view.liqReal = { ...r, data: { ...r.data, rows } };
-      const hit = liqRealCache.get(r.key);
-      if (hit) hit.data = view.liqReal.data;
+      liqRealCache.update(r.key, view.liqReal.data);
     }
   }
   const h = view.liqHourly;
@@ -1890,9 +1885,7 @@ export function refreshPriceChart() {
 // as desligadas ficam vazias e carregam frescas quando forem ligadas. (O server ainda pode responder
 // do cache curto dele.)
 function refreshLayers(asset) {
-  const dropAsset = (cache) => {
-    for (const key of cache.keys()) if (key.startsWith(`${asset}|`)) cache.delete(key);
-  };
+  const dropAsset = (cache) => cache.deleteWhere((key) => key.startsWith(`${asset}|`));
   liqCache.delete(asset);
   dropAsset(futCache);
   dropAsset(liqRealCache);
@@ -1913,7 +1906,7 @@ function refreshLayers(asset) {
   if (liqRealWanted()) tasks.push(loadLiquidations());
   else view.liqReal = null;
   // Fear & Greed (do mercado, não da moeda): ligado, recarrega mantendo o que está na tela
-  if (view.showFng) tasks.push(loadFearGreed());
+  if (view.showFng) tasks.push(loadFearGreed({ fresh: true }));
   else view.fng = null;
   // custo de mineração (só BTC): ligado e no BTC, recarrega mantendo a faixa na tela
   if (view.showMining && asset === MINING_ASSET) tasks.push(loadMiningCost());

@@ -1,8 +1,7 @@
 // Utilitários dos gráficos da aba "Gráficos de Distribuição" (Chart.js)
-import { state } from "../../core/state.js";
 
 export const fmt2 = (v) => v.toFixed(2).formatCurrency();
-export const brlOf = (usdt) => (state.usdtBrlPrice ? `${fmt2(usdt * state.usdtBrlPrice)} BRL` : "--");
+export { formatBrl as brlOf } from "../../core/wallet.js";
 export const pct1 = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1).replace(".", ",")}%`;
 
 // balão das dicas (mesmo visual em todos os gráficos)

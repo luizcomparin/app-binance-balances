@@ -14,7 +14,8 @@ storage: []
 - **Topbar:** título, o texto "Atualizado há X min", o interruptor **Ao vivo** (tempo real, ver [tempo-real](tempo-real.md)), o botão **Atualizar**, o botão **Limpar cache**, "Simular Valorização" e ⚙ Configurações.
   - **Atualizar** recarrega de uma vez tudo o que a tela mostra: carteira + P&L, ordens abertas, ordens executadas (se a aba já foi aberta) e, no gráfico de preço, a moeda aberta (ordens abertas, pontos das ordens executadas, aba de histórico visível, as camadas ligadas em ⚙ (faixa estatística, compra mensal fixa, mapa de liquidação, dados de futuros e liquidações) e, com a aba na tela, as velas mantendo o trecho visível).
   - **Limpar cache** apaga o cache do server (`POST /cache/clear`: cache curto + nova sincronização dos pares com trades) e recarrega a página, o que zera também todos os caches da página (velas, camadas, sinais). Tudo volta a ser buscado na Binance; aba, moeda e camadas continuam como estavam (URL e `localStorage`). Durante o pedido o botão mostra "Limpando..."; se falhar, aparece um alerta e o botão volta. Detalhes em [cache.md](../referencia/cache.md).
-  - "Atualizado há X min" mostra quando a carteira chegou pela última vez (boot, Atualizar ou recarga depois de salvar a chave). O texto é refeito a cada 30 s, e o horário exato fica no `title`.
+  - "Atualizado há X min" mostra quando a carteira chegou pela última vez (boot, Atualizar ou recarga depois de salvar a chave). O texto é refeito a cada 30 s, e o horário exato fica no `title`. Com o tempo real conectado (bolinha verde do **Ao vivo**), ele some, porque a carteira se atualiza sozinha.
+  - Valores em BRL: `formatBrl(usdt)` (`core/wallet.js`), o mesmo nos cards, na faixa de ativos e nos gráficos de distribuição (`brlOf` em `chartUtils.js` é ele).
 - **Cards do topo:**
   - **Total da carteira:** USDT, BRL e variação de 24h.
   - **Um card fixo para cada uma de USDT, BTC, XRP e ETH:** % da carteira, USDT, BRL e 24h.

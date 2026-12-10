@@ -1,9 +1,9 @@
 // Cards fixos do topo: total, USDT, BTC, XRP, ETH e "Outros". Redesenha quando os saldos chegam e a cada
 // preço novo do tempo real.
-import { state } from "../../core/state.js";
 import { formatSigned, signClass } from "../../core/format.js";
 import { setHtml, setText } from "../../core/dom.js";
 import { BALANCES_UPDATED, on, PRICES_UPDATED } from "../../core/events.js";
+import { formatBrl as brlText } from "../../core/wallet.js";
 
 // moedas com card fixo no topo (o restante entra em "Outros")
 const FIXED_CARD_ASSETS = ["USDT", "BTC", "XRP", "ETH"];
@@ -11,11 +11,6 @@ const FIXED_CARD_ASSETS = ["USDT", "BTC", "XRP", "ETH"];
 export function initStatGrid() {
   on(BALANCES_UPDATED, renderStatCards);
   on(PRICES_UPDATED, ({ wallet }) => wallet && renderStatCards(wallet));
-}
-
-function brlText(usdtValue) {
-  if (!state.usdtBrlPrice) return "--";
-  return `${(usdtValue * state.usdtBrlPrice).toFixed(2).formatCurrency()} BRL`;
 }
 
 function change24hHtml(pct, usdt) {

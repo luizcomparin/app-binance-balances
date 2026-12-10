@@ -26,7 +26,10 @@ export function initTopbar() {
   setInterval(renderLastUpdate, TICK_MS);
 
   document.getElementById("live-toggle")?.addEventListener("click", () => setLiveEnabled(!isLiveEnabled()));
-  on(LIVE_STATUS, renderLiveToggle);
+  on(LIVE_STATUS, (status) => {
+    renderLiveToggle(status);
+    renderLastUpdate();
+  });
   renderLiveToggle(liveStatus());
 }
 
@@ -98,10 +101,12 @@ function setLoading(loading) {
   if (label) label.textContent = loading ? "Atualizando..." : "Atualizar";
 }
 
+// Com o tempo real conectado, o texto some: a carteira se atualiza sozinha (a bolinha do "Ao vivo" diz o estado)
 function renderLastUpdate() {
   const el = document.getElementById("last-update");
   if (!el || !lastUpdate) return;
-  el.hidden = false;
+  el.hidden = isLiveEnabled() && liveStatus() === "live";
+  if (el.hidden) return;
   el.textContent = `Atualizado ${relativeTime(Date.now() - lastUpdate)}`;
   el.title = `Carteira recebida em ${new Date(lastUpdate).toLocaleString("pt-BR")}`;
 }

@@ -1,6 +1,6 @@
-﻿import { state } from "../../core/state.js";
-import { formatSigned, signClass } from "../../core/format.js";
+﻿import { formatSigned, signClass } from "../../core/format.js";
 import { BALANCES_UPDATED, on, PRICES_UPDATED } from "../../core/events.js";
+import { formatBrl } from "../../core/wallet.js";
 
 export function initAssetStrip() {
   on(BALANCES_UPDATED, (data) => renderAssetStrip(data.assets));
@@ -22,10 +22,7 @@ export function renderAssetStrip(assets) {
     .map((asset) => {
       const pct = asset.pct ?? 0;
       const usdtValue = asset.totalUSDT ?? 0;
-      const brlValue = state.usdtBrlPrice ? usdtValue * state.usdtBrlPrice : null;
-      const brlText = state.usdtBrlPrice
-        ? `${brlValue.toFixed(2).formatCurrency()} BRL`
-        : "--";
+      const brlText = formatBrl(usdtValue);
 
       return `
         <div class="asset-pill">

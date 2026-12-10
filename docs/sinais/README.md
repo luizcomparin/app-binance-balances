@@ -97,7 +97,7 @@ Pontos estruturais:
   - Velas `1d`: até 3 páginas de 1000 (`DAILY_PAGES`, cerca de 8 anos), das mais recentes para trás, para o percentil da esticagem. Para na primeira página incompleta (início do histórico).
   - Velas `1w`: 1 página, que cobre todo o histórico da Binance.
   - Tudo por `chartData.getKlines`, com o cache que já existe: a página recente vale 60 s e as antigas, 10 min. Com o gráfico em D ou S, a página recente é a mesma do gráfico (sem chamada extra).
-  - Fear & Greed: `fetchFearGreed()` (`GET /fear-greed`), com cache próprio de 10 min no painel (`loadFearGreedRows`). É do mercado, então uma carga serve a todas as moedas. O Atualizar do topo busca de novo (`loadSignals(asset, { fresh: true })`). Se a fonte falhar, os outros sinais saem normalmente e o do Fear & Greed fica indisponível; numa recarga que falha, ficam as linhas que já estavam.
+  - Fear & Greed: `GET /fear-greed` pelo cache compartilhado com o painel do gráfico (`loadFearGreed` de `fearGreedData.js`, 10 min; `loadFearGreedRows` pega as linhas). É do mercado, então uma carga serve a todas as moedas. O Atualizar do topo busca de novo (`loadSignals(asset, { fresh: true })`). Se a fonte falhar, os outros sinais saem normalmente e o do Fear & Greed fica indisponível; numa recarga que falha, ficam as linhas que já estavam.
   - Funding: `fetchFuturesData(asset, "1d")` (`GET /futures-data`, campo `funding`), cache de 10 min por moeda.
   - Liquidações: `fetchLiquidations(asset, "1d")` (`GET /liquidations`, soma das 3 corretoras), cache de **30 min** por moeda. Os dados são diários e cada moeda custa uma chamada à Coinalyze por corretora (limite de ~40/min): com o cache longo, trocar de moeda várias vezes não esgota o limite.
   - Essas duas passam por `loadOptional`, que nunca derruba os outros sinais: devolve `{ rows }` ou `{ reason }`. Só ficam em cache as respostas com dados e os "não existe" (`no-perpetual`, `no-market`); sem chave ou com erro, tenta de novo na próxima carga.
@@ -151,7 +151,6 @@ Formato do resultado de `analyzeSignals`:
 
 - **Moeda recém-listada:** com menos de 200 velas diárias (ou 50 semanais) a tendência fica "–"; com menos de 365 + 200 diárias (ou 52 + 50 semanais) a esticagem fica indisponível. Esses sinais saem do placar.
 - **USDT** abre no par USDT/BRL: os sinais são do dólar em reais. O Fear & Greed (do mercado cripto) entra no placar mesmo assim.
-- **Fear & Greed com cache separado do painel do gráfico:** o painel "Fear & Greed Index" guarda o dele em `PriceChartPanel.js` (`view.fng`). São duas chamadas a `/fear-greed`, mas o server responde do cache de 10 min dele.
 - **Sem chave da Coinalyze:** o sinal de liquidações aparece como "configure a chave da Coinalyze nas Configurações" e sai do placar. **Sem contrato perpétuo:** funding e liquidações ficam indisponíveis.
 - **Limite da Coinalyze estourado:** o sinal de liquidações fica "fonte indisponível no momento" e volta na próxima carga (erros não ficam em cache).
 - **Funding com pouco histórico:** a rota devolve as últimas 500 cobranças. Com menos de 60 dias, o sinal fica indisponível. Como a comparação é com poucos meses, "entre os mais baixos" quer dizer "dos últimos ~166 dias", e o texto diz o período.

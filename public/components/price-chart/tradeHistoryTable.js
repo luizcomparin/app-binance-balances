@@ -5,6 +5,7 @@ import { formatDateTime, formatPrice, formatQty } from "../../core/format.js";
 import { quoteAmount } from "./openOrdersTable.js";
 import { createPeriodFilter } from "./periodFilter.js";
 import { loadErrorHtml, onLoadRetry } from "./loadError.js";
+import { createClientCache } from "../../core/clientCache.js";
 
 const CACHE_MS = 30 * 1000;
 const DEFAULT_PRESET = "30d"; // como na Binance: 1 mês
@@ -20,7 +21,7 @@ const st = {
   asset: null,
   trades: undefined, // lista | undefined (carregando/não carregado) | null (erro)
   error: null, // mensagem do último erro de carga
-  cache: new Map(), // asset -> { at, trades }
+  cache: createClientCache(CACHE_MS), // asset -> trades
   period: null,
   sort: { key: "time", dir: -1 },
 };
@@ -89,8 +90,8 @@ function render() {
 
 async function load(asset) {
   const hit = st.cache.get(asset);
-  if (hit && Date.now() - hit.at < CACHE_MS) {
-    st.trades = hit.trades;
+  if (hit) {
+    st.trades = hit;
     return render();
   }
   st.trades = undefined;
@@ -98,7 +99,7 @@ async function load(asset) {
   render();
   try {
     const data = await fetchAssetTrades(asset);
-    st.cache.set(asset, { at: Date.now(), trades: data.trades || [] });
+    st.cache.set(asset, data.trades || []);
     if (st.asset !== asset) return;
     st.trades = data.trades || [];
   } catch (err) {

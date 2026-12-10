@@ -5,7 +5,9 @@
 // ("o que aconteceu depois", em signalHistory.js) e o desenho.
 // Documentação: docs/sinais/.
 
-import { fetchFearGreed, fetchFuturesData, fetchLiquidations } from "../../../api/binance.js";
+import { fetchFuturesData, fetchLiquidations } from "../../../api/binance.js";
+import { loadFearGreed } from "../fearGreedData.js";
+import { createClientCache } from "../../../core/clientCache.js";
 import { escapeHtml } from "../../../core/dom.js";
 import { COINALYZE_KEY_CHANGED, on } from "../../../core/events.js";
 import { getKlines, KLINES_PAGE } from "../chartData.js";
@@ -35,26 +37,12 @@ async function loadDaily(asset) {
   return points;
 }
 
-// Fear & Greed Index: é do mercado, então uma carga serve a todas as moedas (10 min, como o server).
-// Fonte fora do ar não derruba os outros sinais: devolve null e o sinal fica "indisponível".
-const FNG_CACHE_MS = 10 * 60 * 1000;
-const fng = { at: 0, rows: null, loading: null };
-
-function loadFearGreedRows({ fresh = false } = {}) {
-  if (!fresh && fng.rows && Date.now() - fng.at < FNG_CACHE_MS) return Promise.resolve(fng.rows);
-  if (fng.loading) return fng.loading;
-  fng.loading = fetchFearGreed()
-    .then((data) => {
-      if (!data?.available) return fng.rows; // falhou: fica com o que já tinha (o sinal confere se está velho)
-      fng.rows = data.rows || [];
-      fng.at = Date.now();
-      return fng.rows;
-    })
-    .catch(() => fng.rows)
-    .finally(() => {
-      fng.loading = null;
-    });
-  return fng.loading;
+// Fear & Greed Index: o mesmo cache do painel do gráfico (fearGreedData.js). Fonte fora do ar não derruba os
+// outros sinais: sem dados, devolve null e o sinal fica "indisponível"; com dados antigos, o sinal confere se
+// estão velhos.
+async function loadFearGreedRows({ fresh = false } = {}) {
+  const data = await loadFearGreed({ fresh });
+  return data?.available ? data.rows || [] : null;
 }
 
 // Fontes opcionais, por moeda: funding (Binance Futures) e liquidações reais (Coinalyze), sempre em dias.
@@ -64,21 +52,18 @@ function loadFearGreedRows({ fresh = false } = {}) {
 // (sem contrato); sem chave ou com erro, tenta de novo na próxima vez.
 const OPTIONAL_CACHE_MS = { funding: 10 * 60 * 1000, liquidations: 30 * 60 * 1000 };
 const KEEP_REASONS = ["no-perpetual", "no-market"];
-const optionalCache = new Map();
+const optionalCache = createClientCache((key) => OPTIONAL_CACHE_MS[key.split("|")[0]]); // "tipo|MOEDA" -> data
 
-async function loadOptional(kind, asset, fetcher, pick, fresh) {
-  const key = `${kind}|${asset}`;
-  const hit = optionalCache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < OPTIONAL_CACHE_MS[kind]) return hit.data;
-  let data;
-  try {
-    const res = await fetcher();
-    data = res?.available ? { rows: pick(res) || [] } : { reason: res?.reason || "error", message: res?.message };
-  } catch (err) {
-    data = { reason: "error", message: err?.message };
-  }
-  if (data.rows || KEEP_REASONS.includes(data.reason)) optionalCache.set(key, { at: Date.now(), data });
-  return data;
+function loadOptional(kind, asset, fetcher, pick, fresh) {
+  const fetchOne = async () => {
+    try {
+      const res = await fetcher();
+      return res?.available ? { rows: pick(res) || [] } : { reason: res?.reason || "error", message: res?.message };
+    } catch (err) {
+      return { reason: "error", message: err?.message };
+    }
+  };
+  return optionalCache.load(`${kind}|${asset}`, fetchOne, { fresh, keep: (data) => !!data.rows || KEEP_REASONS.includes(data.reason) });
 }
 
 const loadFunding = (asset, fresh) => loadOptional("funding", asset, () => fetchFuturesData(asset, "1d"), (res) => res.funding, fresh);
@@ -89,12 +74,12 @@ const loadLiquidations = (asset, fresh) =>
 // então roda em fatias, depois que os sinais já estão na tela. O passado muda pouco: fica 6 h em cache por
 // moeda, e o Atualizar do topo não o refaz.
 const HISTORY_CACHE_MS = 6 * 60 * 60 * 1000;
-const historyCache = new Map();
+const historyCache = createClientCache(HISTORY_CACHE_MS); // asset -> stats
 
 async function loadHistory(asset, input, requestId) {
   const hit = historyCache.get(asset);
-  if (hit && Date.now() - hit.at < HISTORY_CACHE_MS) {
-    view.history = { stats: hit.stats };
+  if (hit) {
+    view.history = { stats: hit };
     return render();
   }
   // numa recarga da mesma moeda, a estatística que já está na tela continua até a nova chegar
@@ -105,7 +90,7 @@ async function loadHistory(asset, input, requestId) {
     const days = await signalHistory(input, { now: Date.now(), shouldStop: () => requestId !== view.requestId });
     if (!days) return; // trocou de moeda no meio
     stats = outcomeStats(days);
-    historyCache.set(asset, { at: Date.now(), stats });
+    historyCache.set(asset, stats);
   } catch {}
   if (requestId !== view.requestId) return;
   view.history = stats ? { stats } : null;
@@ -291,7 +276,7 @@ export function initSignalsPanel() {
   });
   // chave da Coinalyze salva ou removida: o sinal de liquidações muda (o cache dele só guarda respostas boas)
   on(COINALYZE_KEY_CHANGED, () => {
-    for (const key of optionalCache.keys()) if (key.startsWith("liquidations|")) optionalCache.delete(key);
+    optionalCache.deleteWhere((key) => key.startsWith("liquidations|"));
     if (view.asset) loadSignals(view.asset);
   });
 }
