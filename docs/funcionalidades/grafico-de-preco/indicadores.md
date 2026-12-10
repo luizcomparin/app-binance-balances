@@ -43,7 +43,7 @@ Cada indicador vira uma pílula. Clicar no nome abre o editor (tipo, período 2�
   - `maColor({ color, opacity })` → `rgba`. `maLabel` → `"SMA 20"`.
   - `maLabelColor({ color, opacity })`: cor da etiqueta da média no eixo (preço e volume), com a mesma opacidade da linha. O Lightweight Charts ignora a transparência nas etiquetas, então a cor vai já misturada com o fundo do gráfico (`CHART_BG`, igual ao `--card` de `core/base.css`), pela opção `priceLineColor` da série. O texto da etiqueta continua opaco.
 - `chart/bollinger.js`: `bollinger(points, period, mult)` → `{ basis, upper, lower }`. A classe `BandFill` é um primitive do Lightweight Charts que preenche entre as duas curvas, porque a biblioteca não tem esse recurso.
-- `createChart.drawIndicators()` cria, atualiza e remove as séries por `id`. Só recalcula quando mudam as velas ou os parâmetros (`key`). Ao trocar Linha/Velas, os indicadores são recriados por cima da nova série.
+- `createChart.drawIndicators()` cria, atualiza e remove as séries por `id`. Só recalcula quando mudam as velas ou os parâmetros (`key`). Ao trocar Linha/Velas, os indicadores são recriados na nova série. As velas/linha do preço ficam **na frente** das médias e do Bollinger: no fim de cada `update()`, `bringPriceToFront()` põe a série principal por último no painel 0 (`setSeriesOrder`), à frente também do projetor de médias e do custo de mineração.
 - `futuresPanes.setVolumeAverages(list)` desenha as médias do volume no painel 1, e os valores aparecem no título do painel de volume.
 
 ## Persistência

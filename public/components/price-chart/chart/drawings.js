@@ -425,7 +425,8 @@ export function createDrawings(chart, handlers) {
     });
   }
 
-  const view = { zOrder: () => "top", renderer: () => ({ draw }) };
+  // embaixo de todas as séries: as velas (e as médias) ficam na frente dos desenhos
+  const view = { zOrder: () => "bottom", renderer: () => ({ draw }) };
   const primitive = {
     attached(p) {
       requestUpdate = p.requestUpdate;

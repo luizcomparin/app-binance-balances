@@ -263,7 +263,7 @@ export function createPriceChart(els, handlers = {}) {
     // a série antiga só sai depois que a nova existe: se o painel de preço ficasse vazio, a biblioteca
     // o removeria e os painéis de futuros subiriam de posição
     const old = s.series;
-    removeIndicators(); // recriados depois, para ficarem por cima da nova série
+    removeIndicators(); // recriados depois, na nova série (a ordem de desenho é acertada por bringPriceToFront)
     removeMaProjection(); // idem
 
     s.series =
@@ -668,6 +668,14 @@ export function createPriceChart(els, handlers = {}) {
     ]);
   }
 
+  // Velas/linha do preço na frente das outras séries do painel 0 (médias, Bollinger, projetor, custo de
+  // mineração), que são criadas depois e por isso ficariam por cima. As linhas de preço (preço médio,
+  // ordens) e as bolinhas das ordens são da série principal e vêm junto.
+  function bringPriceToFront() {
+    const last = chart.panes()[0].getSeries().length - 1;
+    if (s.series.seriesOrder() !== last) s.series.setSeriesOrder(last);
+  }
+
   // linhas de preço, marcadores e legenda (tudo que depende de opts/hidden)
   function drawOverlays() {
     s.priceLines = drawPriceLines(s.series, s.priceLines, s.opts, s.hidden);
@@ -839,6 +847,7 @@ export function createPriceChart(els, handlers = {}) {
       drawIndicators();
       drawMaProjection();
       drawMiningCost();
+      bringPriceToFront();
       setSummary(opts.summary);
       liquidation.setData(opts.liquidation || null, opts.liquidationSettings);
       bubbles.setData(opts.liquidationBubbles || null);
