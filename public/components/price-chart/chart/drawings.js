@@ -19,6 +19,7 @@ import { INTERVAL_MS } from "../timeframe.js";
 import { DRAWING_STYLES, isConfigurable, sameStyle, styleOf } from "./drawingStyles.js";
 import { fibRows, fibSpan, paintFib } from "./fibonacci.js";
 import { paintRect, rectShape } from "./rectangle.js";
+import { paintTrend, trendSegment } from "./trendLine.js";
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { createUndoHistory } from "./undoHistory.js";
 
@@ -280,8 +281,10 @@ export function createDrawings(chart, handlers) {
     const [a, b] = d.points.map((p) => toXY(p.ms, p.price));
     if (!a || (d.points.length > 1 && !b)) return null;
     switch (d.type) {
-      case "trend":
-        return { segs: [[a, b]] };
+      case "trend": {
+        const style = styleOf(d);
+        return { segs: [trendSegment(a, b, 2 * (pane.width + pane.height), style)], style };
+      }
       case "ray": {
         // prolonga a partir do 2º ponto até bem além da borda (o canvas corta)
         const dx = b.x - a.x;
@@ -387,6 +390,9 @@ export function createDrawings(chart, handlers) {
           const format = getSeries().priceFormatter();
           const rows = g.rows.map((r) => ({ ...r, text: format.format(r.price) }));
           paintFib(scope, g.a, g.b, g.span, rows, g.style);
+          ctx.strokeStyle = COLOR; // bolinhas
+        } else if (d.type === "trend") {
+          paintTrend(scope, g.segs[0], g.style);
           ctx.strokeStyle = COLOR; // bolinhas
         } else if (d.type === "rect") {
           paintRect(scope, g, g.style);
