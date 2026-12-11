@@ -80,6 +80,8 @@ storage: []
 - **Ao trocar de moeda, a lista do par anterior sai da tela na hora.** O título mostra "(carregando…)" até chegar a do par novo, que é buscada mesmo que a boleta falhe.
 - **"Cancelar todas" age só sobre o par da lista que está na tela** (`cancelAllTarget`). Lista não carregada, vazia ou com ordem de outro par = erro, sem cancelar nada.
   - A página manda os IDs das ordens que você viu (`expectedOrderIds`). O server confere que são **exatamente** as abertas agora e, se a lista mudou (ordem nova, executada…), recusa com 409, **sem cancelar nada**.
+  - Se a resposta do cancelamento se perde (resultado desconhecido), não vira "ok" nem quando não sobra ordem aberta: sem a resposta, não dá para saber se foram só as da tela. O app pede para conferir o histórico. A contagem de canceladas conta cada perna de OCO.
+  - Confirmado na conta real em 11/12/2026: criar uma ordem limite abaixo do preço e "Cancelar todas" → "1 ordem(ns) cancelada(s)", com a atividade ao vivo mostrando a ordem aberta e depois cancelada.
   - Depois do cancelamento, confere **o que a Binance cancelou de fato**. Uma resposta de lista se reconhece por `listOrderStatus`; ordens comuns também trazem `orderListId` (-1), então esse campo não serve para distinguir. Uma ordem criada entre a conferência e o cancelamento, no site ou por outro programa, vira erro claro com o ID dela. Lista cancelada sem os detalhes das ordens também é erro.
 - A lista é buscada ao ligar o modo **mesmo que a boleta falhe**, para as ordens sempre aparecerem para cancelar. Ela distingue "carregando", "indisponível (erro)" e "nenhuma ordem".
 - **Eventos da conta não atrapalham uma ação em curso:** a releitura que eles disparam espera a confirmação de ordem ser fechada e um botão de cancelar "armado" desarmar.
@@ -182,7 +184,8 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
   - Peso por minuto lido dos cabeçalhos. Perto do limite, ou depois de um 429/418, **recusa** em vez de esperar: ordem não fica em fila.
   - Guarda os cabeçalhos `X-MBX-ORDER-COUNT-*` (`lastOrderCounts`). Timeout de 15 s, que vale para a requisição **e para a leitura do corpo da resposta**: cabeçalhos que chegam com o corpo travado também estouram o prazo, senão a operação travaria todas as seguintes.
   - Relógio próprio. `serverNow`/`resyncTime` dão a hora da Binance e medem de novo a diferença para o *user data stream*.
-  - **Só repete** depois de `-1021` (relógio), quando a Binance com certeza recusou, e uma vez só.
+  - Depois de `-1021` (relógio), ressincroniza. **Leitura** repete uma vez sozinha. **Escrita nunca é reenviada**: volta recusada ("nada foi feito; o relógio foi corrigido, tente de novo").
+  - HTTP 408 (timeout do backend) = resultado desconhecido, com ou sem `-1007`.
   - Leitura com falha do lado da Binance (5xx, `-1007`) = 502, para não parecer pedido errado do app.
   - **Conta real:** a pausa por 429/418 é **compartilhada** com o cliente de leitura do dashboard (`sharedPause`), porque os dois falam com api.binance.com pelo mesmo IP. A pausa recebida por um vale para os dois.
   - Numa escrita, 5xx, `-1007`, timeout, falta de resposta ou **resposta 200 ilegível** = `kind: "unknown"`.
@@ -190,6 +193,7 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
 - `trading/service.js` (`createTradingService`): as regras de negócio.
   - **Uma operação de escrita por vez** (`exclusive`). Outra simultânea = 409.
   - **O modo é conferido de novo imediatamente antes de cada escrita** (ordem, ordem de teste, cancelar, cancelar todas). Desligar o modo durante a validação, que faz várias consultas, impede a escrita.
+  - Um "ligar" cuja conferência falha **desliga** o modo, se ele já estava ligado por outra aba.
   - **Troca de modo:** um "ligar" só vale se nenhum "desligar", e nenhum "ligar" que falhou nas conferências, veio depois dele (409). Dois "ligar" bem-sucedidos simultâneos terminam ligados, sem falso erro.
   - **Revalidação no server** antes de enviar (`validateOnServer`), com os mesmos `parseFilters`/`validateOrder` da boleta (importados de `public/components/order-ticket/orderFilters.js`) e dados buscados na hora: filtros, preço, livro, saldo, `canTrade`, status do par, tipo aceito pelo par e limite por ordem.
   - **Valor fora do passo do par é recusado**, não arredondado. Par fora de USDT é recusado.
