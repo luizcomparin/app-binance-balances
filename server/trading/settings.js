@@ -7,7 +7,7 @@ import { createSigner } from "./signing.js";
 
 let context = null;
 
-/** { env, baseUrl, wsUrl, apiKey, signer, keyType, configured, maxOrderUsdt, error } — error em PT-BR quando a configuração é inválida */
+/** { env, baseUrl, wsUrl, apiKey, signer, keyType, configured, maxOrderUsdt, error, tradingError } — error em PT-BR quando a configuração é inválida */
 export function getTradingContext() {
 	if (!context) context = loadContext();
 	return context;
@@ -26,7 +26,10 @@ function loadContext() {
 		keyType: null,
 		configured: false,
 		maxOrderUsdt: max.value ?? null,
-		error: unknownTradingVars(s.names) ?? parsed.error ?? max.error ?? null,
+		// error: impede TUDO (ler a conta de Trade e negociar). tradingError: impede só NEGOCIAR (ex.: limite por ordem
+		// faltando na conta real), sem bloquear a visão da Trade no dashboard
+		error: unknownTradingVars(s.names) ?? parsed.error ?? null,
+		tradingError: max.error ?? null,
 	};
 	if (base.error || !s.apiKey) return base; // ambiente inválido ou chave não configurada
 	if (!/^[A-Za-z0-9]{16,128}$/.test(s.apiKey)) return { ...base, error: "TRADING_API_KEY inválida: deve ter só letras e números." };

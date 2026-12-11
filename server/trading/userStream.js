@@ -30,6 +30,7 @@ export function createUserStream({
 	let subscribed = false;
 	let attempt = 0;
 	let clockFailures = 0;
+	let awaitingResync = false; // reconexão só depois de a ressincronização do relógio terminar
 	let nextId = 1;
 	let subscribeId = null;
 	let pendingBeat = null; // id do session.status aguardando resposta
@@ -71,8 +72,8 @@ export function createUserStream({
 			return;
 		}
 		const ctx = getContext();
-		if (ctx.error || !ctx.configured || !ctx.wsUrl) {
-			setStatus("error", ctx.error || "Chave de negociação não configurada.");
+		if (ctx.error || ctx.tradingError || !ctx.configured || !ctx.wsUrl) {
+			setStatus("error", ctx.error || ctx.tradingError || "Chave de negociação não configurada.");
 			running = false;
 			return;
 		}
@@ -147,8 +148,14 @@ export function createUserStream({
 					return stopWithError(`O relógio do computador está fora de sincronia com a Binance (${error.msg}). Acerte o relógio do Windows e ligue o modo de novo.`);
 				}
 				log(`relógio fora da janela (-1021): ressincronizando e tentando de novo`);
-				drop(socket);
-				resyncClock().catch((err) => log(`não foi possível ressincronizar o relógio: ${err.message}`));
+				awaitingResync = true;
+				drop(socket); // fecha sem agendar a reconexão: ela vem quando a ressincronização terminar
+				resyncClock()
+					.catch((err) => log(`não foi possível ressincronizar o relógio: ${err.message}`))
+					.finally(() => {
+						awaitingResync = false;
+						if (running && !ws && !timers.retry) scheduleReconnect();
+					});
 				return;
 			}
 			log(`inscrição recusada: ${error.msg}; tentando de novo`);
@@ -211,8 +218,9 @@ export function createUserStream({
 		subscribed = false;
 		pendingBeat = null;
 		clearTimers();
-		if (running) scheduleReconnect(immediate);
-		else setStatus("off");
+		if (!running) setStatus("off");
+		else if (awaitingResync) setStatus("reconnecting"); // a ressincronização em andamento agenda a reconexão
+		else scheduleReconnect(immediate);
 	}
 
 	function scheduleReconnect(immediate = false) {

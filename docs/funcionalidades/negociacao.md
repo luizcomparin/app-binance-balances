@@ -69,6 +69,7 @@ storage: []
   1. Gera um `clientOrderId` novo (`newClientOrderId` em `ticketText.js`: `app-` + 16 caracteres aleatórios; se o gerador falhar, erro) e chama `POST /trading/order`, com os botões travados até a resposta.
   2. Em sucesso, mostra o status (`describeOrderResult`: "Compra aberta no livro: 0,002 BTC. ID …" ou "Venda executada: … a preço médio … USDT"), limpa quantidade e total (evita reenviar sem querer) e recarrega os saldos e a lista.
   3. Uma resposta sem ordem é tratada como erro: nada é limpo, e a pessoa confere.
+  4. **Conexão com o server local caiu** no meio do envio (ex.: o nodemon reiniciando), 5xx sem JSON ou resposta 200 ilegível: `tradingFetch` marca como **resultado desconhecido**, e a boleta mostra o identificador da ordem e o aviso para conferir antes de mandar de novo. Nunca aparece um "Failed to fetch" seco.
   4. Em resultado desconhecido, mostra o identificador e pede para conferir antes de tentar de novo.
 
 ### Ordens abertas e cancelamento (`#ot-orders`, na boleta)
@@ -79,6 +80,7 @@ storage: []
 - **Ao trocar de moeda, a lista do par anterior sai da tela na hora.** O título mostra "(carregando…)" até chegar a do par novo, que é buscada mesmo que a boleta falhe.
 - **"Cancelar todas" age só sobre o par da lista que está na tela** (`cancelAllTarget`). Lista não carregada, vazia ou com ordem de outro par = erro, sem cancelar nada.
   - A página manda os IDs das ordens que você viu (`expectedOrderIds`). O server confere que são **exatamente** as abertas agora e, se a lista mudou (ordem nova, executada…), recusa com 409, **sem cancelar nada**.
+  - Depois do cancelamento, confere **o que a Binance cancelou de fato**. Uma ordem criada entre a conferência e o cancelamento, no site ou por outro programa, vira erro claro com o ID dela. Lista cancelada sem os detalhes das ordens também é erro.
 - A lista é buscada ao ligar o modo **mesmo que a boleta falhe**, para as ordens sempre aparecerem para cancelar. Ela distingue "carregando", "indisponível (erro)" e "nenhuma ordem".
 - **Eventos da conta não atrapalham uma ação em curso:** a releitura que eles disparam espera a confirmação de ordem ser fechada e um botão de cancelar "armado" desarmar.
   - Durante Validar, Enviar ou Cancelar, a releitura fica para o fim da ação (`actionFinished`).
@@ -119,7 +121,7 @@ storage: []
 | `TRADING_API_KEY` | API Key da chave de negociação |
 | `TRADING_PRIVATE_KEY_PATH` | Caminho do `.pem` da chave **privada** Ed25519 (recomendada) ou RSA. Guarde fora do projeto. `*.pem` está no `.gitignore` |
 | `TRADING_API_SECRET` | Alternativa: secret de uma chave HMAC (descontinuada pela Binance) |
-| `TRADING_MAX_ORDER_USDT` | Valor máximo de **uma** ordem em USDT. Na testnet, vazio = 1000. Na **conta real é obrigatório**: vazio ou inválido deixa a negociação indisponível (`parseMaxOrderUsdt`). Nunca vira "sem limite" |
+| `TRADING_MAX_ORDER_USDT` | Valor máximo de **uma** ordem em USDT. Na testnet, vazio = 1000. Na **conta real é obrigatório**: vazio ou inválido deixa a **negociação** indisponível (`parseMaxOrderUsdt`, `tradingError`), mas a visão da Trade no dashboard continua funcionando. Nunca vira "sem limite" |
 
 Uma variável `TRADING_*` com outro nome (ex.: erro de digitação) deixa a negociação indisponível, com erro que lista os nomes válidos (`unknownTradingVars`). Nunca é ignorada.
 
@@ -182,12 +184,13 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
   - Relógio próprio. `serverNow`/`resyncTime` dão a hora da Binance e medem de novo a diferença para o *user data stream*.
   - **Só repete** depois de `-1021` (relógio), quando a Binance com certeza recusou, e uma vez só.
   - Leitura com falha do lado da Binance (5xx, `-1007`) = 502, para não parecer pedido errado do app.
+  - **Conta real:** a pausa por 429/418 é **compartilhada** com o cliente de leitura do dashboard (`sharedPause`), porque os dois falam com api.binance.com pelo mesmo IP. A pausa recebida por um vale para os dois.
   - Numa escrita, 5xx, `-1007`, timeout, falta de resposta ou **resposta 200 ilegível** = `kind: "unknown"`.
 - `trading/client.js`: instância do cliente (`tradingRequest`), a **única porta de escrita** do app na Binance. `binance/client.js` continua só com GET.
 - `trading/service.js` (`createTradingService`): as regras de negócio.
   - **Uma operação de escrita por vez** (`exclusive`). Outra simultânea = 409.
   - **O modo é conferido de novo imediatamente antes de cada escrita** (ordem, ordem de teste, cancelar, cancelar todas). Desligar o modo durante a validação, que faz várias consultas, impede a escrita.
-  - **Troca de modo:** o último pedido vale. Um "ligar" que termina as conferências depois de um "desligar" não liga (409). Dois "ligar" simultâneos terminam ligados, sem falso erro.
+  - **Troca de modo:** um "ligar" só vale se nenhum "desligar", e nenhum "ligar" que falhou nas conferências, veio depois dele (409). Dois "ligar" bem-sucedidos simultâneos terminam ligados, sem falso erro.
   - **Revalidação no server** antes de enviar (`validateOnServer`), com os mesmos `parseFilters`/`validateOrder` da boleta (importados de `public/components/order-ticket/orderFilters.js`) e dados buscados na hora: filtros, preço, livro, saldo, `canTrade`, status do par, tipo aceito pelo par e limite por ordem.
   - **Valor fora do passo do par é recusado**, não arredondado. Par fora de USDT é recusado.
   - **Resposta conferida:** par, `clientOrderId`, lado, tipo, `orderId`, quantidade, preço e preço de disparo têm de bater com o enviado. Se não baterem, erro `unknown` e trava.
@@ -204,7 +207,7 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
 - `trading/userEvents.js` (puro): `buildSubscribeParams` assina a inscrição (payload em ordem alfabética: `apiKey`, `recvWindow`, `timestamp`). `parseUserEvent` lê `executionReport` (no cancelamento, o id da ordem vem de `C`), `outboundAccountPosition`, `balanceUpdate`, `listStatus`, `eventStreamTerminated` e `serverShutdown`; campo faltando ou inválido = erro. `isFatalSubscribeError` identifica os erros de chave, assinatura e permissão.
 - `trading/userStream.js` (`createUserStream`): a conexão.
   - Só fica "live" quando a Binance confirma a inscrição (`subscriptionId`). Sem resposta à inscrição em 15 s, refaz a conexão.
-  - A inscrição é assinada com a **hora da Binance** (`tradingServerNow`), como as requisições. Em `-1021` (relógio fora da janela), mede de novo a diferença (`resyncTradingTime`) e tenta outra vez. Depois de 3 `-1021` seguidos, para, pedindo para acertar o relógio do Windows.
+  - A inscrição é assinada com a **hora da Binance** (`tradingServerNow`), como as requisições. Em `-1021` (relógio fora da janela), mede de novo a diferença (`resyncTradingTime`) e só **depois** reconecta. Depois de 3 `-1021` seguidos, para, pedindo para acertar o relógio do Windows.
   - *Heartbeat* com `session.status` a cada 60 s: sem resposta em 15 s, ou se a sessão perdeu a inscrição, a conexão é refeita.
   - Renova antes das 24 h. Reconecta em queda, `eventStreamTerminated` e `serverShutdown`, com espera crescente (`reconnectDelay` do `streamClient`).
   - Erro de chave **para** as tentativas (status `error`). Sem `WebSocket` nativo (Node anterior ao 22), também para com erro claro.

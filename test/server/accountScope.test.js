@@ -97,3 +97,8 @@ test("readCredentialsFor: secret da principal fora do formato = 401 API_KEY_MISS
 		(e) => e.status === 401 && e.code === "API_KEY_MISSING" && /inválida no \.env/.test(e.message)
 	);
 });
+
+test("tradeUnavailableReason: erro só da negociação (tradingError) NÃO bloqueia a visão da Trade", () => {
+	assert.equal(tradeUnavailableReason({ ...TRADING_REAL, tradingError: "Na conta real, defina TRADING_MAX_ORDER_USDT" }), null);
+	assert.equal(readCredentialsFor("trade", { main: MAIN, trading: { ...TRADING_REAL, tradingError: "x" } }).key, "TRADEKEY");
+});

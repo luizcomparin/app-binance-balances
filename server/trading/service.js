@@ -63,30 +63,36 @@ export function createTradingService({
 				reason: unresolved.reason,
 				needsAck: unresolved.needsAck,
 			},
-			error: ctx.error,
+			error: ctx.error ?? ctx.tradingError ?? null, // qualquer um impede negociar
 		};
 	}
 
 	// cada pedido de troca de modo ganha um número; um "ligar" que terminou as conferências depois de outro pedido
 	// (ex.: um "desligar" no meio) não liga: o último pedido vale
 	let modeRequest = 0;
-	let lastModeTarget = null; // o que o pedido mais recente quer (true = ligar)
+	// número do pedido mais recente que "bloqueia" ligar: um desligar, ou um ligar que FALHOU nas conferências.
+	// Um "ligar" só vale se nenhum desses veio depois dele (dois "ligar" bem-sucedidos no meio não se anulam)
+	let lastBlockingRequest = 0;
 
 	async function setMode(body) {
 		if (typeof body?.enabled !== "boolean") throw new TradingError("Informe enabled: true ou false.");
 		const mine = ++modeRequest;
-		lastModeTarget = body.enabled;
 		if (!body.enabled) {
+			lastBlockingRequest = mine;
 			setEnabled(false);
 			return status();
 		}
-		const account = await request("GET", "/api/v3/account", { omitZeroBalances: true });
-		if (account?.canTrade !== true) {
-			throw new TradingError("Esta chave não pode negociar: ligue a permissão de trading Spot no gerenciamento de API.", { status: 409 });
+		try {
+			const account = await request("GET", "/api/v3/account", { omitZeroBalances: true });
+			if (account?.canTrade !== true) {
+				throw new TradingError("Esta chave não pode negociar: ligue a permissão de trading Spot no gerenciamento de API.", { status: 409 });
+			}
+			if (getContext().env === "real") await checkRealAccount(account);
+		} catch (err) {
+			lastBlockingRequest = Math.max(lastBlockingRequest, mine);
+			throw err;
 		}
-		if (getContext().env === "real") await checkRealAccount(account);
-		// só um "desligar" posterior invalida este "ligar" (outro "ligar" no meio quer o mesmo resultado)
-		if (mine !== modeRequest && lastModeTarget === false) {
+		if (lastBlockingRequest > mine) {
 			throw new TradingError("O modo foi alterado enquanto a chave era conferida: nada foi ligado. Tente de novo.", { status: 409 });
 		}
 		setEnabled(true);
@@ -505,6 +511,19 @@ export function createTradingService({
 			);
 			if (bad.length) {
 				throw new TradingError(`A Binance não confirmou o cancelamento de ${bad.length} ordem(ns). Confira as ordens abertas.`, { status: 502, kind: "unknown" });
+			}
+			// o que foi cancelado de fato x o que a pessoa viu: uma ordem criada entre a conferência e o cancelamento (no
+			// site, por outro programa) também é cancelada pela Binance; isso não pode passar como "ok"
+			if (res.some((o) => o?.orderListId != null && !Array.isArray(o?.orderReports))) {
+				throw new TradingError("A Binance cancelou uma lista de ordens sem informar quais: confira as ordens.", { status: 502, kind: "unknown" });
+			}
+			const canceledIds = res.flatMap((o) => (o?.orderListId != null ? o.orderReports.map((r) => String(r?.orderId)) : [String(o?.orderId)]));
+			const extras = canceledIds.filter((id) => !seen.has(id));
+			if (extras.length) {
+				throw new TradingError(
+					`Cancelamento feito, mas a Binance também cancelou ${extras.length} ordem(ns) que não estava(m) na tela (${extras.join(", ")}): confira as ordens.`,
+					{ status: 502, kind: "unknown" }
+				);
 			}
 			return { ok: true, env: getContext().env, canceled: res.length, reconciled: false };
 		});

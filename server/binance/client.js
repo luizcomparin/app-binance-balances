@@ -16,6 +16,12 @@ let usedWeight = 0;
 let weightMinute = 0;
 let pauseUntil = 0;
 
+// Pausa compartilhada com o cliente da negociação na conta real (mesmo host, mesmo IP): ver trading/client.js
+export const readClientPauseUntil = () => pauseUntil;
+export function extendReadClientPause(until) {
+	if (Number.isFinite(until)) pauseUntil = Math.max(pauseUntil, until);
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const currentMinute = () => Math.floor(Date.now() / 60000);
 

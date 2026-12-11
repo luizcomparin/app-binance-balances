@@ -57,17 +57,37 @@ export async function saveCoinalyzeKey(apiKey) {
 
 // ---- Negociação (desligada por padrão): toda chamada leva o token da sessão (X-App-Token) ----
 // Erros carregam status, kind ("local" | "rejected" | "unknown") e code (código da Binance)
+// Numa ESCRITA (POST/DELETE), qualquer resposta incompleta é "resultado desconhecido" (kind "unknown"): o server
+// pode ter mandado a operação para a Binance antes de a conexão cair (ex.: o nodemon reiniciando). A boleta então
+// mostra o identificador da ordem e o aviso para conferir antes de mandar de novo (nunca um "Failed to fetch" seco).
+const tradingError = (message, status, kind, code) => Object.assign(new Error(message), { status, kind, code });
+
 async function tradingFetch(url, token, { method = "GET", body } = {}) {
+  const writes = method !== "GET";
   const headers = { "X-App-Token": token || "" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  const json = await res.json().catch(() => ({}));
+  let res;
+  try {
+    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (cause) {
+    throw writes
+      ? tradingError("Sem resposta do server local: não dá para saber se a operação foi feita. Confira as ordens abertas antes de tentar de novo.", 0, "unknown")
+      : tradingError(`Sem resposta do server local (${cause.message}).`, 0, "rejected");
+  }
+  let json;
+  try {
+    json = await res.json();
+  } catch {
+    json = null;
+  }
   if (!res.ok) {
-    const err = new Error(json.error || res.statusText);
-    err.status = res.status;
-    err.kind = json.kind;
-    err.code = json.code;
-    throw err;
+    const kind = json?.kind ?? (writes && (res.status >= 500 || !json) ? "unknown" : "rejected");
+    throw tradingError(json?.error || `${res.status} ${res.statusText}`, res.status, kind, json?.code);
+  }
+  if (!json) {
+    throw writes
+      ? tradingError("Resposta ilegível do server local: não dá para saber se a operação foi feita. Confira as ordens abertas.", res.status, "unknown")
+      : tradingError("Resposta ilegível do server local.", res.status, "rejected");
   }
   return json;
 }

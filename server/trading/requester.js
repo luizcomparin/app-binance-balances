@@ -18,6 +18,9 @@ export function createTradingClient({
 	timeoutMs = 15000,
 	recvWindowMs = 5000,
 	weightSafe = 5000, // de 6000 por minuto (por IP)
+	// pausa compartilhada com outro cliente que fala com o MESMO host pelo mesmo IP (conta real: o cliente de leitura
+	// do dashboard): um 429/418 recebido por qualquer um vale para os dois
+	sharedPause = { until: () => 0, extend: () => {} },
 }) {
 	let usedWeight = 0;
 	let weightMinute = -1;
@@ -29,8 +32,9 @@ export function createTradingClient({
 	const currentMinute = () => Math.floor(now() / 60000);
 
 	function checkLimits() {
-		if (pauseUntil > now()) {
-			const s = Math.ceil((pauseUntil - now()) / 1000);
+		const until = Math.max(pauseUntil, Number(sharedPause.until()) || 0);
+		if (until > now()) {
+			const s = Math.ceil((until - now()) / 1000);
 			throw new TradingError(`A Binance pediu para esperar: tente de novo em ${s} s.`, { status: 429 });
 		}
 		if (currentMinute() === weightMinute && usedWeight >= weightSafe) {
@@ -51,6 +55,7 @@ export function createTradingClient({
 		if (res.status === 429 || res.status === 418) {
 			const retryAfter = Number(res.headers.get("retry-after")) || 60;
 			pauseUntil = Math.max(pauseUntil, now() + retryAfter * 1000);
+			sharedPause.extend(pauseUntil);
 		}
 	}
 
@@ -150,7 +155,7 @@ export function createTradingClient({
 		}
 		if (method !== "GET" && !signed) throw new TradingError("Escrita sem assinatura não é permitida.", { status: 403 });
 		const ctx = getContext();
-		if (ctx.error) throw new TradingError(ctx.error, { status: 409 });
+		if (ctx.error || ctx.tradingError) throw new TradingError(ctx.error || ctx.tradingError, { status: 409 });
 		if (signed && !ctx.configured) {
 			throw new TradingError("Chave de negociação não configurada (TRADING_API_KEY no .env).", { status: 409 });
 		}
@@ -167,7 +172,7 @@ export function createTradingClient({
 		// mede de novo a diferença de relógio (ex.: a Binance respondeu -1021 numa assinatura feita fora do request)
 		resyncTime: async () => {
 			const ctx = getContext();
-			if (ctx.error) throw new TradingError(ctx.error, { status: 409 });
+			if (ctx.error || ctx.tradingError) throw new TradingError(ctx.error || ctx.tradingError, { status: 409 });
 			await syncTime(ctx);
 		},
 	};

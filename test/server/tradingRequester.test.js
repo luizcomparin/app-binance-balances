@@ -189,3 +189,28 @@ test("serverNow: hora da Binance (relógio local + diferença medida); resyncTim
 	const broken = createTradingClient({ fetchImpl, getContext: () => ({ ...CTX, error: "TRADING_ENV inválido" }) });
 	await assert.rejects(broken.resyncTime(), /TRADING_ENV/);
 });
+
+test("pausa compartilhada (conta real): pausa do outro cliente bloqueia sem tocar a rede; 429 recebido aqui vale para o outro", async () => {
+	let otherUntil = 1_700_000_000_000 + 30_000;
+	const extended = [];
+	const fetchImpl = fakeFetch(() => json({ code: -1003, msg: "Too many requests" }, 429, { "retry-after": "60" }));
+	const c = createTradingClient({
+		fetchImpl,
+		getContext: () => CTX,
+		now: () => 1_700_000_000_000,
+		sharedPause: { until: () => otherUntil, extend: (u) => extended.push(u) },
+	});
+	await assert.rejects(c.request("GET", "/api/v3/account"), (e) => e.status === 429 && /tente de novo em 30 s/.test(e.message));
+	assert.equal(fetchImpl.calls.length, 0);
+	otherUntil = 0;
+	await assert.rejects(c.request("POST", "/api/v3/order", ORDER), (e) => e.status === 429);
+	assert.deepEqual(extended, [1_700_000_060_000]);
+});
+
+test("tradingError (ex.: limite por ordem faltando na conta real): nada sai, nem leitura", async () => {
+	const fetchImpl = fakeFetch(() => json({}));
+	const c = createTradingClient({ fetchImpl, getContext: () => ({ ...CTX, tradingError: "Na conta real, defina TRADING_MAX_ORDER_USDT" }) });
+	await assert.rejects(c.request("GET", "/api/v3/account"), (e) => e.status === 409 && /TRADING_MAX_ORDER_USDT/.test(e.message));
+	await assert.rejects(c.request("POST", "/api/v3/order", ORDER), (e) => e.status === 409);
+	assert.equal(fetchImpl.calls.length, 0);
+});

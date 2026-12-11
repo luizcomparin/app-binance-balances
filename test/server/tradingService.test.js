@@ -384,13 +384,18 @@ const ALL = { expectedOrderIds: ["1"] };
 
 test("cancelAll: confere cada ordem cancelada; uma sem CANCELED = erro", async () => {
 	const b = fakeBinance({
-		"GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }],
+		"GET /api/v3/openOrders": () => [1, 7, 8].map((id) => ({ symbol: "BTCUSDT", orderId: id })),
 		"DELETE /api/v3/openOrders": (p) => [
 			{ symbol: p.symbol, orderId: 1, status: "CANCELED" },
-			{ symbol: p.symbol, orderListId: 3, listOrderStatus: "ALL_DONE" },
+			{ symbol: p.symbol, orderListId: 3, listOrderStatus: "ALL_DONE", orderReports: [{ orderId: 7 }, { orderId: 8 }] },
 		],
 	});
-	assert.equal((await makeService(b).service.cancelAll("BTC", ALL)).canceled, 2);
+	assert.equal((await makeService(b).service.cancelAll("BTC", { expectedOrderIds: ["1", "7", "8"] })).canceled, 2);
+	const noReports = fakeBinance({
+		"GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }],
+		"DELETE /api/v3/openOrders": (p) => [{ symbol: p.symbol, orderListId: 3, listOrderStatus: "ALL_DONE" }],
+	});
+	await assert.rejects(makeService(noReports).service.cancelAll("BTC", ALL), /sem informar quais/);
 	assert.equal(b.writes().length, 1);
 	const partial = fakeBinance({
 		"GET /api/v3/openOrders": () => [1, 2].map((id) => ({ symbol: "BTCUSDT", orderId: id })),
@@ -776,4 +781,45 @@ test("dois 'ligar' simultâneos: os dois terminam ligados, sem falso erro", asyn
 	assert.equal(a.enabled, true);
 	assert.equal(c.enabled, true);
 	assert.equal(isOn(), true);
+});
+
+test("'ligar' antigo não religa depois de um 'desligar' seguido de um 'ligar' que falhou", async () => {
+	const b = fakeBinance();
+	const { service, isOn } = makeService(b, { enabled: false, env: "real" });
+	let release;
+	const gate = new Promise((r) => (release = r));
+	const original = b.handlers["GET /sapi/v1/account/apiRestrictions"];
+	let calls = 0;
+	b.handlers["GET /sapi/v1/account/apiRestrictions"] = async (p) => {
+		calls++;
+		if (calls === 1) await gate; // A: conferência lenta
+		return original(p);
+	};
+	const a = service.setMode({ enabled: true }); // A
+	await new Promise((r) => setImmediate(r));
+	await service.setMode({ enabled: false }); // B desliga
+	b.state.canTrade = false;
+	await assert.rejects(service.setMode({ enabled: true }), /não pode negociar/); // B liga de novo, mas falha
+	b.state.canTrade = true;
+	release();
+	await assert.rejects(a, (e) => e.status === 409 && /alterado/.test(e.message));
+	assert.equal(isOn(), false);
+});
+
+test("cancelAll: ordem criada entre a conferência e o cancelamento também cancelada = erro claro com o id", async () => {
+	const b = fakeBinance({
+		"GET /api/v3/openOrders": () => [1, 2].map((id) => ({ symbol: "BTCUSDT", orderId: id })),
+		// no intervalo, a ordem 3 foi criada no site; a Binance cancela as três
+		"DELETE /api/v3/openOrders": (p) => [1, 2, 3].map((id) => ({ symbol: p.symbol, orderId: id, status: "CANCELED" })),
+	});
+	await assert.rejects(
+		makeService(b).service.cancelAll("BTC", { expectedOrderIds: ["1", "2"] }),
+		(e) => e.kind === "unknown" && /também cancelou 1 ordem\(ns\) que não estava\(m\) na tela \(3\)/.test(e.message)
+	);
+	// pernas de lista entram pelos orderReports
+	const l = fakeBinance({
+		"GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }],
+		"DELETE /api/v3/openOrders": (p) => [{ symbol: p.symbol, orderListId: 5, listOrderStatus: "ALL_DONE", orderReports: [{ orderId: 1 }, { orderId: 4 }] }],
+	});
+	await assert.rejects(makeService(l).service.cancelAll("BTC", { expectedOrderIds: ["1"] }), /na tela \(4\)/);
 });

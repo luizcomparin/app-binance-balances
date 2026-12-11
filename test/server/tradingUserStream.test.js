@@ -257,7 +257,7 @@ test("assina a inscrição com a hora injetada (a da Binance), não a do PC", (t
 	assert.equal(FakeWS.all[0].last("userDataStream.subscribe.signature").params.timestamp, 1_700_000_123_456);
 });
 
-test("-1021 na inscrição: ressincroniza o relógio e tenta de novo; repetido 3 vezes, para com erro claro", (t) => {
+test("-1021 na inscrição: ressincroniza o relógio e tenta de novo; repetido 3 vezes, para com erro claro", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
 	FakeWS.all = [];
 	let resyncs = 0;
@@ -267,13 +267,16 @@ test("-1021 na inscrição: ressincroniza o relógio e tenta de novo; repetido 3
 		s.open();
 		s.receive({ id: s.last("userDataStream.subscribe.signature").id, status: 400, error: { code: -1021, msg: "Timestamp for this request is outside of the recvWindow." } });
 	};
+	const settle = () => new Promise((r) => setImmediate(r)); // a reconexão é agendada quando a ressincronização termina
 	stream.start();
 	clockError();
 	assert.equal(resyncs, 1);
 	assert.equal(stream.status().status, "reconnecting");
+	await settle();
 	t.mock.timers.tick(1000);
 	clockError();
 	assert.equal(resyncs, 2);
+	await settle();
 	t.mock.timers.tick(2000);
 	clockError();
 	assert.equal(stream.status().status, "error");
@@ -303,4 +306,35 @@ test("sem WebSocket disponível (ex.: Node antigo): erro claro, sem tentar para 
 	stream.start();
 	assert.equal(stream.status().status, "error");
 	assert.match(stream.status().error, /Node 22/);
+});
+
+test("tradingError na configuração: o tempo real da conta não conecta (status error com o motivo)", (t) => {
+	const s = setup(t, { ...CTX, tradingError: "Na conta real, defina TRADING_MAX_ORDER_USDT" });
+	s.stream.start();
+	assert.equal(s.stream.status().status, "error");
+	assert.match(s.stream.status().error, /TRADING_MAX_ORDER_USDT/);
+	assert.equal(FakeWS.all.length, 0);
+});
+
+test("-1021: a reconexão só sai DEPOIS de a ressincronização do relógio terminar", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+	FakeWS.all = [];
+	let finishResync;
+	const stream = createUserStream({
+		WebSocketImpl: FakeWS,
+		getContext: () => CTX,
+		resyncClock: () => new Promise((r) => (finishResync = r)), // a medição do relógio demora
+		log: () => {},
+	});
+	stream.start();
+	const s = FakeWS.all[0];
+	s.open();
+	s.receive({ id: s.last("userDataStream.subscribe.signature").id, status: 400, error: { code: -1021, msg: "Timestamp outside recvWindow" } });
+	assert.equal(stream.status().status, "reconnecting");
+	t.mock.timers.tick(10_000);
+	assert.equal(FakeWS.all.length, 1, "não reconecta com o relógio ainda sem corrigir");
+	finishResync();
+	await new Promise((r) => setImmediate(r)); // deixa o .finally rodar
+	t.mock.timers.tick(1000);
+	assert.equal(FakeWS.all.length, 2);
 });
