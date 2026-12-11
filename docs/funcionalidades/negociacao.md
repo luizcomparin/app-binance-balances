@@ -32,6 +32,7 @@ storage: []
 - Fica **desabilitado** sem chave de negociação ou com erro de configuração. O `title` explica o motivo.
 - Ligar pede confirmação (`confirm`) e chama `POST /trading/mode`, que testa a chave. Em caso de erro, aparece um `alert` com a mensagem. Desligar é imediato.
 - Ligado, fica âmbar com o texto "Negociável (testnet)".
+- **Ligar o Negociável também liga o "Ao vivo"** ([tempo real](tempo-real.md)), se estiver desligado: preços e a vela do gráfico passam a se atualizar sozinhos. Desligar o Negociável não mexe no "Ao vivo".
 - `core/trading.js` guarda o status e o token da sessão (só em memória) e emite `TRADING_MODE_CHANGED`. Num 403, relê o status: o server pode ter reiniciado, o que gera token novo e volta o modo a Somente leitura.
 
 ### Boleta (`#order-ticket`, `components/order-ticket/`)

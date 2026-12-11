@@ -58,6 +58,9 @@ async function toggleTrading() {
   if (btn) btn.disabled = true;
   try {
     await setTradingEnabled(enabling);
+    // negociando, os preços e a vela do gráfico também precisam estar ao vivo: liga o "Ao vivo" junto (desligar o
+    // Negociável não mexe nele)
+    if (enabling && isTradingEnabled() && !isLiveEnabled()) setLiveEnabled(true);
   } catch (err) {
     alert(`Não foi possível ${enabling ? "ligar" : "desligar"} o modo Negociável: ${err.message}`);
   } finally {
