@@ -118,6 +118,7 @@ Uso:
 
 ## Casos de borda
 
+- **Arrastar um desenho não pode chamar `preventDefault()` no `pointerdown`.** O Lightweight Charts só ouve eventos de mouse, e o `preventDefault` no `pointerdown` suprime os `mousemove` até soltar o botão: a cruz pontilhada do gráfico ficaria parada enquanto se arrasta ou redimensiona. Quem impede o gráfico de arrastar junto é o handler de `mousedown` (captura, com `preventDefault` e `stopPropagation`).
 - A tecla Esc também é tratada por vários outros listeners globais (modais, popovers, seletor). O handler da régua não ignora inputs.
 
 ## Como verificar

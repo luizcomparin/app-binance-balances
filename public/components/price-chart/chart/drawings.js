@@ -791,7 +791,8 @@ export function createDrawings(chart, handlers) {
       if (!inPane(pt)) return;
       const hit = hitTest(pt);
       if (!hit) return;
-      e.preventDefault();
+      // sem preventDefault aqui: ele suprimiria os mousemove até soltar, e a cruz do gráfico (que só ouve eventos de
+      // mouse) ficaria parada durante o arraste; quem impede o gráfico de arrastar junto é o mousedown abaixo
       e.stopPropagation();
       select(hit.d.id);
       drag = {
