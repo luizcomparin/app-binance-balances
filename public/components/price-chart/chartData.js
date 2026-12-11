@@ -80,6 +80,29 @@ export function invalidateAssetCache(asset) {
 }
 
 /**
+ * Suas ordens executadas da moeda com o preço na cotação do gráfico (sem cotação ficam de fora), para o desenho
+ * "Preço médio das ordens": [{ time, side, qty, price }]. Vazio enquanto as ordens não carregaram. Guarda a última
+ * conta (o desenho pede a lista a cada pintura); refaz quando a lista, a moeda ou a cotação USDT/BRL mudam.
+ */
+let executedMemo = { list: null, asset: null, usdtBrl: null, value: [] };
+export function executedOrdersOnChart(asset) {
+  const list = myOrdersList();
+  if (!list || !asset) return [];
+  const usdtBrl = state.usdtBrlPrice;
+  const m = executedMemo;
+  if (m.list === list && m.asset === asset && m.usdtBrl === usdtBrl) return m.value;
+  const value = [];
+  for (const o of list) {
+    if (o.baseAsset !== asset || !(o.qty > 0)) continue;
+    const total = executedTotalOnChart(asset, o, usdtBrl);
+    if (!(total > 0)) continue;
+    value.push({ time: o.time, side: o.side, qty: o.qty, price: total / o.qty });
+  }
+  executedMemo = { list, asset, usdtBrl, value };
+  return value;
+}
+
+/**
  * Encaixa cada ordem da moeda na vela/ponto do gráfico em que ela aconteceu.
  * Retorna { buys, sells, totals }, cada item de buys/sells = { idx (índice da vela), y (preço na cotação do
  * gráfico), order }; totals = valores em USDT de todas as ordens da moeda, inclusive as fora do período

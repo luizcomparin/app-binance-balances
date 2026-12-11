@@ -12,6 +12,7 @@
 import { CHANNEL_DEFAULT, CHANNEL_WIDTHS, normalizeChannelStyle } from "./channel.js";
 import { HLINE_DEFAULT, HLINE_FONT_SIZES, HLINE_TEXT_MAX, HLINE_WIDTHS, normalizeHlineStyle } from "./horizontalLine.js";
 import { MEASURE_DEFAULT, MEASURE_FONT_SIZES, normalizeMeasureStyle } from "./measureTool.js";
+import { ORDER_AVG_DEFAULT, ORDER_AVG_FONT_SIZES, ORDER_AVG_WIDTHS, normalizeOrderAvgStyle } from "./orderAverage.js";
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
 import { POSITION_ACCOUNT_MAX, POSITION_DEFAULT, POSITION_FONT_SIZES, POSITION_QTY_DECIMALS, normalizePositionStyle } from "./position.js";
 import { RECT_DEFAULT, RECT_FONT_SIZES, RECT_TEXT_MAX, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
@@ -173,6 +174,28 @@ export const DRAWING_STYLES = {
   },
   long: positionStyle(),
   short: positionStyle(),
+  orderavg: {
+    defaults: ORDER_AVG_DEFAULT,
+    normalize: normalizeOrderAvgStyle,
+    fields: [
+      { kind: "section", label: "Linhas" },
+      { kind: "check", k: "showBuys", label: "Média das compras", title: "Linha no preço médio das compras do período" },
+      { kind: "color", k: "buyColor", label: "Cor das compras", title: "Cor da linha e da etiqueta das compras" },
+      { kind: "check", k: "showSells", label: "Média das vendas", title: "Linha no preço médio das vendas do período" },
+      { kind: "color", k: "sellColor", label: "Cor das vendas", title: "Cor da linha e da etiqueta das vendas" },
+      { kind: "select", k: "width", label: "Espessura", title: "Espessura das linhas", options: ORDER_AVG_WIDTHS.map(px) },
+      { kind: "select", k: "lineStyle", label: "Traço", title: "Traço das linhas", options: LINE_STYLES },
+      { kind: "check", k: "showPrice", label: "Etiqueta de preço no eixo", title: "Mostra o preço de cada média no eixo da direita" },
+      { kind: "section", label: "Etiquetas" },
+      { kind: "check", k: "showCount", label: "Número de ordens", title: "Quantas ordens entraram na média" },
+      { kind: "check", k: "showQty", label: "Quantidade", title: "Soma das quantidades das ordens" },
+      { kind: "select", k: "fontSize", label: "Tamanho", title: "Tamanho do texto das etiquetas", options: ORDER_AVG_FONT_SIZES.map(px) },
+      { kind: "section", label: "Período" },
+      { kind: "check", k: "fill", label: "Colorir o fundo", title: "Preenche a área do período" },
+      { kind: "color", k: "fillColor", label: "Cor", title: "Cor do fundo e das pontas do período" },
+      { kind: "range", k: "fillOpacity", label: "Opacidade" },
+    ],
+  },
 };
 
 export const isConfigurable = (type) => Object.hasOwn(DRAWING_STYLES, type);

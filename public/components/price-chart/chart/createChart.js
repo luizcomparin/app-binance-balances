@@ -32,7 +32,9 @@ const DEFAULT_MARGINS = { top: 0.2, bottom: 0.1 };
 
 /**
  * Cria o gráfico uma única vez; depois é só chamar update(opts) a cada mudança.
- * els = { container, wrap, legend }   handlers = { onNeedOlder, mountPaneSettings(key, el) }
+ * els = { container, wrap, legend }   handlers = { onNeedOlder, mountPaneSettings(key, el),
+ *   onDrawingTool(tool | null) (ferramenta de desenho escolhida), getMyOrders() (ordens executadas da moeda para o
+ *   preço médio das ordens: [{ time, side, qty, price }]) }
  *
  * update(opts): opts = { asset, points, interval, mode, logScale (eixo de preço logarítmico), avg, orders: { buys, sells, totals },
  *                        openOrders: { buys, sells } | null, projectedAvg, fixedAvg, dcaAvg, window, prepended,
@@ -146,7 +148,11 @@ export function createPriceChart(els, handlers = {}) {
     getInterval: () => s.interval,
     isBusy: () => measure.busy(),
     isLog: () => !!s.logScale,
-    onToolChange: (tool) => toolbar.setActive(tool),
+    onToolChange: (tool) => {
+      toolbar.setActive(tool);
+      handlers.onDrawingTool?.(tool);
+    },
+    getOrders: () => handlers.getMyOrders?.() || [],
     onVisibleChange: (visible) => toolbar.setVisible(visible),
     onHistoryChange: (h) => toolbar.setHistory(h),
     getDefaultStyle: defaultStyle,

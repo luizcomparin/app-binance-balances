@@ -27,6 +27,7 @@ import { paintRect, rectShape } from "./rectangle.js";
 import { paintTrend, snapAngle, trendSegment } from "./trendLine.js"; // também pinta o raio
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { clampPositionPrices, paintPosition, positionLabels, positionOutcome, positionShape, positionStats, validPositionPrices } from "./position.js";
+import { orderAverages, orderAvgEmptyText, orderAvgLabelPlace, orderAvgText, paintOrderAvg, textWidth } from "./orderAverage.js";
 import { createUndoHistory } from "./undoHistory.js";
 
 const COLOR = "#2962ff";
@@ -58,6 +59,8 @@ export const TOOLS = {
   measure: { label: "Medição de preço", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
   long: { label: "Posição comprada (long)", clicks: 1, stored: 3, handles: POSITION_HANDLES },
   short: { label: "Posição vendida (short)", clicks: 1, stored: 3, handles: POSITION_HANDLES },
+  // preço médio das ordens executadas no período: as bolinhas das pontas só mexem no tempo
+  orderavg: { label: "Preço médio das ordens executadas", clicks: 2, stored: 2, handles: [[0, 0, false, "t"], [1, 1, false, "t"]] },
 };
 
 const isPosition = (type) => type === "long" || type === "short";
@@ -144,9 +147,11 @@ function loadAll() {
  * getDefaultStyle(tipo): configurações de um desenho novo (undefined = Padrão)
  * onSelectionChange({ id, configurable }): desenho selecionado mudou (para a engrenagem da barra)
  * onOpenSettings(): duplo clique num desenho configurável
+ * getOrders(): suas ordens executadas da moeda exibida, [{ time, side, qty, price (na cotação do gráfico) }]
+ *   (preço médio das ordens)
  */
 export function createDrawings(chart, handlers) {
-  const { container, getSeries, getPoints, getInterval, isBusy, isLog } = handlers;
+  const { container, getSeries, getPoints, getInterval, isBusy, isLog, getOrders } = handlers;
   const { onToolChange, onVisibleChange, onHistoryChange, getDefaultStyle, onSelectionChange, onOpenSettings } = handlers;
   let asset = null;
   // { id, type, points: [{ ms, price }], dp? (canal: distância da linha paralela), log? (canal: dp em log do preço),
@@ -184,7 +189,8 @@ export function createDrawings(chart, handlers) {
       labelSeries = series;
     }
     if (!series) return;
-    // etiqueta de cada linha horizontal com "Etiqueta de preço no eixo" ligada, na cor da linha
+    // etiqueta de cada linha horizontal com "Etiqueta de preço no eixo" ligada, na cor da linha; e de cada média
+    // (compras e vendas) do preço médio das ordens
     const wanted = new Map(
       visible
         ? items
@@ -192,6 +198,12 @@ export function createDrawings(chart, handlers) {
             .map((d) => [d.id, { price: d.points[0].price, color: styleOf(d).color }])
         : []
     );
+    if (visible && ready()) {
+      for (const d of items) {
+        if (d.type !== "orderavg" || !styleOf(d).showPrice) continue;
+        for (const line of orderAvgLines(d)) wanted.set(`${d.id}:${line.side}`, { price: line.avg, color: line.color });
+      }
+    }
     for (const [id, label] of axisLabels) {
       if (wanted.has(id)) continue;
       series.removePriceLine(label.line);
@@ -216,6 +228,17 @@ export function createDrawings(chart, handlers) {
         label.color = color;
       }
     }
+  }
+
+  // acerta as etiquetas no eixo no próximo quadro (fora da pintura do primitive); só muda o que mudou, sem laço
+  let axisSyncPending = false;
+  function scheduleAxisSync() {
+    if (axisSyncPending) return;
+    axisSyncPending = true;
+    requestAnimationFrame(() => {
+      axisSyncPending = false;
+      syncAxisLabels();
+    });
   }
 
   function notifySelection() {
@@ -275,6 +298,25 @@ export function createDrawings(chart, handlers) {
   }
 
   const logScale = () => !!isLog?.();
+
+  // ---- preço médio das ordens: velas inteiras entre as pontas (em qualquer ordem), na vela atual
+  function orderAvgPeriod(d) {
+    const [i1, i2] = d.points.map((p) => Math.round(msToIdx(p.ms)));
+    const lo = Math.min(i1, i2);
+    const hi = Math.max(i1, i2);
+    return { lo, hi, fromMs: idxToMs(lo), toMs: idxToMs(hi + 1) }; // da abertura da 1ª ao fechamento da última
+  }
+
+  // médias ligadas no estilo e com ordens no período: [{ side, avg, count, qty, color }] (compras primeiro)
+  function orderAvgLines(d) {
+    const style = styleOf(d);
+    const { fromMs, toMs } = orderAvgPeriod(d);
+    const { buy, sell } = orderAverages(getOrders?.() || [], fromMs, toMs);
+    const lines = [];
+    if (buy && style.showBuys) lines.push({ side: "BUY", ...buy, color: style.buyColor });
+    if (sell && style.showSells) lines.push({ side: "SELL", ...sell, color: style.sellColor });
+    return lines;
+  }
 
   // preço da reta p0→p1 no instante ms (base do canal paralelo); na escala log a reta da tela é reta no log do preço
   function priceOnLine(p0, p1, ms, log) {
@@ -348,6 +390,36 @@ export function createDrawings(chart, handlers) {
         if (style.trend) segs.push([a, b]);
         return { segs, a, b, span, rows, style };
       }
+      case "orderavg": {
+        // período das bordas da 1ª vela às da última; linhas das médias só dentro dele; pega pelas linhas, pelas pontas
+        // e pelas etiquetas (a área do período não captura o mouse, para não atrapalhar arrastar o gráfico)
+        const style = styleOf(d);
+        const { lo, hi } = orderAvgPeriod(d);
+        const x1 = idxToX(lo - 0.5);
+        const x2 = idxToX(hi + 0.5);
+        if (x1 === null || x2 === null) return null;
+        const format = getSeries().priceFormatter();
+        const lines = orderAvgLines(d)
+          .map((l) => ({ ...l, y: getSeries().priceToCoordinate(l.avg) }))
+          .filter((l) => l.y !== null);
+        const topY = Math.min(...lines.map((l) => l.y));
+        const labels = lines.map((l) => {
+          const text = orderAvgText(l.side, l, style, (v) => format.format(v), asset || "");
+          // a média de cima tem a etiqueta acima da linha, a de baixo abaixo (não se cobrem)
+          const above = lines.length < 2 || l.y === topY;
+          return { text, color: l.color, place: orderAvgLabelPlace(x1, x2, l.y, textWidth(text, style.fontSize), pane.width, above, style.fontSize, style.width) };
+        });
+        const empty = lines.length ? null : orderAvgEmptyText(style);
+        if (empty) {
+          const y = Math.min(pane.height - style.fontSize, Math.max(style.fontSize, a.y));
+          labels.push({ text: empty, color: "#9bb0d6", place: orderAvgLabelPlace(x1, x2, y, textWidth(empty, style.fontSize), pane.width, true, style.fontSize, 0) });
+        }
+        const segs = [
+          ...lines.map((l) => [{ x: x1, y: l.y }, { x: x2, y: l.y }]),
+          ...[x1, x2].map((x) => [{ x, y: 0 }, { x, y: pane.height }]),
+        ];
+        return { segs, polys: labels.map((l) => l.place.box), x1, x2, height: pane.height, lines, labels, style };
+      }
       case "channel": {
         const a2 = toXY(d.points[0].ms, shifted(d.points[0].price, d));
         const b2 = toXY(d.points[1].ms, shifted(d.points[1].price, d));
@@ -391,7 +463,8 @@ export function createDrawings(chart, handlers) {
     for (const d of top) {
       const g = geom(d);
       if (!g) continue;
-      if (g.segs.some(([a, b]) => distToSegment(pt, a, b) <= HIT) || (g.poly && insidePolygon(pt, g.poly))) {
+      const inPoly = (g.poly && insidePolygon(pt, g.poly)) || g.polys?.some((poly) => insidePolygon(pt, poly));
+      if (g.segs.some(([a, b]) => distToSegment(pt, a, b) <= HIT) || inPoly) {
         return { d, handle: -1 };
       }
     }
@@ -444,6 +517,11 @@ export function createDrawings(chart, handlers) {
           const active = d === preview || d.id === selected || d.id === hovered;
           paintPosition(scope, g, g.style, labels, g.style.labels === "always" || active);
           ctx.strokeStyle = COLOR; // bolinhas
+        } else if (d.type === "orderavg") {
+          paintOrderAvg(scope, g, g.style);
+          ctx.strokeStyle = COLOR; // bolinhas
+          // a média depende das ordens e da vela atual (mudam sem passar por redraw): acerta as etiquetas no eixo
+          if (d !== preview) scheduleAxisSync();
         }
         if (d === preview || d.id === selected || d.id === hovered) {
           ctx.lineWidth = 1.5 * hr;

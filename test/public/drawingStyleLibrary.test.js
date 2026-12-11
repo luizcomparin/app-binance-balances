@@ -6,7 +6,7 @@ import { countStyles, mergeLibrary, normalizeLibrary } from "../../public/compon
 import { exportPayload, parseImport } from "../../public/components/price-chart/chartTemplates.js";
 
 const thick = { ...FIB_DEFAULT, width: 3 };
-const lib = (list, defaultId = null) => ({ measure: { defaultId: null, list: [] }, hline: { defaultId: null, list: [] }, channel: { defaultId: null, list: [] }, trend: { defaultId: null, list: [] }, ray: { defaultId: null, list: [] }, fib: { defaultId, list }, rect: { defaultId: null, list: [] }, long: { defaultId: null, list: [] }, short: { defaultId: null, list: [] } });
+const lib = (list, defaultId = null) => ({ measure: { defaultId: null, list: [] }, hline: { defaultId: null, list: [] }, channel: { defaultId: null, list: [] }, trend: { defaultId: null, list: [] }, ray: { defaultId: null, list: [] }, fib: { defaultId, list }, rect: { defaultId: null, list: [] }, long: { defaultId: null, list: [] }, short: { defaultId: null, list: [] }, orderavg: { defaultId: null, list: [] } });
 
 test("normalizeLibrary: tolera lixo, completa o estilo e descarta ★ inexistente", () => {
   assert.deepEqual(normalizeLibrary(null), lib([]));

@@ -14,7 +14,7 @@ import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
 import { addLiveLiquidations, liveOnlyLiquidations, rememberLiquidations, withLiveOi } from "./liveFutures.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
-import { getKlines, KLINES_PAGE, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
+import { getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
 import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimContext, updateSimAvailability } from "./buySimulator.js";
 import { initAssetPicker } from "./assetPicker.js";
@@ -319,6 +319,16 @@ function updateOrdersAvailability() {
     label.classList.toggle("is-loading", loading);
     if (text) text.textContent = loading ? busy : idle;
   }
+}
+
+// Liga a camada "Ordens realizadas" (bolinhas das suas compras e vendas), como se o checkbox fosse marcado;
+// usada ao escolher a ferramenta "Preço médio das ordens executadas"
+function showMyOrdersLayer() {
+  if (view.showMyOrders) return;
+  view.showMyOrders = true;
+  writeStored(MY_ORDERS_STORAGE_KEY, "1");
+  updateOrdersAvailability();
+  render();
 }
 
 // Ordens executadas da moeda (bolinhas no gráfico): spinner no checkbox enquanto carregam; redesenha ao chegar
@@ -1407,6 +1417,11 @@ export function initPriceChartPanel() {
             render();
             ensureWarmup();
           }),
+        // "Preço médio das ordens": as ordens executadas da moeda, e escolher a ferramenta liga as bolinhas delas
+        getMyOrders: () => executedOrdersOnChart(view.asset),
+        onDrawingTool: (tool) => {
+          if (tool === "orderavg") showMyOrdersLayer();
+        },
       }
     );
   }

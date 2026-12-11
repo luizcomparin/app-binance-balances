@@ -1,0 +1,95 @@
+// Preço médio das ordens executadas (public/components/price-chart/chart/orderAverage.js): médias, textos e etiquetas.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  ORDER_AVG_DEFAULT,
+  formatQty,
+  normalizeOrderAvgStyle,
+  orderAverages,
+  orderAvgEmptyText,
+  orderAvgLabelPlace,
+  orderAvgText,
+} from "../../public/components/price-chart/chart/orderAverage.js";
+
+const orders = [
+  { time: 100, side: "BUY", qty: 1, price: 10 },
+  { time: 150, side: "BUY", qty: 3, price: 20 },
+  { time: 160, side: "SELL", qty: 2, price: 30 },
+  { time: 200, side: "BUY", qty: 1, price: 99 }, // no fim (exclusivo): fora
+  { time: 99, side: "SELL", qty: 1, price: 99 }, // antes do início: fora
+];
+
+test("orderAverages: média ponderada pela quantidade, por lado", () => {
+  const { buy, sell } = orderAverages(orders, 100, 200);
+  assert.deepEqual(buy, { avg: 70 / 4, count: 2, qty: 4, total: 70 });
+  assert.deepEqual(sell, { avg: 30, count: 1, qty: 2, total: 60 });
+});
+
+test("orderAverages: início inclusivo, fim exclusivo", () => {
+  assert.equal(orderAverages(orders, 100, 101).buy.count, 1);
+  assert.equal(orderAverages(orders, 101, 200).buy.count, 1);
+  assert.equal(orderAverages(orders, 200, 201).buy.avg, 99);
+});
+
+test("orderAverages: período sem ordens, lista vazia e ordens inválidas", () => {
+  assert.deepEqual(orderAverages(orders, 300, 400), { buy: null, sell: null });
+  assert.deepEqual(orderAverages(null, 0, 1e9), { buy: null, sell: null });
+  const bad = [{ time: 1, side: "BUY", qty: 0, price: 5 }, { time: 1, side: "BUY", qty: 1, price: null }, { time: 1, side: "X", qty: 1, price: 1 }, null];
+  assert.deepEqual(orderAverages(bad, 0, 10), { buy: null, sell: null });
+});
+
+test("normalizeOrderAvgStyle: Padrão é estável e lixo volta ao Padrão", () => {
+  assert.equal(JSON.stringify(normalizeOrderAvgStyle(ORDER_AVG_DEFAULT)), JSON.stringify(ORDER_AVG_DEFAULT));
+  assert.deepEqual(normalizeOrderAvgStyle(null), ORDER_AVG_DEFAULT);
+  assert.deepEqual(
+    normalizeOrderAvgStyle({ showBuys: 1, buyColor: "red", width: 7, lineStyle: "x", fontSize: 13, fillOpacity: "", fillColor: "#12" }),
+    ORDER_AVG_DEFAULT
+  );
+  const s = normalizeOrderAvgStyle({ showSells: false, sellColor: "#112233", width: "3", lineStyle: "dashed", fillOpacity: 5 });
+  assert.deepEqual(s, { ...ORDER_AVG_DEFAULT, showSells: false, sellColor: "#112233", width: 3, lineStyle: "dashed", fillOpacity: 1 });
+});
+
+test("orderAvgText: valor, número de ordens e quantidade conforme o estilo", () => {
+  const stat = { avg: 1234.5, count: 4, qty: 0.02134 };
+  const fmt = (v) => v.toFixed(2);
+  assert.equal(orderAvgText("BUY", stat, ORDER_AVG_DEFAULT, fmt, "BTC"), "Média compras: 1234.50 · 4 ordens · 0,02134 BTC");
+  assert.equal(orderAvgText("SELL", { ...stat, count: 1 }, { ...ORDER_AVG_DEFAULT, showQty: false }, fmt), "Média vendas: 1234.50 · 1 ordem");
+  assert.equal(orderAvgText("SELL", stat, { ...ORDER_AVG_DEFAULT, showQty: false, showCount: false }, fmt), "Média vendas: 1234.50");
+});
+
+test("formatQty: casas conforme a grandeza", () => {
+  assert.equal(formatQty(1234.56789), "1.234,5679");
+  assert.equal(formatQty(0.000123456), "0,0001235");
+});
+
+test("orderAvgEmptyText: aviso conforme os lados ligados", () => {
+  assert.equal(orderAvgEmptyText(ORDER_AVG_DEFAULT), "Sem ordens executadas no período");
+  assert.equal(orderAvgEmptyText({ showBuys: true, showSells: false }), "Sem compras executadas no período");
+  assert.equal(orderAvgEmptyText({ showBuys: false, showSells: true }), "Sem vendas executadas no período");
+  assert.equal(orderAvgEmptyText({ showBuys: false, showSells: false }), null);
+});
+
+test("orderAvgLabelPlace: cabe no período = centralizada, acima ou abaixo da linha", () => {
+  const above = orderAvgLabelPlace(100, 400, 200, 100, 800, true, 12, 2);
+  assert.equal(above.align, "center");
+  assert.equal(above.x, 250);
+  assert.equal(above.baseline, "bottom");
+  assert.ok(above.y < 200 && above.box[2].y <= 200); // fundo inteiro acima da linha
+  const below = orderAvgLabelPlace(100, 400, 200, 100, 800, false, 12, 2);
+  assert.equal(below.baseline, "top");
+  assert.ok(below.y > 200 && below.box[0].y >= 200);
+});
+
+test("orderAvgLabelPlace: período estreito = ao lado (direita; sem espaço, esquerda)", () => {
+  const right = orderAvgLabelPlace(100, 120, 200, 100, 800, true, 12);
+  assert.equal(right.align, "left");
+  assert.ok(right.x > 120);
+  assert.equal(right.baseline, "middle");
+  assert.equal(right.y, 200);
+  const left = orderAvgLabelPlace(700, 720, 200, 100, 800, true, 12);
+  assert.equal(left.align, "right");
+  assert.ok(left.x < 700);
+  assert.ok(left.box[0].x >= 700 - 6 - 100 - 4 - 1e-9);
+  // sem espaço em lugar nenhum: centralizada no período mesmo assim
+  assert.equal(orderAvgLabelPlace(40, 60, 200, 100, 100, true, 12).align, "center");
+});
