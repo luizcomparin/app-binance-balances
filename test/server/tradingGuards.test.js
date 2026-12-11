@@ -11,6 +11,7 @@ import {
 	checkTradingAccount,
 	checkTradingKeyRestrictions,
 	parseMaxOrderUsdt,
+	unknownTradingVars,
 	parseTradingEnv,
 	tokensMatch,
 } from "../../server/trading/guards.js";
@@ -199,4 +200,12 @@ test("checkTradingAccount: sem uid (de qualquer lado), sem canTrade, tipo ou per
 	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, accountType: "MARGIN" }, 111).join(), /tipo de conta/);
 	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, permissions: ["MARGIN"] }, 111).join(), /SPOT/);
 	assert.match(checkTradingAccount(null, 111).join(), /não devolveu/);
+});
+
+test("unknownTradingVars: variável TRADING_* com nome desconhecido é erro (não é ignorada)", () => {
+	assert.equal(unknownTradingVars(["PATH", "PORT", "TRADING_ENV", "TRADING_API_KEY", "TRADING_PRIVATE_KEY_PATH", "TRADING_MAX_ORDER_USDT", "TRADING_API_SECRET"]), null);
+	const msg = unknownTradingVars(["TRADING_ENV", "TRADING_BINANCE_API_KEY", "TRADING_MAX_ORDERS"]);
+	assert.match(msg, /^Variável desconhecida no \.env: TRADING_BINANCE_API_KEY, TRADING_MAX_ORDERS\./);
+	assert.match(msg, /TRADING_API_KEY/);
+	assert.equal(unknownTradingVars(["BINANCE_API_KEY", "TRADINGVIEW_X"]), null); // só o prefixo TRADING_
 });

@@ -98,6 +98,7 @@ export function saveCoinalyzeKeyToEnv(key) {
 //   TRADING_MAX_ORDER_USDT: valor máximo de UMA ordem em USDT (padrão 1000); o server recusa acima disso.
 export function getTradingSettings() {
 	return {
+		names: Object.keys(process.env), // para recusar variáveis TRADING_* com nome desconhecido
 		maxOrderUsdt: (process.env.TRADING_MAX_ORDER_USDT || "").trim(),
 		env: process.env.TRADING_ENV || "",
 		apiKey: (process.env.TRADING_API_KEY || "").trim(),

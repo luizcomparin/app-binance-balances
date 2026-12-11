@@ -2,7 +2,7 @@
 // Trocar a chave de negociação = editar o .env e reiniciar o server (em `npm run dev` o nodemon reinicia sozinho).
 import fs from "node:fs";
 import { getTradingSettings } from "../config.js";
-import { parseMaxOrderUsdt, parseTradingEnv, TRADING_BASE_URLS, TRADING_WS_URLS } from "./guards.js";
+import { parseMaxOrderUsdt, parseTradingEnv, TRADING_BASE_URLS, TRADING_WS_URLS, unknownTradingVars } from "./guards.js";
 import { createSigner } from "./signing.js";
 
 let context = null;
@@ -26,7 +26,7 @@ function loadContext() {
 		keyType: null,
 		configured: false,
 		maxOrderUsdt: max.value ?? null,
-		error: parsed.error ?? max.error ?? null,
+		error: unknownTradingVars(s.names) ?? parsed.error ?? max.error ?? null,
 	};
 	if (base.error || !s.apiKey) return base; // ambiente inválido ou chave não configurada
 	if (!/^[A-Za-z0-9]{16,128}$/.test(s.apiKey)) return { ...base, error: "TRADING_API_KEY inválida: deve ter só letras e números." };

@@ -100,6 +100,8 @@ storage: []
 | `TRADING_API_SECRET` | Alternativa: secret de uma chave HMAC (descontinuada pela Binance) |
 | `TRADING_MAX_ORDER_USDT` | Valor máximo de **uma** ordem em USDT. Na testnet, vazio = 1000. Na **conta real é obrigatório**: vazio ou inválido deixa a negociação indisponível (`parseMaxOrderUsdt`). Nunca vira "sem limite" |
 
+Uma variável `TRADING_*` com outro nome (ex.: erro de digitação) deixa a negociação indisponível, com erro que lista os nomes válidos (`unknownTradingVars`). Nunca é ignorada.
+
 A configuração é lida uma vez (`getTradingContext`, `server/trading/settings.js`). Para trocar, edite o `.env` e reinicie o server (em `npm run dev` o nodemon reinicia sozinho).
 
 **Criar a chave da testnet:**

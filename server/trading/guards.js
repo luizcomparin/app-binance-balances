@@ -20,6 +20,16 @@ export function parseTradingEnv(value) {
 	return { error: `TRADING_ENV inválido ("${value}"): use testnet ou real.` };
 }
 
+// ---- Variáveis TRADING_* do .env ----
+export const KNOWN_TRADING_VARS = ["TRADING_ENV", "TRADING_API_KEY", "TRADING_PRIVATE_KEY_PATH", "TRADING_API_SECRET", "TRADING_MAX_ORDER_USDT"];
+
+/** Erro se houver variável TRADING_* com nome desconhecido (ex.: erro de digitação), em vez de ignorá-la. */
+export function unknownTradingVars(names) {
+	const unknown = names.filter((n) => n.startsWith("TRADING_") && !KNOWN_TRADING_VARS.includes(n)).sort();
+	if (!unknown.length) return null;
+	return `Variável desconhecida no .env: ${unknown.join(", ")}. As da negociação são: ${KNOWN_TRADING_VARS.join(", ")}.`;
+}
+
 // ---- Limite por ordem (TRADING_MAX_ORDER_USDT) ----
 export const DEFAULT_MAX_ORDER_USDT = 1000; // só na testnet (dinheiro fictício)
 
