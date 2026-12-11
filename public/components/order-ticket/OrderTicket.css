@@ -56,7 +56,8 @@
   font-size: 14px;
 }
 
-.order-ticket.is-collapsed .ot-body {
+.order-ticket.is-collapsed .ot-body,
+.order-ticket.is-collapsed .ot-orders {
   display: none;
 }
 
@@ -237,4 +238,78 @@
   display: flex;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* ordens abertas da conta de negociação */
+.ot-orders {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 13px;
+}
+
+.ot-orders-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ot-cancel-all,
+.ot-cancel {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.ot-cancel-all[hidden] {
+  display: none;
+}
+
+.ot-cancel.is-armed,
+.ot-cancel-all.is-armed {
+  background: rgba(255, 93, 115, 0.2);
+  border-color: rgba(255, 93, 115, 0.7);
+  color: #ff5d73;
+}
+
+.ot-unresolved {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 93, 115, 0.12);
+  border: 1px solid rgba(255, 93, 115, 0.6);
+  color: #ff9aa8;
+}
+
+.ot-unresolved[hidden] {
+  display: none;
+}
+
+.ot-orders-scroll {
+  max-height: 150px;
+  overflow-y: auto;
+  margin-top: 4px;
+}
+
+.ot-orders-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ot-orders-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.ot-orders-empty,
+.ot-muted {
+  color: var(--muted);
+}
+
+.ot-side-buy {
+  color: #52ffa8;
+}
+
+.ot-side-sell {
+  color: #ff5d73;
 }

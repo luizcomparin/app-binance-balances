@@ -137,7 +137,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `server/services/fearGreed.js` | [fear-and-greed](funcionalidades/grafico-de-preco/fear-and-greed.md) |
 | `server/services/miningCost.js` | [custo-de-mineracao](funcionalidades/grafico-de-preco/custo-de-mineracao.md) |
 | `server/services/apiKeySettings.js`, `coinalyzeKeySettings.js` | [configuracoes](funcionalidades/configuracoes.md) |
-| `server/trading/*`, `server/services/trading.js` | [negociacao](funcionalidades/negociacao.md) |
+| `server/trading/*` (signing, guards, settings, errors, requester, client, service, middleware, state), `server/services/trading.js` | [negociacao](funcionalidades/negociacao.md) |
 | `public/index.html`, `index.js`, `index.css` | [frontend](arquitetura/frontend.md) |
 | `public/api/binance.js` | [api](referencia/api.md), [frontend](arquitetura/frontend.md) |
 | `public/core/state.js`, `events.js` | [eventos-e-estado](referencia/eventos-e-estado.md) |

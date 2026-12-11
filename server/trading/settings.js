@@ -2,12 +2,12 @@
 // Trocar a chave de negociação = editar o .env e reiniciar o server (em `npm run dev` o nodemon reinicia sozinho).
 import fs from "node:fs";
 import { getTradingSettings } from "../config.js";
-import { parseTradingEnv, TRADING_BASE_URLS } from "./guards.js";
+import { parseMaxOrderUsdt, parseTradingEnv, TRADING_BASE_URLS } from "./guards.js";
 import { createSigner } from "./signing.js";
 
 let context = null;
 
-/** { env, baseUrl, apiKey, signer, keyType, configured, error } — error em PT-BR quando a configuração é inválida */
+/** { env, baseUrl, apiKey, signer, keyType, configured, maxOrderUsdt, error } — error em PT-BR quando a configuração é inválida */
 export function getTradingContext() {
 	if (!context) context = loadContext();
 	return context;
@@ -16,6 +16,7 @@ export function getTradingContext() {
 function loadContext() {
 	const s = getTradingSettings();
 	const parsed = parseTradingEnv(s.env);
+	const max = parseMaxOrderUsdt(s.maxOrderUsdt);
 	const base = {
 		env: parsed.env ?? null,
 		baseUrl: parsed.env ? TRADING_BASE_URLS[parsed.env] : null,
@@ -23,7 +24,8 @@ function loadContext() {
 		signer: null,
 		keyType: null,
 		configured: false,
-		error: parsed.error ?? null,
+		maxOrderUsdt: max.value ?? null,
+		error: parsed.error ?? max.error ?? null,
 	};
 	if (base.error || !s.apiKey) return base; // ambiente inválido ou chave não configurada
 	if (!/^[A-Za-z0-9]{16,128}$/.test(s.apiKey)) return { ...base, error: "TRADING_API_KEY inválida: deve ter só letras e números." };

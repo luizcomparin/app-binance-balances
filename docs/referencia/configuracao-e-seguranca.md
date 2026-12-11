@@ -18,7 +18,7 @@ O arquivo é lido por `process.loadEnvFile(ENV_PATH)` na **raiz do projeto** (ao
 | `PORT` | **sim** (1–65535, senão `process.exit(1)`) | Porta do Express. Também entra na lista do CORS e do `sameOriginJson` |
 | `BINANCE_API_KEY` / `BINANCE_API_SECRET` | não (sem elas, a página abre as Configurações) | Endpoints assinados. Formato `/^[A-Za-z0-9]{16,128}$/` |
 | `COINALYZE_API_KEY` | não | Painel de liquidações reais. Formato `/^[A-Za-z0-9-]{16,128}$/` |
-| `TRADING_ENV`, `TRADING_API_KEY`, `TRADING_PRIVATE_KEY_PATH` / `TRADING_API_SECRET` | não | Chave **separada** de negociação, hoje só na testnet. Lida uma vez ao subir. Ver [negociacao.md](../funcionalidades/negociacao.md#configuração-env) |
+| `TRADING_ENV`, `TRADING_API_KEY`, `TRADING_PRIVATE_KEY_PATH` / `TRADING_API_SECRET`, `TRADING_MAX_ORDER_USDT` | não | Chave **separada** de negociação, hoje só na testnet. Lida uma vez ao subir. Ver [negociacao.md](../funcionalidades/negociacao.md#configuração-env) |
 
 **Agentes: não leiam nem exibam o `.env`.** Ele tem as chaves reais da conta.
 

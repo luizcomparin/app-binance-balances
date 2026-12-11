@@ -3,21 +3,27 @@
 // ambiente de negociação (hoje a testnet), arredonda/valida com orderFilters.js, testa ("Validar", ordem de
 // teste: nada vai para o livro) e ENVIA a ordem depois de uma confirmação. Plano: docs/backlog/negociacao-spot.md.
 // Segurança: um clientOrderId novo a cada confirmação, botões travados durante o envio, nada de reenvio
-// automático; com resultado desconhecido, o server consulta a ordem antes de responder.
+// automático; com resultado desconhecido, o server consulta a ordem antes de responder (e trava novas ordens
+// até ela ser esclarecida). Também lista as ordens abertas da conta de negociação no par e cancela (dois cliques).
 import { on, CHART_ASSET_CHANGED, TRADING_MODE_CHANGED } from "../../core/events.js";
 import { isTradingEnabled, refreshTradingStatus, tradingStatus, tradingToken } from "../../core/trading.js";
-import { fetchTradingTicket, postOrder, postTestOrder } from "../../api/binance.js";
+import {
+  cancelAllTradingOrders,
+  cancelTradingOrder,
+  fetchTradingOpenOrders,
+  fetchTradingTicket,
+  postOrder,
+  postTestOrder,
+} from "../../api/binance.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { getChartAsset } from "../price-chart/PriceChartPanel.js";
 import { floorToStep, parseFilters, validateOrder } from "./orderFilters.js";
+import { describeOpenOrder, describeOrderResult, describeUnresolved, fmtUsdt, newClientOrderId, TYPE_LABELS } from "./ticketText.js";
 
 const DEFAULT_ASSET = "BTC";
 const ENV_BADGES = { testnet: "TESTNET", real: "CONTA REAL" };
 
 const $ = (id) => document.getElementById(id);
-
-// valor em USDT com 2 casas (pt-BR)
-const fmtUsdt = (v) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const ticket = {
   asset: null,
@@ -29,24 +35,12 @@ const ticket = {
   result: null, // último validateOrder
   pending: null, // ordem mostrada na confirmação
   sending: false, // ordem (ou teste) em andamento: trava os botões
+  orders: [], // ordens abertas da conta de negociação no par
+  ordersReq: 0,
+  cancelling: false, // cancelamento em andamento: trava os botões de cancelar
 };
 
-const STATUS_LABELS = {
-  NEW: "aberta no livro",
-  PARTIALLY_FILLED: "parcialmente executada",
-  FILLED: "executada",
-  CANCELED: "cancelada",
-  PENDING_CANCEL: "cancelando",
-  REJECTED: "rejeitada",
-  EXPIRED: "expirou sem executar",
-  EXPIRED_IN_MATCH: "expirou (prevenção de autonegociação)",
-};
-
-// identificador da ordem: "app-" + 16 caracteres aleatórios (o server só aceita esse formato)
-function newClientOrderId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
-  return `app-${btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
-}
+const ARM_MS = 4000; // botão de cancelar fica "armado" (pede o segundo clique) por este tempo
 
 // aceita vírgula decimal ("0,5") e ignora espaços
 const readNumber = (id) => {
@@ -91,6 +85,12 @@ export function initOrderTicket() {
   });
   $("ot-confirm-yes").addEventListener("click", sendOrder);
   $("ot-confirm-no").addEventListener("click", closeConfirm);
+  $("ot-orders-refresh").addEventListener("click", () => loadOpenOrders());
+  $("ot-cancel-all").addEventListener("click", (e) => armThen(e.currentTarget, cancelAll));
+  $("ot-orders-body").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-order-id]");
+    if (btn) armThen(btn, () => cancelOne(btn.dataset.symbol, btn.dataset.orderId));
+  });
 
   renderTypeFields();
   onStatus(tradingStatus());
@@ -105,7 +105,12 @@ function onStatus(status) {
   if (!enabled) {
     closeConfirm();
     ticket.ctx = null;
+    ticket.orders = [];
     ticket.reqId++; // descarta respostas em andamento
+    ticket.ordersReq++;
+    renderOrders(); // nada de lista velha (nem botão de cancelar) se o modo voltar
+    renderUnresolved(null);
+    showOrdersResult([]);
     return;
   }
   if (wasHidden) {
@@ -131,6 +136,7 @@ async function loadTicket({ resetPrice = false, silent = false } = {}) {
     if (resetPrice || !readNumber("ot-price-input")) setPriceToMarket();
     showMessages([]);
     syncLinked();
+    loadOpenOrders();
   } catch (err) {
     if (id !== ticket.reqId) return;
     ticket.ctx = null;
@@ -254,6 +260,7 @@ function recompute() {
     bestAsk: ctx.bestAsk,
     baseFree: ctx.balances[ctx.baseAsset]?.free ?? 0,
     quoteFree: ctx.balances[ctx.quoteAsset]?.free ?? 0,
+    maxNotional: ctx.maxOrderUsdt,
   });
   ticket.result = r;
   renderButtons();
@@ -264,8 +271,6 @@ function recompute() {
       : []
   );
 }
-
-const TYPE_LABELS = { LIMIT: "limite", MARKET: "a mercado", STOP_LOSS_LIMIT: "stop-limite", LIMIT_MAKER: "limite (só maker)" };
 
 function summaryText(input, r) {
   const ctx = ticket.ctx;
@@ -346,12 +351,15 @@ async function sendOrder() {
   if (!order || ticket.sending) return;
   ticket.sending = true;
   renderButtons();
-  const clientOrderId = newClientOrderId(); // novo a cada confirmação
-  showResult([{ kind: "info", text: "Enviando a ordem à Binance..." }]);
+  let clientOrderId = null;
   try {
+    clientOrderId = newClientOrderId(); // novo a cada confirmação
+    showResult([{ kind: "info", text: "Enviando a ordem à Binance..." }]);
     const res = await postOrder({ ...order, clientOrderId }, tradingToken());
     closeConfirm();
-    showResult(orderResultMessages(res));
+    const messages = describeOrderResult(res, ticket.ctx?.baseAsset || "");
+    showResult(messages);
+    if (messages[0].kind === "error") return; // resposta estranha: não limpa nada, a pessoa confere
     // a ordem foi feita: limpa quantidade/total (evita reenviar a mesma sem querer) e atualiza saldos
     $("ot-qty").value = "";
     $("ot-total").value = "";
@@ -360,7 +368,7 @@ async function sendOrder() {
   } catch (err) {
     closeConfirm();
     const items = [{ kind: "error", text: err.message }];
-    if (err.kind === "unknown") {
+    if (err.kind === "unknown" && clientOrderId) {
       items.push({ kind: "warning", text: `Identificador da ordem: ${clientOrderId}. Não envie de novo antes de conferir as ordens abertas.` });
     }
     showResult(items);
@@ -368,23 +376,161 @@ async function sendOrder() {
   } finally {
     ticket.sending = false;
     renderButtons();
+    loadOpenOrders(); // a lista (e o aviso de ordem travada) sempre reflete o que aconteceu
   }
 }
 
-function orderResultMessages(res) {
-  const o = res.order || {};
-  const base = ticket.ctx?.baseAsset || "";
-  const status = STATUS_LABELS[o.status] || o.status;
-  const executed = Number(o.executedQty) || 0;
-  const avg = executed > 0 ? Number(o.cummulativeQuoteQty) / executed : null;
-  const verb = o.side === "SELL" ? "Venda" : "Compra";
-  // ex.: "Compra aberta no livro: 0,002 BTC. ID 123." · "Venda executada: 0,0003 BTC a preço médio 46.579,51 USDT (13,97 USDT). ID 124."
-  let text = `${verb} ${status}: ${formatQty(o.origQty)} ${base}`;
-  if (executed > 0 && o.status !== "FILLED") text += `; executado ${formatQty(executed)} ${base}`;
-  if (executed > 0) text += ` a preço médio ${formatPrice(avg)} USDT (${fmtUsdt(o.cummulativeQuoteQty)} USDT)`;
-  const items = [{ kind: "ok", text: `${text}. ID ${o.orderId}.` }];
-  if (res.reconciled) items.push({ kind: "warning", text: "A Binance não respondeu de primeira; a ordem foi encontrada na consulta seguinte." });
-  return items;
+// ---- Ordens abertas da conta de negociação no par e cancelamento ----
+
+async function loadOpenOrders() {
+  if (!isTradingEnabled()) return;
+  const id = ++ticket.ordersReq;
+  const asset = ticket.asset || DEFAULT_ASSET;
+  try {
+    const r = await fetchTradingOpenOrders(asset, tradingToken());
+    if (id !== ticket.ordersReq) return;
+    if (!Array.isArray(r?.orders)) throw new Error("Resposta do server sem a lista de ordens.");
+    ticket.orders = r.orders;
+    renderOrders();
+    renderUnresolved(r.unresolved);
+  } catch (err) {
+    if (id !== ticket.ordersReq) return;
+    ticket.orders = [];
+    renderOrders();
+    showOrdersResult([{ kind: "error", text: `Não foi possível carregar as ordens abertas: ${err.message}` }]);
+    if (err.status === 403) refreshTradingStatus();
+  }
+}
+
+function renderOrders() {
+  const asset = ticket.asset || DEFAULT_ASSET;
+  const env = ENV_BADGES[tradingStatus().env] || tradingStatus().env || "";
+  const n = ticket.orders.length;
+  $("ot-orders-title").textContent = `Ordens abertas · ${asset}/USDT · ${env}${n ? ` (${n})` : ""}`;
+  $("ot-cancel-all").hidden = n === 0;
+  disarm($("ot-cancel-all"));
+  const body = $("ot-orders-body");
+  if (!n) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 7;
+    td.className = "ot-orders-empty";
+    td.textContent = "Nenhuma ordem aberta neste par.";
+    tr.append(td);
+    body.replaceChildren(tr);
+    return;
+  }
+  body.replaceChildren(
+    ...ticket.orders.map((o) => {
+      const d = describeOpenOrder(o, asset);
+      const tr = document.createElement("tr");
+      const cells = [
+        [d.side, `ot-side-${d.sideClass}`],
+        [d.type],
+        [[d.price, d.stop].filter(Boolean).join(" · ")],
+        [d.qty],
+        [d.total],
+        [d.origin, "ot-muted"],
+      ];
+      for (const [text, cls] of cells) {
+        const td = document.createElement("td");
+        td.textContent = text;
+        if (cls) td.className = cls;
+        tr.append(td);
+      }
+      const td = document.createElement("td");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ghost ot-cancel";
+      btn.dataset.orderId = o.orderId;
+      btn.dataset.symbol = o.symbol;
+      btn.textContent = "Cancelar";
+      btn.disabled = ticket.cancelling;
+      td.append(btn);
+      tr.append(td);
+      return tr;
+    })
+  );
+}
+
+function renderUnresolved(u) {
+  const el = $("ot-unresolved");
+  el.hidden = !u;
+  el.textContent = describeUnresolved(u);
+}
+
+// Dois cliques: o primeiro "arma" o botão (texto de confirmação), o segundo executa; desarma sozinho depois de ARM_MS
+function armThen(btn, action) {
+  if (ticket.cancelling || btn.disabled) return;
+  if (btn.dataset.armed === "1") {
+    disarm(btn);
+    action();
+    return;
+  }
+  btn.dataset.armed = "1";
+  btn.dataset.label = btn.textContent;
+  btn.textContent = btn.id === "ot-cancel-all" ? `Confirmar: cancelar ${ticket.orders.length}?` : "Confirmar?";
+  btn.classList.add("is-armed");
+  btn._disarmTimer = setTimeout(() => disarm(btn), ARM_MS);
+}
+
+function disarm(btn) {
+  if (!btn || btn.dataset.armed !== "1") return;
+  clearTimeout(btn._disarmTimer);
+  btn.dataset.armed = "";
+  btn.textContent = btn.dataset.label || btn.textContent;
+  btn.classList.remove("is-armed");
+}
+
+function setCancelling(on) {
+  ticket.cancelling = on;
+  document.querySelectorAll("#order-ticket .ot-cancel, #ot-cancel-all").forEach((b) => (b.disabled = on));
+}
+
+async function cancelOne(symbol, orderId) {
+  if (ticket.cancelling) return;
+  setCancelling(true);
+  showOrdersResult([{ kind: "info", text: `Cancelando a ordem ${orderId}...` }]);
+  try {
+    const r = await cancelTradingOrder({ symbol, orderId }, tradingToken());
+    if (r?.ok !== true || String(r?.order?.orderId) !== String(orderId)) throw new Error("Resposta do server não confere com a ordem pedida: confira a lista.");
+    showOrdersResult([
+      { kind: "ok", text: `Ordem ${orderId} cancelada.` },
+      ...(r.reconciled ? [{ kind: "warning", text: "A Binance não respondeu de primeira; o cancelamento foi confirmado na consulta seguinte." }] : []),
+    ]);
+  } catch (err) {
+    showOrdersResult([{ kind: "error", text: err.message }]);
+    if (err.status === 403) refreshTradingStatus();
+  } finally {
+    setCancelling(false);
+    await loadOpenOrders();
+    loadTicket({ silent: true }); // saldo bloqueado volta a ficar disponível
+  }
+}
+
+async function cancelAll() {
+  if (ticket.cancelling) return;
+  const asset = ticket.asset || DEFAULT_ASSET;
+  setCancelling(true);
+  showOrdersResult([{ kind: "info", text: `Cancelando todas as ordens abertas de ${asset}/USDT...` }]);
+  try {
+    const r = await cancelAllTradingOrders(asset, tradingToken());
+    if (r?.ok !== true) throw new Error("Resposta do server sem confirmação: confira a lista.");
+    showOrdersResult([
+      { kind: "ok", text: r.canceled == null ? "Todas as ordens do par foram canceladas (confirmado na consulta)." : `${r.canceled} ordem(ns) cancelada(s).` },
+    ]);
+  } catch (err) {
+    showOrdersResult([{ kind: "error", text: err.message }]);
+    if (err.status === 403) refreshTradingStatus();
+  } finally {
+    setCancelling(false);
+    await loadOpenOrders();
+    loadTicket({ silent: true });
+  }
+}
+
+function showOrdersResult(items) {
+  $("ot-orders-result")?.replaceChildren(...items.map(({ kind, text }) => li(kind, text)));
 }
 
 function toggleCollapsed() {

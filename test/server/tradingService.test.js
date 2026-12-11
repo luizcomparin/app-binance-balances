@@ -1,0 +1,407 @@
+// Regras de negócio da negociação (server/trading/service.js) contra uma Binance falsa. Para cada operação que
+// mexe com dinheiro, confere O QUE SAIU para a Binance: nenhuma escrita quando algo está fora do padrão,
+// no máximo UMA escrita por pedido, nunca reenvio, e trava depois de resultado desconhecido.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createTradingService } from "../../server/trading/service.js";
+import { TradingError } from "../../server/trading/errors.js";
+
+const FILTERS = [
+	{ filterType: "PRICE_FILTER", minPrice: "0.01000000", maxPrice: "1000000.00000000", tickSize: "0.01000000" },
+	{ filterType: "LOT_SIZE", minQty: "0.00001000", maxQty: "9000.00000000", stepSize: "0.00001000" },
+	{ filterType: "MARKET_LOT_SIZE", minQty: "0.00000000", maxQty: "100.00000000", stepSize: "0.00000000" },
+	{ filterType: "NOTIONAL", minNotional: "5.00000000", applyMinToMarket: true, maxNotional: "9000000.00000000", applyMaxToMarket: false, avgPriceMins: 5 },
+	{ filterType: "PERCENT_PRICE_BY_SIDE", bidMultiplierUp: "5", bidMultiplierDown: "0.2", askMultiplierUp: "5", askMultiplierDown: "0.2", avgPriceMins: 5 },
+];
+
+const binanceError = (code, msg, kind = "rejected") => new TradingError(msg, { kind, code: String(code), status: kind === "unknown" ? 502 : 400 });
+const unknownError = () => new TradingError("Resultado desconhecido", { kind: "unknown", status: 502 });
+
+// Binance falsa: cada handler recebe os params; `calls` guarda tudo o que "saiu"
+function fakeBinance(overrides = {}) {
+	const state = {
+		price: "50000",
+		bid: "49999",
+		ask: "50001",
+		canTrade: true,
+		symbolStatus: "TRADING",
+		balances: [
+			{ asset: "BTC", free: "0.1", locked: "0" },
+			{ asset: "USDT", free: "1000", locked: "0" },
+		],
+	};
+	const handlers = {
+		"GET /api/v3/exchangeInfo": (p) => ({
+			symbols: [{ symbol: p.symbol, status: state.symbolStatus, baseAsset: p.symbol.replace(/USDT$/, ""), quoteAsset: "USDT", orderTypes: ["LIMIT", "LIMIT_MAKER", "MARKET", "STOP_LOSS_LIMIT"], filters: FILTERS }],
+		}),
+		"GET /api/v3/ticker/price": (p) => ({ symbol: p.symbol, price: state.price }),
+		"GET /api/v3/ticker/bookTicker": (p) => ({ symbol: p.symbol, bidPrice: state.bid, askPrice: state.ask }),
+		"GET /api/v3/account": () => ({ canTrade: state.canTrade, balances: state.balances }),
+		"POST /api/v3/order/test": () => ({ standardCommissionForOrder: { maker: "0.001", taker: "0.001" } }),
+		"POST /api/v3/order": (p) => ({
+			symbol: p.symbol,
+			orderId: 101,
+			clientOrderId: p.newClientOrderId,
+			side: p.side,
+			type: p.type,
+			origQty: p.quantity ?? "0.0005",
+			price: p.price ?? "0.00000000",
+			status: "NEW",
+			executedQty: "0",
+			cummulativeQuoteQty: "0",
+		}),
+		"GET /api/v3/order": () => {
+			throw binanceError(-2013, "Order does not exist.");
+		},
+		"GET /api/v3/openOrders": () => [],
+		"DELETE /api/v3/order": (p) => ({ symbol: p.symbol, orderId: Number(p.orderId), status: "CANCELED", side: "BUY", type: "LIMIT", price: "1", origQty: "1", executedQty: "0" }),
+		"DELETE /api/v3/openOrders": (p) => [{ symbol: p.symbol, orderId: 1, status: "CANCELED" }],
+		...overrides,
+	};
+	const calls = [];
+	const request = async (method, path, params = {}) => {
+		calls.push({ method, path, params });
+		const h = handlers[`${method} ${path}`];
+		if (!h) throw new Error(`chamada inesperada: ${method} ${path}`);
+		return h(params, calls);
+	};
+	return { request, calls, state, handlers, writes: () => calls.filter((c) => c.method !== "GET") };
+}
+
+function makeService(b, { enabled = true, max = 1000, now = () => 0 } = {}) {
+	let on = enabled;
+	const service = createTradingService({
+		request: b.request,
+		getContext: () => ({ env: "testnet", configured: true, keyType: "ed25519", apiKey: "x".repeat(64), maxOrderUsdt: max, error: null }),
+		isEnabled: () => on,
+		setEnabled: (v) => (on = v),
+		sleep: async () => {},
+		now,
+	});
+	return { service, isOn: () => on };
+}
+
+const LIMIT_BUY = { symbol: "BTCUSDT", side: "BUY", type: "LIMIT", price: "49000.00", quantity: "0.00100", clientOrderId: "app-test0001" };
+
+// ---------- modo ----------
+
+test("modo desligado: nenhuma operação passa e nada sai para a Binance", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b, { enabled: false });
+	for (const op of [
+		() => service.ticket("BTC"),
+		() => service.testOrder(LIMIT_BUY),
+		() => service.placeOrder(LIMIT_BUY),
+		() => service.openOrders("BTC"),
+		() => service.cancelOrder({ symbol: "BTCUSDT", orderId: "1" }),
+		() => service.cancelAll("BTC"),
+	]) {
+		await assert.rejects(op(), (e) => e.status === 403 && /Somente leitura/.test(e.message));
+	}
+	assert.equal(b.calls.length, 0);
+});
+
+test("setMode: exige booleano; chave sem trading não liga; desligar não chama a Binance", async () => {
+	const b = fakeBinance();
+	const { service, isOn } = makeService(b, { enabled: false });
+	await assert.rejects(service.setMode({ enabled: "sim" }), /true ou false/);
+	b.state.canTrade = false;
+	await assert.rejects(service.setMode({ enabled: true }), /não pode negociar/);
+	assert.equal(isOn(), false);
+	b.state.canTrade = true;
+	assert.equal((await service.setMode({ enabled: true })).enabled, true);
+	const before = b.calls.length;
+	assert.equal((await service.setMode({ enabled: false })).enabled, false);
+	assert.equal(b.calls.length, before);
+});
+
+// ---------- envio: caminho feliz ----------
+
+test("placeOrder: exatamente UMA escrita, com os parâmetros pedidos", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b);
+	const r = await service.placeOrder(LIMIT_BUY);
+	assert.equal(r.ok, true);
+	assert.equal(r.reconciled, false);
+	const w = b.writes();
+	assert.equal(w.length, 1);
+	assert.equal(w[0].path, "/api/v3/order");
+	assert.deepEqual(w[0].params, {
+		symbol: "BTCUSDT",
+		side: "BUY",
+		type: "LIMIT",
+		quantity: "0.00100",
+		price: "49000.00",
+		timeInForce: "GTC",
+		newClientOrderId: "app-test0001",
+		newOrderRespType: "FULL",
+	});
+});
+
+test("placeOrder a mercado por valor em USDT: uma escrita com quoteOrderQty", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b);
+	await service.placeOrder({ symbol: "BTCUSDT", side: "BUY", type: "MARKET", quoteOrderQty: "25", clientOrderId: "app-test0002" });
+	assert.equal(b.writes().length, 1);
+	assert.equal(b.writes()[0].params.quoteOrderQty, "25");
+	assert.equal(b.writes()[0].params.quantity, undefined);
+});
+
+// ---------- envio: recusas ANTES de qualquer escrita ----------
+
+const rejectsWithoutWriting = async (body, pattern, setup = () => {}, opts = {}) => {
+	const b = fakeBinance();
+	setup(b);
+	const { service } = makeService(b, opts);
+	await assert.rejects(service.placeOrder(body), pattern);
+	assert.equal(b.writes().length, 0, "nenhuma escrita deveria ter saído");
+};
+
+test("recusa sem clientOrderId", () => rejectsWithoutWriting({ ...LIMIT_BUY, clientOrderId: undefined }, /clientOrderId/));
+test("recusa clientOrderId fora do formato do app", () => rejectsWithoutWriting({ ...LIMIT_BUY, clientOrderId: "x&signature=1" }, /Identificador/));
+test("recusa saldo insuficiente (compra)", () => rejectsWithoutWriting({ ...LIMIT_BUY, quantity: "0.05000" }, /USDT insuficiente/));
+test("recusa saldo insuficiente (venda)", () => rejectsWithoutWriting({ ...LIMIT_BUY, side: "SELL", price: "51000.00", quantity: "0.20000" }, /moeda insuficiente/));
+test("recusa acima do limite por ordem (TRADING_MAX_ORDER_USDT)", () =>
+	rejectsWithoutWriting({ ...LIMIT_BUY, quantity: "0.01500" }, /limite por ordem configurado \(500 USDT\)/, () => {}, { max: 500 }));
+test("recusa a mercado acima do limite por ordem", () =>
+	rejectsWithoutWriting({ symbol: "BTCUSDT", side: "BUY", type: "MARKET", quoteOrderQty: "600", clientOrderId: "app-test0003" }, /limite por ordem/, () => {}, { max: 500 }));
+test("recusa quantidade fora do passo do par (não arredonda em silêncio)", () =>
+	rejectsWithoutWriting({ ...LIMIT_BUY, quantity: "0.0012345" }, /fora do passo.*quantity/));
+test("recusa preço fora do passo do par", () => rejectsWithoutWriting({ ...LIMIT_BUY, price: "49000.005" }, /fora do passo.*price/));
+test("recusa valor abaixo do mínimo do par", () => rejectsWithoutWriting({ ...LIMIT_BUY, quantity: "0.00005" }, /mínimo do par/));
+test("recusa par que não é em USDT", () => rejectsWithoutWriting({ ...LIMIT_BUY, symbol: "BTCBRL" }, /USDT/));
+test("recusa par que não está negociando", () => rejectsWithoutWriting(LIMIT_BUY, /não está negociando/, (b) => (b.state.symbolStatus = "BREAK")));
+test("recusa conta sem permissão de negociar", () => rejectsWithoutWriting(LIMIT_BUY, /canTrade/, (b) => (b.state.canTrade = false)));
+test("recusa preço inválido vindo da Binance", () => rejectsWithoutWriting(LIMIT_BUY, /Preço inválido/, (b) => (b.state.price = "NaN")));
+test("recusa saldos ilegíveis vindos da Binance", () =>
+	rejectsWithoutWriting(LIMIT_BUY, /saldos/, (b) => (b.handlers["GET /api/v3/account"] = () => ({ canTrade: true, balances: null }))));
+test("recusa só-maker que cruzaria o livro", () =>
+	rejectsWithoutWriting({ ...LIMIT_BUY, type: "LIMIT_MAKER", price: "50001.00" }, /só-maker/));
+test("recusa exchangeInfo de outro par", () =>
+	rejectsWithoutWriting(LIMIT_BUY, /não existe/, (b) => (b.handlers["GET /api/v3/exchangeInfo"] = () => ({ symbols: [{ symbol: "ETHUSDT", quoteAsset: "USDT", filters: FILTERS }] }))));
+test("limite por ordem ausente = erro (nunca 'sem limite')", () => rejectsWithoutWriting(LIMIT_BUY, /TRADING_MAX_ORDER_USDT/, () => {}, { max: null }));
+
+// ---------- envio: resposta e resultado desconhecido ----------
+
+test("resposta que não confere (outro clientOrderId): erro 'unknown' e trava novas ordens", async () => {
+	const b = fakeBinance({ "POST /api/v3/order": (p) => ({ symbol: p.symbol, orderId: 5, clientOrderId: "outro", side: p.side, type: p.type, origQty: p.quantity, price: p.price }) });
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.kind === "unknown" && /não confere com a ordem enviada \(identificador\)/.test(e.message));
+	assert.equal(service.status().unresolved.clientOrderId, "app-test0001");
+	await assert.rejects(service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0009" }), (e) => e.status === 409 && /resultado desconhecido/.test(e.message));
+	assert.equal(b.writes().length, 1, "a segunda ordem não pode sair");
+});
+
+test("resposta com quantidade ou preço diferentes do enviado: trava", async () => {
+	for (const field of ["origQty", "price", "side", "type", "symbol"]) {
+		const b = fakeBinance();
+		const original = b.handlers["POST /api/v3/order"];
+		b.handlers["POST /api/v3/order"] = (p) => ({ ...original(p), [field]: "9" });
+		const { service } = makeService(b);
+		await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.kind === "unknown", field);
+		assert.ok(service.status().unresolved, field);
+	}
+});
+
+test("resultado desconhecido + a consulta encontra a ordem: sucesso 'reconciled', UMA escrita só", async () => {
+	let stored = null;
+	const b = fakeBinance({
+		"POST /api/v3/order": (p) => {
+			stored = { symbol: p.symbol, orderId: 77, clientOrderId: p.newClientOrderId, side: p.side, type: p.type, origQty: p.quantity, price: p.price, status: "NEW" };
+			throw unknownError();
+		},
+		"GET /api/v3/order": (p) => {
+			if (p.origClientOrderId === stored?.clientOrderId) return stored;
+			throw binanceError(-2013, "Order does not exist.");
+		},
+	});
+	const { service } = makeService(b);
+	const r = await service.placeOrder(LIMIT_BUY);
+	assert.equal(r.reconciled, true);
+	assert.equal(r.order.orderId, 77);
+	assert.equal(b.writes().length, 1);
+	assert.equal(service.status().unresolved, null);
+});
+
+test("resultado desconhecido + a consulta não encontra: erro, UMA escrita, trava até confirmar que não existe", async () => {
+	let t = 0;
+	const b = fakeBinance({ "POST /api/v3/order": () => Promise.reject(unknownError()) });
+	const { service } = makeService(b, { now: () => t });
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.kind === "unknown" && /travadas/.test(e.message));
+	assert.equal(b.writes().length, 1);
+	assert.equal(b.calls.filter((c) => c.path === "/api/v3/order" && c.method === "GET").length, 3); // 3 consultas
+	// logo depois: "não existe" ainda não basta (a Binance pode demorar a registrar)
+	await assert.rejects(service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0010" }), (e) => e.status === 409);
+	assert.equal(b.writes().length, 1);
+	// passado o prazo, a consulta confirma que não existe: a trava sai e a nova ordem pode ir
+	t = 60_000;
+	b.handlers["POST /api/v3/order"] = fakeBinance().handlers["POST /api/v3/order"];
+	await service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0011" });
+	assert.equal(b.writes().length, 2);
+});
+
+test("resultado desconhecido + consulta com outro erro: trava (não conclui nada)", async () => {
+	const b = fakeBinance({
+		"POST /api/v3/order": () => Promise.reject(unknownError()),
+		"GET /api/v3/order": () => {
+			throw binanceError(-1003, "Too many requests");
+		},
+	});
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.kind === "unknown");
+	assert.ok(service.status().unresolved);
+	assert.equal(b.writes().length, 1);
+});
+
+test("recusa da Binance (rejected) não trava e não consulta", async () => {
+	const b = fakeBinance({ "POST /api/v3/order": () => Promise.reject(binanceError(-2010, "Account has insufficient balance")) });
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.kind === "rejected");
+	assert.equal(service.status().unresolved, null);
+	assert.equal(b.calls.filter((c) => c.method === "GET" && c.path === "/api/v3/order").length, 0);
+});
+
+test("duas ordens ao mesmo tempo: a segunda é recusada (409) e só UMA sai", async () => {
+	let release;
+	const gate = new Promise((r) => (release = r));
+	const b = fakeBinance();
+	const original = b.handlers["POST /api/v3/order"];
+	b.handlers["POST /api/v3/order"] = async (p) => {
+		await gate;
+		return original(p);
+	};
+	const { service } = makeService(b);
+	const first = service.placeOrder(LIMIT_BUY);
+	await new Promise((r) => setImmediate(r)); // a primeira entra na seção exclusiva
+	await assert.rejects(service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0020" }), (e) => e.status === 409 && /em andamento/.test(e.message));
+	release();
+	await first;
+	assert.equal(b.writes().length, 1);
+	await service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0021" }); // liberou
+	assert.equal(b.writes().length, 2);
+});
+
+// ---------- ordem de teste ----------
+
+test("testOrder também revalida no server e só usa /order/test", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b);
+	await assert.rejects(service.testOrder({ ...LIMIT_BUY, quantity: "0.05000" }), /insuficiente/);
+	assert.equal(b.writes().length, 0);
+	await service.testOrder(LIMIT_BUY);
+	assert.deepEqual(b.writes().map((c) => c.path), ["/api/v3/order/test"]);
+});
+
+// ---------- ordens abertas ----------
+
+test("openOrders: lista do par, mais nova primeiro, marca as feitas pelo app", async () => {
+	const b = fakeBinance({
+		"GET /api/v3/openOrders": () => [
+			{ symbol: "BTCUSDT", orderId: 1, clientOrderId: "web_x", side: "BUY", type: "LIMIT", status: "NEW", price: "1", origQty: "1", executedQty: "0", time: 10 },
+			{ symbol: "BTCUSDT", orderId: 2, clientOrderId: "app-abc123", side: "SELL", type: "LIMIT", status: "NEW", price: "2", origQty: "1", executedQty: "0", time: 20 },
+		],
+	});
+	const { service } = makeService(b);
+	const r = await service.openOrders("BTC");
+	assert.deepEqual(r.orders.map((o) => [o.orderId, o.fromApp]), [["2", true], ["1", false]]);
+	assert.equal(b.writes().length, 0);
+});
+
+test("openOrders: ordem de outro par ou resposta estranha = erro", async () => {
+	const other = fakeBinance({ "GET /api/v3/openOrders": () => [{ symbol: "ETHUSDT", orderId: 1 }] });
+	await assert.rejects(makeService(other).service.openOrders("BTC"), /não são deste par/);
+	const weird = fakeBinance({ "GET /api/v3/openOrders": () => ({}) });
+	await assert.rejects(makeService(weird).service.openOrders("BTC"), /inválida/);
+});
+
+// ---------- cancelamento ----------
+
+test("cancelOrder: valida o pedido antes de qualquer escrita", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b);
+	await assert.rejects(service.cancelOrder({ symbol: "BTCUSDT", orderId: "1; DROP" }), /Identificador/);
+	await assert.rejects(service.cancelOrder({ symbol: "BTCBRL", orderId: "1" }), /USDT/);
+	await assert.rejects(service.cancelOrder({ symbol: "BTCUSDT" }), /Identificador/);
+	assert.equal(b.writes().length, 0);
+});
+
+test("cancelOrder: UMA escrita e confere par, id e status CANCELED", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b);
+	const r = await service.cancelOrder({ symbol: "BTCUSDT", orderId: "123" });
+	assert.equal(r.order.orderId, "123");
+	assert.deepEqual(b.writes().map((c) => [c.method, c.path, c.params]), [["DELETE", "/api/v3/order", { symbol: "BTCUSDT", orderId: "123" }]]);
+});
+
+test("cancelOrder: a ordem devolvida usa o id ORIGINAL (origClientOrderId), não o do pedido de cancelamento", async () => {
+	const b = fakeBinance({
+		"DELETE /api/v3/order": (p) => ({ symbol: p.symbol, orderId: Number(p.orderId), status: "CANCELED", clientOrderId: "cancelReq123", origClientOrderId: "app-original1" }),
+	});
+	const r = await makeService(b).service.cancelOrder({ symbol: "BTCUSDT", orderId: "9" });
+	assert.equal(r.order.clientOrderId, "app-original1");
+	assert.equal(r.order.fromApp, true);
+});
+
+test("cancelOrder: resposta de outra ordem ou sem CANCELED = erro", async () => {
+	const wrongId = fakeBinance({ "DELETE /api/v3/order": (p) => ({ symbol: p.symbol, orderId: 999, status: "CANCELED" }) });
+	await assert.rejects(makeService(wrongId).service.cancelOrder({ symbol: "BTCUSDT", orderId: "123" }), /não confere/);
+	const notCanceled = fakeBinance({ "DELETE /api/v3/order": (p) => ({ symbol: p.symbol, orderId: Number(p.orderId), status: "FILLED" }) });
+	await assert.rejects(makeService(notCanceled).service.cancelOrder({ symbol: "BTCUSDT", orderId: "123" }), /não confere/);
+});
+
+test("cancelOrder com resultado desconhecido: consulta; CANCELED = ok, outro status = erro; nunca repete o DELETE", async () => {
+	const ok = fakeBinance({
+		"DELETE /api/v3/order": () => Promise.reject(unknownError()),
+		"GET /api/v3/order": (p) => ({ symbol: p.symbol, orderId: Number(p.orderId), status: "CANCELED" }),
+	});
+	const r = await makeService(ok).service.cancelOrder({ symbol: "BTCUSDT", orderId: "5" });
+	assert.equal(r.reconciled, true);
+	assert.equal(ok.writes().length, 1);
+	const stillOpen = fakeBinance({
+		"DELETE /api/v3/order": () => Promise.reject(unknownError()),
+		"GET /api/v3/order": (p) => ({ symbol: p.symbol, orderId: Number(p.orderId), status: "NEW" }),
+	});
+	await assert.rejects(makeService(stillOpen).service.cancelOrder({ symbol: "BTCUSDT", orderId: "5" }), (e) => e.kind === "unknown" && /está NEW/.test(e.message));
+	assert.equal(stillOpen.writes().length, 1);
+});
+
+test("cancelAll: confere cada ordem cancelada; uma sem CANCELED = erro", async () => {
+	const b = fakeBinance({
+		"DELETE /api/v3/openOrders": (p) => [
+			{ symbol: p.symbol, orderId: 1, status: "CANCELED" },
+			{ symbol: p.symbol, orderListId: 3, listOrderStatus: "ALL_DONE" },
+		],
+	});
+	assert.equal((await makeService(b).service.cancelAll("BTC")).canceled, 2);
+	assert.equal(b.writes().length, 1);
+	const partial = fakeBinance({ "DELETE /api/v3/openOrders": (p) => [{ symbol: p.symbol, orderId: 1, status: "CANCELED" }, { symbol: p.symbol, orderId: 2, status: "NEW" }] });
+	await assert.rejects(makeService(partial).service.cancelAll("BTC"), /1 ordem/);
+	const weird = fakeBinance({ "DELETE /api/v3/openOrders": () => ({ ok: true }) });
+	await assert.rejects(makeService(weird).service.cancelAll("BTC"), /inválida/);
+});
+
+test("cancelAll sem ordens abertas (-2011): erro claro, nada mais sai", async () => {
+	const b = fakeBinance({ "DELETE /api/v3/openOrders": () => Promise.reject(binanceError(-2011, "Unknown order sent.")) });
+	await assert.rejects(makeService(b).service.cancelAll("BTC"), /Não há ordens abertas/);
+	assert.equal(b.writes().length, 1);
+});
+
+test("cancelAll com resultado desconhecido: consulta; nenhuma aberta = ok; sobrou alguma = erro", async () => {
+	const ok = fakeBinance({ "DELETE /api/v3/openOrders": () => Promise.reject(unknownError()), "GET /api/v3/openOrders": () => [] });
+	assert.equal((await makeService(ok).service.cancelAll("BTC")).reconciled, true);
+	const left = fakeBinance({ "DELETE /api/v3/openOrders": () => Promise.reject(unknownError()), "GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }] });
+	await assert.rejects(makeService(left).service.cancelAll("BTC"), (e) => e.kind === "unknown" && /ainda há 1/.test(e.message));
+	assert.equal(left.writes().length, 1);
+});
+
+// ---------- boleta ----------
+
+test("ticket: devolve livro, limite por ordem e saldos; nada é escrito", async () => {
+	const b = fakeBinance();
+	const t = await makeService(b, { max: 750 }).service.ticket("btc");
+	assert.equal(t.symbol, "BTCUSDT");
+	assert.equal(t.bestAsk, 50001);
+	assert.equal(t.maxOrderUsdt, 750);
+	assert.deepEqual(t.balances.USDT, { free: 1000, locked: 0 });
+	assert.equal(b.writes().length, 0);
+});

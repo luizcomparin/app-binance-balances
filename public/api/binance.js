@@ -85,6 +85,14 @@ export const postTestOrder = (order, token) => tradingFetch("/trading/order/test
 // cria a ordem de verdade (order inclui clientOrderId, gerado pela boleta a cada confirmação)
 export const postOrder = (order, token) => tradingFetch("/trading/order", token, { method: "POST", body: order });
 
+// ordens abertas da conta de negociação no par: { env, symbol, orders, unresolved }
+export const fetchTradingOpenOrders = (asset, token) => tradingFetch(`/trading/open-orders/${encodeURIComponent(asset)}`, token);
+
+// cancela UMA ordem ({ symbol, orderId }) / TODAS as ordens abertas do par
+export const cancelTradingOrder = (order, token) => tradingFetch("/trading/order", token, { method: "DELETE", body: order });
+export const cancelAllTradingOrders = (asset, token) =>
+  tradingFetch(`/trading/open-orders/${encodeURIComponent(asset)}`, token, { method: "DELETE", body: {} });
+
 // ---- "Limpar cache" do topo: apaga o cache do server (a página recarrega em seguida) ----
 export async function clearServerCache() {
   const res = await fetch("/cache/clear", {

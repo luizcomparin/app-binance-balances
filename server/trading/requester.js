@@ -1,0 +1,148 @@
+// Núcleo do cliente HTTP da negociação, com as dependências recebidas (fetch, contexto, relógio): testável
+// sem rede e sem .env. A instância usada pelo app é montada em client.js.
+// Regras (todas cobertas por test/server/tradingRequester.test.js):
+//   - só as chamadas da lista fechada (isAllowedCall) saem; parâmetros só texto/número/booleano;
+//   - perto do limite de peso, ou depois de 429/418, RECUSA (não espera): ordem não fica em fila;
+//   - só repete depois de -1021 (relógio), quando a Binance com certeza recusou;
+//   - escrita com 5xx, -1007, timeout, falta de resposta ou resposta 200 ilegível = kind "unknown".
+import { binanceErrorMessage, classifyFailure, isAllowedCall } from "./guards.js";
+import { buildSignedQuery } from "./signing.js";
+import { TradingError } from "./errors.js";
+
+const PARAM_TYPES = new Set(["string", "number", "boolean"]);
+
+export function createTradingClient({
+	fetchImpl,
+	getContext,
+	now = () => Date.now(),
+	timeoutMs = 15000,
+	recvWindowMs = 5000,
+	weightSafe = 5000, // de 6000 por minuto (por IP)
+}) {
+	let usedWeight = 0;
+	let weightMinute = -1;
+	let pauseUntil = 0;
+	let timeOffset = 0;
+	let timeSynced = false;
+	const orderCounts = {}; // último X-MBX-ORDER-COUNT-* recebido (ex.: { "10S": 3, "1D": 12 })
+
+	const currentMinute = () => Math.floor(now() / 60000);
+
+	function checkLimits() {
+		if (pauseUntil > now()) {
+			const s = Math.ceil((pauseUntil - now()) / 1000);
+			throw new TradingError(`A Binance pediu para esperar: tente de novo em ${s} s.`, { status: 429 });
+		}
+		if (currentMinute() === weightMinute && usedWeight >= weightSafe) {
+			throw new TradingError("Limite de requisições do minuto quase no fim: aguarde alguns segundos.", { status: 429 });
+		}
+	}
+
+	function track(res) {
+		const weight = Number(res.headers.get("x-mbx-used-weight-1m"));
+		if (weight > 0) {
+			weightMinute = currentMinute();
+			usedWeight = weight;
+		}
+		for (const [name, value] of res.headers) {
+			const m = /^x-mbx-order-count-(\w+)$/i.exec(name);
+			if (m) orderCounts[m[1].toUpperCase()] = Number(value);
+		}
+		if (res.status === 429 || res.status === 418) {
+			const retryAfter = Number(res.headers.get("retry-after")) || 60;
+			pauseUntil = Math.max(pauseUntil, now() + retryAfter * 1000);
+		}
+	}
+
+	async function timedFetch(url, options) {
+		const ctrl = new AbortController();
+		const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+		try {
+			return await fetchImpl(url, { ...options, signal: ctrl.signal });
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	async function syncTime(ctx) {
+		const sentAt = now();
+		const { serverTime } = await send(ctx, "GET", "/api/v3/time", {}, false);
+		if (!Number.isFinite(Number(serverTime))) throw new TradingError("Resposta inválida da Binance ao sincronizar o relógio.");
+		timeOffset = Number(serverTime) - Math.round((sentAt + now()) / 2);
+		timeSynced = true;
+	}
+
+	async function send(ctx, method, pathname, params, signed, retried = false) {
+		let url = `${ctx.baseUrl}${pathname}`;
+		const headers = {};
+		if (signed) {
+			const query = buildSignedQuery({ ...params, recvWindow: recvWindowMs, timestamp: now() + timeOffset }, ctx.signer);
+			url += `?${query}`;
+			headers["X-MBX-APIKEY"] = ctx.apiKey;
+		} else if (Object.keys(params).length) {
+			url += `?${new URLSearchParams(params)}`;
+		}
+
+		const clientOrderId = params.newClientOrderId ?? params.origClientOrderId ?? null;
+		const writes = method !== "GET";
+		const unknownWrite = (message, extra = {}) =>
+			new TradingError(message, { status: 502, kind: "unknown", clientOrderId, ...extra });
+
+		let res;
+		try {
+			res = await timedFetch(url, { method, headers });
+		} catch {
+			if (writes) {
+				throw unknownWrite("Sem resposta da Binance: não dá para saber se a operação foi feita. Confira as ordens abertas antes de tentar de novo.", { status: 504 });
+			}
+			throw new TradingError("Sem resposta da Binance.", { status: 504, kind: "rejected" });
+		}
+		track(res);
+		const text = await res.text().catch(() => null);
+
+		if (res.ok) {
+			try {
+				return JSON.parse(text);
+			} catch {
+				if (writes) throw unknownWrite("A Binance respondeu algo ilegível: não dá para saber se a operação foi feita. Confira antes de tentar de novo.");
+				throw new TradingError("Resposta ilegível da Binance.", { status: 502, kind: "rejected" });
+			}
+		}
+
+		// -1021 (timestamp fora da janela): a Binance recusou com certeza, então ressincronizar e repetir UMA vez é seguro
+		if (signed && !retried && String(text).includes("-1021")) {
+			await syncTime(ctx);
+			return send(ctx, method, pathname, params, signed, true);
+		}
+		const kind = classifyFailure(res.status, text ?? "");
+		const { code, message } = binanceErrorMessage(text ?? "");
+		if (kind === "unknown" && writes) {
+			throw unknownWrite(`Resultado desconhecido (a Binance não confirmou): confira as ordens abertas antes de tentar de novo. ${message}`, { code });
+		}
+		throw new TradingError(message, { status: res.status === 429 || res.status === 418 ? 429 : 400, kind: "rejected", code, clientOrderId });
+	}
+
+	/** Chamada à Binance pela chave de negociação. signed=false para dados públicos do ambiente (ex.: exchangeInfo). */
+	async function request(method, pathname, params = {}, { signed = true } = {}) {
+		method = String(method).toUpperCase();
+		if (!isAllowedCall(method, pathname)) {
+			throw new TradingError(`Chamada não permitida para a negociação: ${method} ${pathname}`, { status: 403 });
+		}
+		for (const [k, v] of Object.entries(params)) {
+			if (!PARAM_TYPES.has(typeof v) || (typeof v === "number" && !Number.isFinite(v))) {
+				throw new TradingError(`Parâmetro inválido para a Binance: ${k}`, { status: 400 });
+			}
+		}
+		if (method !== "GET" && !signed) throw new TradingError("Escrita sem assinatura não é permitida.", { status: 403 });
+		const ctx = getContext();
+		if (ctx.error) throw new TradingError(ctx.error, { status: 409 });
+		if (signed && !ctx.configured) {
+			throw new TradingError("Chave de negociação não configurada (TRADING_API_KEY no .env).", { status: 409 });
+		}
+		checkLimits();
+		if (signed && !timeSynced) await syncTime(ctx);
+		return send(ctx, method, pathname, params, signed);
+	}
+
+	return { request, lastOrderCounts: () => ({ ...orderCounts }) };
+}

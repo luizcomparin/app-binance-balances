@@ -95,8 +95,10 @@ export function saveCoinalyzeKeyToEnv(key) {
 //   TRADING_API_KEY: API Key da chave de negociação.
 //   TRADING_PRIVATE_KEY_PATH: arquivo .pem da chave privada Ed25519 (recomendada) ou RSA; OU
 //   TRADING_API_SECRET: secret de uma chave HMAC (descontinuada pela Binance).
+//   TRADING_MAX_ORDER_USDT: valor máximo de UMA ordem em USDT (padrão 1000); o server recusa acima disso.
 export function getTradingSettings() {
 	return {
+		maxOrderUsdt: (process.env.TRADING_MAX_ORDER_USDT || "").trim(),
 		env: process.env.TRADING_ENV || "",
 		apiKey: (process.env.TRADING_API_KEY || "").trim(),
 		secret: (process.env.TRADING_API_SECRET || "").trim(),

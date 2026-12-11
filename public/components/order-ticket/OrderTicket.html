@@ -76,4 +76,21 @@
     <ul class="ot-messages" id="ot-result" aria-live="polite"></ul>
     <p class="ot-note">Enviar pede confirmação e cria a ordem de verdade no ambiente indicado no selo. "Validar" só testa (nada vai para o livro).</p>
   </form>
+
+  <!-- ordens abertas da conta de negociação no par (preenchido por OrderTicket.js) -->
+  <div class="ot-orders" id="ot-orders">
+    <div class="ot-orders-head">
+      <strong id="ot-orders-title">Ordens abertas</strong>
+      <button type="button" class="ghost ot-icon-btn" id="ot-orders-refresh" title="Buscar de novo as ordens abertas (e conferir uma ordem com resultado desconhecido)" aria-label="Atualizar ordens abertas">↻</button>
+      <span class="ot-spacer"></span>
+      <button type="button" class="ghost ot-cancel-all" id="ot-cancel-all" hidden title="Cancela TODAS as ordens abertas deste par na conta de negociação, inclusive as feitas fora do app (pede um segundo clique)">Cancelar todas</button>
+    </div>
+    <p class="ot-unresolved" id="ot-unresolved" hidden></p>
+    <div class="ot-orders-scroll">
+      <table class="ot-orders-table">
+        <tbody id="ot-orders-body"></tbody>
+      </table>
+    </div>
+    <ul class="ot-messages" id="ot-orders-result" aria-live="polite"></ul>
+  </div>
 </section>

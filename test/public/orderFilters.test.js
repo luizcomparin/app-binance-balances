@@ -106,3 +106,11 @@ test("validateOrder: avisa ordem que usa mais da metade do saldo", () => {
 	assert.match(validateOrder({ side: "SELL", type: "LIMIT", price: "50000", quantity: "0.08" }, FILTERS, CTX).warnings.join(), /usa 80,0% do saldo da moeda/);
 	assert.ok(!validateOrder({ side: "SELL", type: "LIMIT", price: "50000", quantity: "0.05" }, FILTERS, CTX).warnings.join().includes("do saldo"));
 });
+
+test("validateOrder: limite por ordem do app (maxNotional) vale para limite e mercado", () => {
+	const ctx = { ...CTX, maxNotional: 100 };
+	assert.match(validateOrder({ side: "BUY", type: "LIMIT", price: "50000", quantity: "0.003" }, FILTERS, ctx).errors.join(), /limite por ordem configurado \(100 USDT\)/);
+	assert.match(validateOrder({ side: "BUY", type: "MARKET", quoteQty: "150" }, FILTERS, ctx).errors.join(), /limite por ordem/);
+	assert.match(validateOrder({ side: "SELL", type: "MARKET", quantity: "0.003" }, FILTERS, ctx).errors.join(), /limite por ordem/);
+	assert.deepEqual(validateOrder({ side: "BUY", type: "LIMIT", price: "50000", quantity: "0.001" }, FILTERS, ctx).errors, []);
+});

@@ -8,6 +8,7 @@ import {
 	isAllowedHost,
 	isAllowedOrigin,
 	normalizeOrderInput,
+	parseMaxOrderUsdt,
 	parseTradingEnv,
 	tokensMatch,
 } from "../../server/trading/guards.js";
@@ -111,4 +112,13 @@ test("normalizeOrderInput: recusa entradas inválidas", () => {
 	assert.match(normalizeOrderInput({ ...base, price: "0" }).error, /Preço/);
 	assert.match(normalizeOrderInput({ ...base, clientOrderId: "x&signature=1" }).error, /Identificador/);
 	assert.equal(normalizeOrderInput({ ...base, clientOrderId: "app-abcdef123" }).params.newClientOrderId, "app-abcdef123");
+});
+
+test("parseMaxOrderUsdt: vazio = 1000; inválido é erro (nunca 'sem limite')", () => {
+	assert.deepEqual(parseMaxOrderUsdt(""), { value: 1000 });
+	assert.deepEqual(parseMaxOrderUsdt(undefined), { value: 1000 });
+	assert.deepEqual(parseMaxOrderUsdt(" 250.5 "), { value: 250.5 });
+	for (const bad of ["0", "-5", "abc", "1e9", "Infinity", "100 USDT", "1,5"]) {
+		assert.match(parseMaxOrderUsdt(bad).error, /TRADING_MAX_ORDER_USDT/, bad);
+	}
 });

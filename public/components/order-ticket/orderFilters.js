@@ -63,7 +63,7 @@ const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
  * Valida a ordem da boleta.
  *   input: { side: "BUY"|"SELL", type: "LIMIT"|"MARKET"|"STOP_LOSS_LIMIT"|"LIMIT_MAKER",
  *            price?, stopPrice?, quantity?, quoteQty? } (números ou textos)
- *   f: parseFilters(...); ctx: { refPrice, bestBid?, bestAsk?, baseFree, quoteFree }
+ *   f: parseFilters(...); ctx: { refPrice, bestBid?, bestAsk?, baseFree, quoteFree, maxNotional? }
  *   (bestBid/bestAsk: melhores ofertas do livro; sem elas, o "executa na hora" usa o último preço)
  * Devolve { order, notional, errors, warnings }. order vem no formato da rota /trading/order/test
  * (preço e quantidade já arredondados para os passos), ou null se houver erro.
@@ -132,6 +132,8 @@ export function validateOrder(input, f, ctx) {
 		const maxApplies = !isMarket || f.applyMaxToMarket;
 		if (minApplies && f.minNotional && notional < f.minNotional) errors.push(`Valor da ordem abaixo do mínimo do par (${f.minNotional} USDT).`);
 		if (maxApplies && f.maxNotional && notional > f.maxNotional) errors.push(`Valor da ordem acima do máximo do par (${f.maxNotional} USDT).`);
+		// limite do app (TRADING_MAX_ORDER_USDT): vale para todo tipo de ordem
+		if (ctx.maxNotional && notional > ctx.maxNotional) errors.push(`Valor da ordem acima do limite por ordem configurado (${ctx.maxNotional} USDT).`);
 	}
 
 	// saldo disponível (e aviso de ordem grande: mais da metade do saldo)

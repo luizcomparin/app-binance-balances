@@ -17,6 +17,20 @@ export function parseTradingEnv(value) {
 	return { error: `TRADING_ENV inválido ("${value}"): use testnet.` };
 }
 
+// ---- Limite por ordem (TRADING_MAX_ORDER_USDT) ----
+export const DEFAULT_MAX_ORDER_USDT = 1000;
+
+/** Vazio = padrão (1000 USDT). Qualquer coisa que não seja um número positivo é erro (nunca "sem limite"). */
+export function parseMaxOrderUsdt(value) {
+	const text = String(value ?? "").trim();
+	if (!text) return { value: DEFAULT_MAX_ORDER_USDT };
+	const n = Number(text);
+	if (!/^\d+(\.\d+)?$/.test(text) || !(n > 0)) {
+		return { error: `TRADING_MAX_ORDER_USDT inválido ("${value}"): use um valor positivo em USDT, ex.: 1000.` };
+	}
+	return { value: n };
+}
+
 // ---- Lista fechada de chamadas à Binance que a negociação pode fazer ----
 // Qualquer outro caminho (saque, transferência, margem, futuros...) é recusado no próprio cliente.
 const ALLOWED_CALLS = new Set([

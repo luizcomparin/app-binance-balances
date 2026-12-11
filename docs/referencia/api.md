@@ -46,6 +46,9 @@ Todas as rotas estão em `server/routes.js`. Do lado da página, as funções co
 | `GET /trading/ticket/:asset` | `buildTicketContext` | — | — | `exchangeInfo` 10 min |
 | `POST /trading/order/test` | `testOrder` | `postTestOrder` | OrderTicket | — |
 | `POST /trading/order` | `placeOrder` | `postOrder` | OrderTicket | — |
+| `DELETE /trading/order` | `cancelOrder` | `cancelTradingOrder` | OrderTicket | — |
+| `GET /trading/open-orders/:asset` | `listOpenOrders` | `fetchTradingOpenOrders` | OrderTicket | — |
+| `DELETE /trading/open-orders/:asset` | `cancelAllOrders` | `cancelAllTradingOrders` | OrderTicket | — |
 
 ## Detalhes
 
@@ -77,7 +80,15 @@ Ver [negociacao.md](../funcionalidades/negociacao.md). Todas passam por `localDa
 - `POST /trading/mode` corpo `{ enabled: boolean }`. Ligar testa a chave (`GET /api/v3/account`, exige `canTrade`). Resposta: o status.
 - `GET /trading/ticket/:asset` (modo ligado) → `{ env, symbol, status, baseAsset, quoteAsset, orderTypes, filters, price, canTrade, balances }`, com os dados do ambiente de negociação (testnet).
 - `POST /trading/order/test` (modo ligado) corpo `{ symbol, side, type, quantity?, quoteOrderQty?, price?, stopPrice?, clientOrderId? }` (formato validado por `normalizeOrderInput`) → `{ ok, env, order, commission, orderCounts }`. Não cria ordem.
-- `POST /trading/order` (modo ligado) mesmo corpo, com `clientOrderId` **obrigatório** (`app-…`) → `{ ok, env, order, reconciled, orderCounts }`, onde `order` é a resposta FULL da Binance (`status`, `orderId`, `executedQty`, `cummulativeQuoteQty`, `fills`). **Cria a ordem.** Nunca reenvia: em resultado desconhecido, consulta por `origClientOrderId` (`reconciled: true` se achar) ou responde `502` com `kind: "unknown"`.
+- `POST /trading/order` (modo ligado): mesmo corpo, com `clientOrderId` **obrigatório** (`app-…`).
+  - **Cria a ordem.** Antes, o server **revalida** com filtros, preço, livro, saldo, status do par e `TRADING_MAX_ORDER_USDT`. Valor fora do passo é recusado.
+  - Uma escrita por vez (409 se houver outra) e 409 se houver uma ordem com resultado desconhecido não esclarecida.
+  - Resposta: `{ ok, env, order, reconciled, orderCounts }`, onde `order` é a resposta FULL da Binance (`status`, `orderId`, `executedQty`, `cummulativeQuoteQty`, `fills`), conferida com o enviado.
+  - Nunca reenvia: em resultado desconhecido, consulta por `origClientOrderId` (`reconciled: true` se achar). Senão, responde `502` com `kind: "unknown"` e trava novas ordens.
+- `GET /trading/open-orders/:asset` (modo ligado) → `{ env, symbol, orders: [{ orderId, clientOrderId, fromApp, symbol, side, type, status, price, stopPrice, origQty, executedQty, time }], unresolved }`. Também tenta esclarecer a ordem travada.
+- `DELETE /trading/order` (modo ligado) corpo `{ symbol, orderId }` → `{ ok, env, order, reconciled }`. Confere par, `orderId` e status `CANCELED`.
+- `DELETE /trading/open-orders/:asset` (modo ligado) corpo `{}` → `{ ok, env, canceled, reconciled }`. Confere cada item. Sem ordens → 409.
+- `GET /trading/status` também traz `maxOrderUsdt` e `unresolved` (`{ symbol, clientOrderId, reason }` ou `null`). `GET /trading/ticket/:asset` também traz `maxOrderUsdt`.
 - A resposta de `GET /trading/ticket/:asset` também traz `bestBid` e `bestAsk` (`bookTicker`).
 
 ### `GET /raw`
