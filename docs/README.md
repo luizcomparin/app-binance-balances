@@ -106,7 +106,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [sinais/calibracao.md](sinais/calibracao.md): varredura histórica que embasou a regra do placar; o que ficou em aberto.
 
 **Outros**
-- [decisoes.md](decisoes.md) · [debitos-tecnicos.md](debitos-tecnicos.md) · [backlog/ideias-futuras.md](backlog/ideias-futuras.md) · [backlog/tempo-real.md](backlog/tempo-real.md) (plano e progresso do tempo real) · [historico/analise-2026-11-18.md](historico/analise-2026-11-18.md) (desatualizado)
+- [decisoes.md](decisoes.md) · [debitos-tecnicos.md](debitos-tecnicos.md) · [backlog/ideias-futuras.md](backlog/ideias-futuras.md) · [backlog/tempo-real.md](backlog/tempo-real.md) (plano e progresso do tempo real) · [backlog/negociacao-spot.md](backlog/negociacao-spot.md) (plano de negociação Spot) · [backlog/subcontas.md](backlog/subcontas.md) (plano de subcontas) · [historico/analise-2026-11-18.md](historico/analise-2026-11-18.md) (desatualizado)
 
 ## Arquivo → doc
 

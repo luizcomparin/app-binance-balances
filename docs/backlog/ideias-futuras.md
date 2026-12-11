@@ -4,6 +4,8 @@ Funcionalidades já avaliadas e ainda não implementadas.
 
 O plano do **tempo real** (fases e progresso) fica em [tempo-real.md](tempo-real.md).
 
+O plano de **negociar pelo app** (criar e cancelar ordens Spot reais, com foco em segurança) fica em [negociacao-spot.md](negociacao-spot.md), e o das **subcontas** (Acumulação + Trade) em [subcontas.md](subcontas.md).
+
 As ideias dos **sinais de compra e venda** (varredura de ativos, backtest, sinais candidatos) ficam na documentação própria: [sinais/planejamento.md](../sinais/planejamento.md).
 
 ## Liquidez real no livro de ofertas (paredes de ordens)
