@@ -12,7 +12,7 @@
 import { CHANNEL_DEFAULT, CHANNEL_WIDTHS, normalizeChannelStyle } from "./channel.js";
 import { HLINE_DEFAULT, HLINE_FONT_SIZES, HLINE_TEXT_MAX, HLINE_WIDTHS, normalizeHlineStyle } from "./horizontalLine.js";
 import { MEASURE_DEFAULT, MEASURE_FONT_SIZES, normalizeMeasureStyle } from "./measureTool.js";
-import { ORDER_AVG_DEFAULT, ORDER_AVG_FONT_SIZES, ORDER_AVG_WIDTHS, normalizeOrderAvgStyle } from "./orderAverage.js";
+import { ORDER_AVG_DEFAULT, ORDER_AVG_FONT_SIZES, ORDER_AVG_LABEL_POSITIONS, ORDER_AVG_WIDTHS, normalizeOrderAvgStyle } from "./orderAverage.js";
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
 import { POSITION_ACCOUNT_MAX, POSITION_DEFAULT, POSITION_FONT_SIZES, POSITION_QTY_DECIMALS, normalizePositionStyle } from "./position.js";
 import { RECT_DEFAULT, RECT_FONT_SIZES, RECT_TEXT_MAX, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
@@ -190,6 +190,8 @@ export const DRAWING_STYLES = {
       { kind: "check", k: "showCount", label: "Número de ordens", title: "Quantas ordens entraram na média" },
       { kind: "check", k: "showTotal", label: "Valor total", title: "Soma dos valores das ordens, na moeda de cotação do gráfico (USDT; BRL no USDT/BRL)" },
       { kind: "select", k: "fontSize", label: "Tamanho", title: "Tamanho do texto das etiquetas", options: ORDER_AVG_FONT_SIZES.map(px) },
+      { kind: "select", k: "buyLabelPos", label: "Posição (compras)", title: "Onde fica o texto da média das compras (Automática: acima ou abaixo da linha, ou ao lado se o período for estreito)", options: ORDER_AVG_LABEL_POSITIONS },
+      { kind: "select", k: "sellLabelPos", label: "Posição (vendas)", title: "Onde fica o texto da média das vendas (Automática: acima ou abaixo da linha, ou ao lado se o período for estreito)", options: ORDER_AVG_LABEL_POSITIONS },
       { kind: "section", label: "Período" },
       { kind: "check", k: "fill", label: "Colorir o fundo", title: "Preenche a área do período" },
       { kind: "color", k: "fillColor", label: "Cor", title: "Cor do fundo e das pontas do período" },

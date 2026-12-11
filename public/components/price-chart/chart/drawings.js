@@ -408,7 +408,7 @@ export function createDrawings(chart, handlers) {
           const text = orderAvgText(l.side, l, style, (v) => format.format(v), asset ? quoteOf(asset) : "");
           // a média de cima tem a etiqueta acima da linha, a de baixo abaixo (não se cobrem)
           const above = lines.length < 2 || l.y === topY;
-          return { text, color: l.color, place: orderAvgLabelPlace(x1, x2, l.y, textWidth(text, style.fontSize), pane.width, above, style.fontSize, style.width) };
+          return { text, color: l.color, place: orderAvgLabelPlace(x1, x2, l.y, textWidth(text, style.fontSize), pane.width, above, style.fontSize, style.width, l.side === "BUY" ? style.buyLabelPos : style.sellLabelPos) };
         });
         const empty = lines.length ? null : orderAvgEmptyText(style);
         if (empty) {

@@ -93,3 +93,26 @@ test("orderAvgLabelPlace: período estreito = ao lado (direita; sem espaço, esq
   // sem espaço em lugar nenhum: centralizada no período mesmo assim
   assert.equal(orderAvgLabelPlace(40, 60, 200, 100, 100, true, 12).align, "center");
 });
+
+test("normalizeOrderAvgStyle: posição das etiquetas de compras e vendas", () => {
+  const s = normalizeOrderAvgStyle({ buyLabelPos: "below", sellLabelPos: "left" });
+  assert.equal(s.buyLabelPos, "below");
+  assert.equal(s.sellLabelPos, "left");
+  assert.equal(normalizeOrderAvgStyle({ buyLabelPos: "meio" }).buyLabelPos, "auto");
+});
+
+test("orderAvgLabelPlace: posição escolhida vale mesmo sem caber ou com espaço", () => {
+  // período largo, mas pedida à direita/esquerda: fica ao lado, na altura da linha
+  const right = orderAvgLabelPlace(100, 400, 200, 100, 800, true, 12, 2, "right");
+  assert.deepEqual([right.align, right.baseline, right.y], ["left", "middle", 200]);
+  assert.ok(right.x > 400);
+  const left = orderAvgLabelPlace(100, 400, 200, 100, 800, true, 12, 2, "left");
+  assert.equal(left.align, "right");
+  assert.ok(left.x < 100);
+  // período estreito, mas pedida abaixo: centralizada no período, abaixo da linha (above é ignorado)
+  const below = orderAvgLabelPlace(100, 120, 200, 100, 800, true, 12, 2, "below");
+  assert.deepEqual([below.align, below.x, below.baseline], ["center", 110, "top"]);
+  assert.ok(below.y > 200);
+  const above = orderAvgLabelPlace(100, 400, 200, 100, 800, false, 12, 2, "above");
+  assert.equal(above.baseline, "bottom");
+});

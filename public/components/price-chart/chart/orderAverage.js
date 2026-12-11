@@ -16,6 +16,8 @@ export const ORDER_AVG_DEFAULT = {
   showPrice: true,
   showCount: true,
   showTotal: true,
+  buyLabelPos: "auto",
+  sellLabelPos: "auto",
   fontSize: 12,
   fill: true,
   fillColor: "#2962ff",
@@ -24,6 +26,15 @@ export const ORDER_AVG_DEFAULT = {
 
 export const ORDER_AVG_WIDTHS = [1, 2, 3, 4];
 export const ORDER_AVG_FONT_SIZES = [10, 11, 12, 14, 16];
+// posição da etiqueta de cada média: automática, acima/abaixo da linha (centralizada no período) ou ao lado do período
+export const ORDER_AVG_LABEL_POSITIONS = [
+  ["auto", "Automática"],
+  ["above", "Acima da linha"],
+  ["below", "Abaixo da linha"],
+  ["right", "À direita do período"],
+  ["left", "À esquerda do período"],
+];
+const LABEL_POSITIONS = ORDER_AVG_LABEL_POSITIONS.map(([k]) => k);
 const DASH = { solid: [], dashed: [6, 4], dotted: [2, 3] };
 const PAD = 6; // px entre a etiqueta e a ponta do período
 const GAP = 3; // px entre a etiqueta e a linha
@@ -58,6 +69,8 @@ export function normalizeOrderAvgStyle(raw) {
     showPrice: bool("showPrice"),
     showCount: bool("showCount"),
     showTotal: bool("showTotal"),
+    buyLabelPos: LABEL_POSITIONS.includes(s.buyLabelPos) ? s.buyLabelPos : d.buyLabelPos,
+    sellLabelPos: LABEL_POSITIONS.includes(s.sellLabelPos) ? s.sellLabelPos : d.sellLabelPos,
     fontSize: ORDER_AVG_FONT_SIZES.includes(Number(s.fontSize)) ? Number(s.fontSize) : d.fontSize,
     fill: bool("fill"),
     fillColor: color("fillColor"),
@@ -102,25 +115,35 @@ export const textWidth = (text, fontSize) => text.length * fontSize * 0.6;
 
 /**
  * Onde fica a etiqueta de uma linha que vai de x1 a x2 (x1 <= x2) na altura y, em px de mídia.
- * Cabe dentro do período: centralizada sobre a linha. Não cabe: ao lado, à direita da ponta do fim ou, sem espaço
- * ali, à esquerda do início; sem espaço nos dois lados, centralizada mesmo assim (o canvas corta).
- * above: acima da linha (senão, abaixo). Devolve { x, y, align, baseline, box } (box = polígono do fundo).
+ * pos = posição escolhida (ORDER_AVG_LABEL_POSITIONS):
+ *   "auto": cabe dentro do período = centralizada, acima da linha (above) ou abaixo; não cabe = ao lado, à direita da
+ *   ponta do fim ou, sem espaço ali, à esquerda do início; sem espaço nos dois lados, centralizada mesmo assim;
+ *   "above"/"below": centralizada no período, acima/abaixo da linha, mesmo sem caber (o canvas corta);
+ *   "right"/"left": ao lado do período, depois da ponta do fim / antes da do início, na altura da linha.
+ * Devolve { x, y, align, baseline, box } (box = polígono do fundo).
  */
-export function orderAvgLabelPlace(x1, x2, y, w, paneWidth, above, fontSize, lineWidth = 2) {
+export function orderAvgLabelPlace(x1, x2, y, w, paneWidth, above, fontSize, lineWidth = 2, pos = "auto") {
   let x;
   let align;
-  if (x2 - x1 >= w + 2 * PAD) [x, align] = [(x1 + x2) / 2, "center"];
-  else if (x2 + PAD + w <= paneWidth) [x, align] = [x2 + PAD, "left"];
-  else if (x1 - PAD - w >= 0) [x, align] = [x1 - PAD, "right"];
-  else [x, align] = [(x1 + x2) / 2, "center"];
+  const center = [(x1 + x2) / 2, "center"];
+  const right = [x2 + PAD, "left"];
+  const left = [x1 - PAD, "right"];
+  if (pos === "above" || pos === "below") [x, align] = center;
+  else if (pos === "right") [x, align] = right;
+  else if (pos === "left") [x, align] = left;
+  else if (x2 - x1 >= w + 2 * PAD) [x, align] = center;
+  else if (x2 + PAD + w <= paneWidth) [x, align] = right;
+  else if (x1 - PAD - w >= 0) [x, align] = left;
+  else [x, align] = center;
+  if (pos === "above" || pos === "below") above = pos === "above";
   // ao lado do período a etiqueta fica centrada na altura da linha (não há linha embaixo dela)
   const beside = align !== "center";
   const off = lineWidth / 2 + GAP + BOX_PAD;
   const ty = beside ? y : above ? y - off : y + off;
   const baseline = beside ? "middle" : above ? "bottom" : "top";
-  const left = { left: x, center: x - w / 2, right: x - w }[align];
+  const boxLeft = { left: x, center: x - w / 2, right: x - w }[align];
   const top = { middle: ty - fontSize / 2, bottom: ty - fontSize, top: ty }[baseline];
-  const [l, r, t, b] = [left - BOX_PAD, left + w + BOX_PAD, top - BOX_PAD, top + fontSize + BOX_PAD];
+  const [l, r, t, b] = [boxLeft - BOX_PAD, boxLeft + w + BOX_PAD, top - BOX_PAD, top + fontSize + BOX_PAD];
   return { x, y: ty, align, baseline, box: [{ x: l, y: t }, { x: r, y: t }, { x: r, y: b }, { x: l, y: b }] };
 }
 
