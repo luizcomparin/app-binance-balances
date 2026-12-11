@@ -164,3 +164,10 @@ test("guarda a contagem de ordens dos cabeçalhos X-MBX-ORDER-COUNT-*", async ()
 	await c.request("POST", "/api/v3/order", ORDER);
 	assert.deepEqual(c.lastOrderCounts(), { "10S": 3, "1D": 12 });
 });
+
+test("corpo da resposta que nunca termina (cabeçalhos chegam, corpo trava): estoura o prazo; escrita = desconhecido", async () => {
+	const stalled = () => new Response(new ReadableStream({ start() {} }), { status: 200 }); // corpo que nunca fecha
+	const c = makeClient(() => stalled(), { timeoutMs: 30 });
+	await assert.rejects(c.request("POST", "/api/v3/order", ORDER), (e) => e.kind === "unknown" && e.status === 504);
+	await assert.rejects(c.request("GET", "/api/v3/account"), (e) => e.kind === "rejected" && e.status === 504);
+});

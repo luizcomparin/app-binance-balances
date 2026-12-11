@@ -72,6 +72,9 @@ storage: []
 - Recarrega ao abrir a boleta, ao trocar de moeda, depois de enviar e de cancelar, e no ↻.
 - **Ao trocar de moeda, a lista do par anterior sai da tela na hora.** O título mostra "(carregando…)" até chegar a do par novo, que é buscada mesmo que a boleta falhe.
 - **"Cancelar todas" age só sobre o par da lista que está na tela** (`cancelAllTarget`). Lista não carregada, vazia ou com ordem de outro par = erro, sem cancelar nada.
+  - A página manda os IDs das ordens que você viu (`expectedOrderIds`). O server confere que são **exatamente** as abertas agora e, se a lista mudou (ordem nova, executada…), recusa com 409, **sem cancelar nada**.
+- A lista é buscada ao ligar o modo **mesmo que a boleta falhe**, para as ordens sempre aparecerem para cancelar. Ela distingue "carregando", "indisponível (erro)" e "nenhuma ordem".
+- **Eventos da conta não atrapalham uma ação em curso:** a releitura que eles disparam espera a confirmação de ordem ser fechada e um botão de cancelar "armado" desarmar.
 - **Cancelar** (uma) e **Cancelar todas** (só aparece com ordens) pedem **dois cliques**.
   - O primeiro "arma" o botão ("Confirmar?" / "Confirmar: cancelar N?"), que desarma sozinho em 4 s.
   - Durante o cancelamento, todos os botões de cancelar ficam travados.
@@ -93,6 +96,10 @@ storage: []
   - "conectando a conta…" (âmbar);
   - "sem tempo real da conta" (vermelho, com o motivo no `title`): nesse caso, use o ↻.
 - **Reconexão sem perder nada:** a cada (re)inscrição o server manda `resync`, e a página recarrega tudo (eventos do intervalo não chegam). Evento com formato inesperado vira `invalid`: recarrega e mostra um aviso na atividade.
+- **Canal recusado pelo server** (`core/trading.js`):
+  - a página relê o status e reabre o canal com espera crescente (2 s, 4 s…);
+  - depois de **3 falhas seguidas**, para e mostra "sem tempo real da conta" com o motivo. Nunca fica num laço reabrindo.
+- **Falha ao ler o status** não é tratada como "Somente leitura": o interruptor mantém o **último estado conhecido** com um contorno tracejado vermelho e o erro no `title`.
 - A **conta principal** (Acumulação) continua com o *polling* do [tempo real](tempo-real.md): a chave dela é só leitura, por decisão.
 
 ## Configuração (`.env`)

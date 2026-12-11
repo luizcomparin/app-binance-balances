@@ -97,8 +97,9 @@ export const cancelTradingOrder = (order, token) => tradingFetch("/trading/order
 // a pessoa conferiu a ordem travada (resultado desconhecido / resposta que não confere): libera novas ordens
 export const ackUnresolvedOrder = (clientOrderId, token) => tradingFetch("/trading/unresolved/ack", token, { method: "POST", body: { clientOrderId } });
 
-export const cancelAllTradingOrders = (asset, token) =>
-  tradingFetch(`/trading/open-orders/${encodeURIComponent(asset)}`, token, { method: "DELETE", body: {} });
+// expectedOrderIds: as ordens que a pessoa viu na lista (o server confere antes de cancelar)
+export const cancelAllTradingOrders = (asset, expectedOrderIds, token) =>
+  tradingFetch(`/trading/open-orders/${encodeURIComponent(asset)}`, token, { method: "DELETE", body: { expectedOrderIds } });
 
 // ---- "Limpar cache" do topo: apaga o cache do server (a página recarrega em seguida) ----
 export async function clearServerCache() {

@@ -54,11 +54,24 @@ export function createTradingClient({
 		}
 	}
 
+	// Requisição + leitura do CORPO, tudo dentro do mesmo prazo: uma resposta que manda os cabeçalhos e trava no corpo
+	// também estoura o tempo (senão a operação nunca terminaria e travaria todas as seguintes). Devolve { res, text }.
 	async function timedFetch(url, options) {
 		const ctrl = new AbortController();
-		const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+		let timer;
+		const timeout = new Promise((_, reject) => {
+			timer = setTimeout(() => {
+				ctrl.abort();
+				reject(new Error("timeout"));
+			}, timeoutMs);
+		});
+		const work = (async () => {
+			const res = await fetchImpl(url, { ...options, signal: ctrl.signal });
+			return { res, text: await res.text() };
+		})();
+		work.catch(() => {}); // se o prazo vencer antes, a rejeição tardia não fica "sem tratamento"
 		try {
-			return await fetchImpl(url, { ...options, signal: ctrl.signal });
+			return await Promise.race([work, timeout]);
 		} finally {
 			clearTimeout(timer);
 		}
@@ -89,8 +102,9 @@ export function createTradingClient({
 			new TradingError(message, { status: 502, kind: "unknown", clientOrderId, ...extra });
 
 		let res;
+		let text;
 		try {
-			res = await timedFetch(url, { method, headers });
+			({ res, text } = await timedFetch(url, { method, headers }));
 		} catch {
 			if (writes) {
 				throw unknownWrite("Sem resposta da Binance: não dá para saber se a operação foi feita. Confira as ordens abertas antes de tentar de novo.", { status: 504 });
@@ -98,7 +112,6 @@ export function createTradingClient({
 			throw new TradingError("Sem resposta da Binance.", { status: 504, kind: "rejected" });
 		}
 		track(res);
-		const text = await res.text().catch(() => null);
 
 		if (res.ok) {
 			try {

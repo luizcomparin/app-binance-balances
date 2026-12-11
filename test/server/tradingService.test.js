@@ -87,6 +87,7 @@ function makeService(b, { enabled = true, max = 1000, now = () => 0, env = "test
 	return { service, isOn: () => on };
 }
 
+const ALL_FOR_DISABLED = { expectedOrderIds: ["1"] };
 const LIMIT_BUY = { symbol: "BTCUSDT", side: "BUY", type: "LIMIT", price: "49000.00", quantity: "0.00100", clientOrderId: "app-test0001" };
 
 // ---------- modo ----------
@@ -100,7 +101,7 @@ test("modo desligado: nenhuma operação passa e nada sai para a Binance", async
 		() => service.placeOrder(LIMIT_BUY),
 		() => service.openOrders("BTC"),
 		() => service.cancelOrder({ symbol: "BTCUSDT", orderId: "1" }),
-		() => service.cancelAll("BTC"),
+		() => service.cancelAll("BTC", ALL_FOR_DISABLED),
 	]) {
 		await assert.rejects(op(), (e) => e.status === 403 && /Somente leitura/.test(e.message));
 	}
@@ -371,33 +372,146 @@ test("cancelOrder com resultado desconhecido: consulta; CANCELED = ok, outro sta
 	assert.equal(stillOpen.writes().length, 1);
 });
 
+// GET openOrders falso: antes do DELETE devolve as ordens abertas; depois, as que sobraram (padrão: nenhuma)
+const openBefore = (ids, after = []) => {
+	let deleted = false;
+	return {
+		get: () => (deleted ? after : ids).map((id) => ({ symbol: "BTCUSDT", orderId: id })),
+		markDeleted: () => (deleted = true),
+	};
+};
+const ALL = { expectedOrderIds: ["1"] };
+
 test("cancelAll: confere cada ordem cancelada; uma sem CANCELED = erro", async () => {
 	const b = fakeBinance({
+		"GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }],
 		"DELETE /api/v3/openOrders": (p) => [
 			{ symbol: p.symbol, orderId: 1, status: "CANCELED" },
 			{ symbol: p.symbol, orderListId: 3, listOrderStatus: "ALL_DONE" },
 		],
 	});
-	assert.equal((await makeService(b).service.cancelAll("BTC")).canceled, 2);
+	assert.equal((await makeService(b).service.cancelAll("BTC", ALL)).canceled, 2);
 	assert.equal(b.writes().length, 1);
-	const partial = fakeBinance({ "DELETE /api/v3/openOrders": (p) => [{ symbol: p.symbol, orderId: 1, status: "CANCELED" }, { symbol: p.symbol, orderId: 2, status: "NEW" }] });
-	await assert.rejects(makeService(partial).service.cancelAll("BTC"), /1 ordem/);
-	const weird = fakeBinance({ "DELETE /api/v3/openOrders": () => ({ ok: true }) });
-	await assert.rejects(makeService(weird).service.cancelAll("BTC"), /inválida/);
+	const partial = fakeBinance({
+		"GET /api/v3/openOrders": () => [1, 2].map((id) => ({ symbol: "BTCUSDT", orderId: id })),
+		"DELETE /api/v3/openOrders": (p) => [{ symbol: p.symbol, orderId: 1, status: "CANCELED" }, { symbol: p.symbol, orderId: 2, status: "NEW" }],
+	});
+	await assert.rejects(makeService(partial).service.cancelAll("BTC", { expectedOrderIds: ["1", "2"] }), /1 ordem/);
+	const weird = fakeBinance({ "GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }], "DELETE /api/v3/openOrders": () => ({ ok: true }) });
+	await assert.rejects(makeService(weird).service.cancelAll("BTC", ALL), /inválida/);
+});
+
+test("cancelAll: sem a lista vista (expectedOrderIds) = erro, nada sai", async () => {
+	const b = fakeBinance({ "GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }] });
+	const { service } = makeService(b);
+	for (const body of [undefined, {}, { expectedOrderIds: [] }, { expectedOrderIds: ["1; DROP"] }, { expectedOrderIds: "1" }]) {
+		await assert.rejects(service.cancelAll("BTC", body), /expectedOrderIds/, JSON.stringify(body));
+	}
+	assert.equal(b.writes().length, 0);
+});
+
+test("cancelAll: a lista mudou desde a confirmação (ordem nova ou a menos) = recusa SEM cancelar", async () => {
+	for (const [open, seen] of [
+		[["1", "2"], ["1"]], // chegou uma ordem nova
+		[["1"], ["1", "2"]], // uma foi executada/cancelada
+		[["1", "3"], ["1", "2"]], // trocou
+	]) {
+		const b = fakeBinance({ "GET /api/v3/openOrders": () => open.map((id) => ({ symbol: "BTCUSDT", orderId: Number(id) })) });
+		await assert.rejects(makeService(b).service.cancelAll("BTC", { expectedOrderIds: seen }), (e) => e.status === 409 && /mudou/.test(e.message));
+		assert.equal(b.writes().length, 0, JSON.stringify({ open, seen }));
+	}
 });
 
 test("cancelAll sem ordens abertas (-2011): erro claro, nada mais sai", async () => {
-	const b = fakeBinance({ "DELETE /api/v3/openOrders": () => Promise.reject(binanceError(-2011, "Unknown order sent.")) });
-	await assert.rejects(makeService(b).service.cancelAll("BTC"), /Não há ordens abertas/);
+	const b = fakeBinance({
+		"GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }],
+		"DELETE /api/v3/openOrders": () => Promise.reject(binanceError(-2011, "Unknown order sent.")),
+	});
+	await assert.rejects(makeService(b).service.cancelAll("BTC", ALL), /Não há ordens abertas/);
 	assert.equal(b.writes().length, 1);
 });
 
 test("cancelAll com resultado desconhecido: consulta; nenhuma aberta = ok; sobrou alguma = erro", async () => {
-	const ok = fakeBinance({ "DELETE /api/v3/openOrders": () => Promise.reject(unknownError()), "GET /api/v3/openOrders": () => [] });
-	assert.equal((await makeService(ok).service.cancelAll("BTC")).reconciled, true);
-	const left = fakeBinance({ "DELETE /api/v3/openOrders": () => Promise.reject(unknownError()), "GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }] });
-	await assert.rejects(makeService(left).service.cancelAll("BTC"), (e) => e.kind === "unknown" && /ainda há 1/.test(e.message));
+	const okList = openBefore([1], []);
+	const ok = fakeBinance({
+		"GET /api/v3/openOrders": okList.get,
+		"DELETE /api/v3/openOrders": () => (okList.markDeleted(), Promise.reject(unknownError())),
+	});
+	assert.equal((await makeService(ok).service.cancelAll("BTC", ALL)).reconciled, true);
+	const leftList = openBefore([1], [1]);
+	const left = fakeBinance({
+		"GET /api/v3/openOrders": leftList.get,
+		"DELETE /api/v3/openOrders": () => (leftList.markDeleted(), Promise.reject(unknownError())),
+	});
+	await assert.rejects(makeService(left).service.cancelAll("BTC", ALL), (e) => e.kind === "unknown" && /ainda há 1/.test(e.message));
 	assert.equal(left.writes().length, 1);
+});
+
+// ---------- trava: corridas entre a consulta automática e outras ações ----------
+
+test("consulta lenta da trava A não solta a trava B criada enquanto ela esperava", async () => {
+	let releaseLookup;
+	const slow = new Promise((r) => (releaseLookup = r));
+	let mode = "unknown-A";
+	let storedA = null;
+	const b = fakeBinance({
+		"POST /api/v3/order": (p) => {
+			if (mode === "unknown-A") storedA = { symbol: p.symbol, orderId: 1, clientOrderId: p.newClientOrderId, side: p.side, type: p.type, origQty: p.quantity, price: p.price, status: "NEW" };
+			return Promise.reject(unknownError());
+		},
+		"GET /api/v3/order": () => {
+			throw binanceError(-1003, "Too many requests");
+		},
+	});
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.kind === "unknown"); // trava A
+	// a lista consulta A devagar...
+	b.handlers["GET /api/v3/order"] = async () => {
+		await slow;
+		return storedA;
+	};
+	const listing = service.openOrders("BTC");
+	await new Promise((r) => setImmediate(r));
+	// ...enquanto a pessoa confere A ("Já conferi") e envia B, que também fica sem confirmação (trava B)
+	service.acknowledgeUnresolved({ clientOrderId: "app-test0001" });
+	mode = "unknown-B";
+	b.handlers["GET /api/v3/order"] = () => {
+		throw binanceError(-1003, "Too many requests");
+	};
+	await assert.rejects(service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0050" }), (e) => e.kind === "unknown");
+	assert.equal(service.status().unresolved.clientOrderId, "app-test0050");
+	releaseLookup(); // a consulta de A termina ("encontrada, igual")
+	await listing;
+	assert.equal(service.status().unresolved?.clientOrderId, "app-test0050", "a trava de B tem de continuar");
+});
+
+test("'Já conferi' durante uma consulta que acha divergência: a trava não volta sem identificador", async () => {
+	let releaseLookup;
+	const slow = new Promise((r) => (releaseLookup = r));
+	let stored = null;
+	const b = fakeBinance({
+		"POST /api/v3/order": (p) => {
+			stored = { symbol: p.symbol, orderId: 1, clientOrderId: p.newClientOrderId, side: p.side, type: p.type, origQty: "0.5", price: p.price, status: "NEW" };
+			return Promise.reject(unknownError());
+		},
+		"GET /api/v3/order": () => {
+			throw binanceError(-1003, "Too many requests");
+		},
+	});
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.kind === "unknown");
+	b.handlers["GET /api/v3/order"] = async () => {
+		await slow;
+		return stored; // divergente (quantidade)
+	};
+	const listing = service.openOrders("BTC");
+	await new Promise((r) => setImmediate(r));
+	service.acknowledgeUnresolved({ clientOrderId: "app-test0001" });
+	releaseLookup();
+	await listing;
+	assert.equal(service.status().unresolved, null);
+	b.handlers["POST /api/v3/order"] = fakeBinance().handlers["POST /api/v3/order"];
+	await service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0060" }); // não ficou travado para sempre
 });
 
 // ---------- boleta ----------

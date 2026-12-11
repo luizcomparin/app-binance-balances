@@ -102,7 +102,7 @@ export function registerRoutes(app) {
 	// a pessoa conferiu a ordem travada (resultado desconhecido / resposta que não confere) e libera novas ordens
 	app.post("/trading/unresolved/ack", ...tradingWrite("1kb"), handleTrading((req) => acknowledgeUnresolved(req.body)));
 	app.get("/trading/open-orders/:asset", localDashboardOnly, tradingToken, validAsset, handleTrading((req) => listOpenOrders(req.asset)));
-	app.delete("/trading/open-orders/:asset", ...tradingWrite("1kb"), validAsset, handleTrading((req) => cancelAllOrders(req.asset)));
+	app.delete("/trading/open-orders/:asset", ...tradingWrite("1kb"), validAsset, handleTrading((req) => cancelAllOrders(req.asset, req.body)));
 	// tempo real da conta de negociação (SSE): status do user data stream e eventos (só disparam releituras)
 	app.get("/trading/events", localDashboardOnly, tradingTokenFromQuery, (req, res) => {
 		try {

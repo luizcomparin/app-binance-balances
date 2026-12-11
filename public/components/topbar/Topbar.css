@@ -176,3 +176,9 @@
 .actions button {
   white-space: nowrap;
 }
+
+/* não foi possível ler o status da negociação: o estado mostrado é o último conhecido */
+.trading-toggle.is-read-error {
+  outline: 2px dashed rgba(255, 93, 115, 0.8);
+  outline-offset: 2px;
+}

@@ -7,6 +7,12 @@ import { fetchTradingStatus, postTradingMode } from "../api/binance.js";
 let status = { env: null, configured: false, keyType: null, keyHint: null, enabled: false, error: null, userStream: { status: "off", error: null } };
 let token = null;
 let source = null; // EventSource do tempo real da conta
+// canal recusado/fechado pelo server: reabre com espera crescente e, depois de EVENTS_MAX_FAILURES seguidas, para e
+// mostra o erro (nunca um laço reabrindo sem parar)
+const EVENTS_MAX_FAILURES = 3;
+const EVENTS_RETRY_MS = 2000;
+let eventsFailures = 0;
+let reopenTimer = null;
 
 export const tradingStatus = () => status;
 export const tradingToken = () => token;
@@ -28,9 +34,11 @@ export async function refreshTradingStatus() {
   try {
     const { token: t, ...s } = await fetchTradingStatus();
     token = t;
-    update(s);
+    update({ ...s, readError: null });
   } catch (err) {
-    update({ enabled: false, error: `Não foi possível ler o status da negociação: ${err.message}` });
+    // falha ao LER o status não diz nada sobre o modo no server: mantém o último estado conhecido e mostra o erro
+    // (assumir "Somente leitura" esconderia uma boleta que o server ainda aceita)
+    update({ readError: `Não foi possível ler o status da negociação: ${err.message}` });
   }
   return status;
 }
@@ -49,8 +57,16 @@ export async function setTradingEnabled(enabled) {
 
 // Canal SSE aberto exatamente enquanto o modo está ligado
 function syncEvents() {
-  if (status.enabled && token && !source) openEvents();
-  else if (!status.enabled && source) closeEvents();
+  if (!status.enabled) {
+    if (source || reopenTimer) closeEvents();
+    return;
+  }
+  if (!token || source || reopenTimer || eventsFailures >= EVENTS_MAX_FAILURES) return;
+  if (!eventsFailures) return openEvents();
+  reopenTimer = setTimeout(() => {
+    reopenTimer = null;
+    if (status.enabled && token && !source) openEvents(); // abre de fato (syncEvents reagendaria de novo)
+  }, EVENTS_RETRY_MS * eventsFailures);
 }
 
 function openEvents() {
@@ -65,7 +81,9 @@ function openEvents() {
   };
   es.addEventListener("stream", (e) => {
     const s = parse(e);
-    if (source === es && s?.status) setStream(s);
+    if (source !== es || !s?.status) return;
+    eventsFailures = 0; // o canal está funcionando
+    setStream(s);
   });
   es.addEventListener("account", (e) => {
     if (source !== es) return;
@@ -78,7 +96,12 @@ function openEvents() {
     if (es.readyState === EventSource.CLOSED) {
       // o server recusou (403: reiniciou, token novo, modo desligado) ou fechou o canal: relê o status
       source = null;
-      setStream({ status: "off", error: null });
+      eventsFailures++;
+      if (eventsFailures >= EVENTS_MAX_FAILURES) {
+        setStream({ status: "error", error: "O server recusou o canal da conta ao vivo várias vezes seguidas. Recarregue a página." });
+        return;
+      }
+      setStream({ status: "reconnecting", error: "O canal da conta ao vivo foi fechado; conferindo o status." });
       refreshTradingStatus();
     } else {
       setStream({ status: "reconnecting", error: "Canal com o server caiu; reconectando." });
@@ -89,6 +112,9 @@ function openEvents() {
 function closeEvents() {
   source?.close();
   source = null;
+  clearTimeout(reopenTimer);
+  reopenTimer = null;
+  eventsFailures = 0;
   setStream({ status: "off", error: null });
 }
 

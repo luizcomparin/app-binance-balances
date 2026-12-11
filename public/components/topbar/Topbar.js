@@ -129,6 +129,8 @@ function renderTradingToggle(s) {
   else if (s.error) btn.title = `Somente leitura. Negociação indisponível: ${s.error}`;
   else if (!s.configured) btn.title = "Somente leitura. Para negociar, configure a chave de negociação (TRADING_* no .env; ver docs/funcionalidades/negociacao.md).";
   else btn.title = `Somente leitura. Clique para ligar o modo Negociável (${env}).`;
+  btn.classList.toggle("is-read-error", Boolean(s.readError));
+  if (s.readError) btn.title = `${s.readError}. Estado mostrado: o último conhecido (${on ? "Negociável" : "Somente leitura"}); recarregue a página.`;
 }
 
 const LIVE_TITLES = {

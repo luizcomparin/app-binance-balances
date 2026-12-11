@@ -101,7 +101,10 @@ export function initOrderTicket() {
     syncLinked();
   });
   root.querySelectorAll("[data-pct]").forEach((btn) => btn.addEventListener("click", () => applyPct(Number(btn.dataset.pct))));
-  $("ot-refresh").addEventListener("click", () => loadTicket());
+  $("ot-refresh").addEventListener("click", () => {
+    loadTicket();
+    loadOpenOrders();
+  });
   $("ot-collapse").addEventListener("click", toggleCollapsed);
   $("ot-validate").addEventListener("click", sendTestOrder);
   $("ot-form").addEventListener("submit", (e) => {
@@ -137,11 +140,23 @@ function onAccountEvent(ev) {
   scheduleRefresh();
 }
 
+// A releitura espera: (a) a confirmação de ordem aberta ser fechada (recarregar fecharia a confirmação que a pessoa
+// está lendo); (b) um botão de cancelar "armado" desarmar (redesenhar a lista o desarmaria entre os dois cliques).
+// A conferência que vale é a do server (revalida a ordem; "Cancelar todas" confere a lista vista).
+let refreshAfterConfirm = false;
 function scheduleRefresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     refreshTimer = null;
     if (!isTradingEnabled() || ticket.sending || ticket.cancelling) return; // a própria ação já recarrega ao terminar
+    if (ticket.pending) {
+      refreshAfterConfirm = true;
+      return;
+    }
+    if (document.querySelector("#order-ticket .is-armed")) {
+      scheduleRefresh();
+      return;
+    }
     loadOpenOrders();
     loadTicket({ silent: true });
   }, REFRESH_DEBOUNCE_MS);
@@ -181,7 +196,9 @@ function onStatus(status) {
   }
   if (wasHidden) {
     ticket.asset = getChartAsset() || ticket.asset || DEFAULT_ASSET;
+    // a lista é buscada independente da boleta (que pode falhar): as ordens abertas sempre aparecem para cancelar
     loadTicket({ resetPrice: true });
+    loadOpenOrders();
   }
 }
 
@@ -202,7 +219,6 @@ async function loadTicket({ resetPrice = false, silent = false } = {}) {
     if (resetPrice || !readNumber("ot-price-input")) setPriceToMarket();
     showMessages([]);
     syncLinked();
-    loadOpenOrders();
   } catch (err) {
     if (id !== ticket.reqId) return;
     ticket.ctx = null;
@@ -411,6 +427,10 @@ function closeConfirm() {
   const box = $("ot-confirm");
   if (box) box.hidden = true;
   ticket.pending = null;
+  if (refreshAfterConfirm) {
+    refreshAfterConfirm = false;
+    scheduleRefresh(); // eventos chegaram enquanto a confirmação estava aberta
+  }
 }
 
 async function sendOrder() {
@@ -616,8 +636,11 @@ async function cancelOne(symbol, orderId) {
 async function cancelAll() {
   if (ticket.cancelling) return;
   let asset;
+  let expectedOrderIds;
   try {
     asset = cancelAllTarget({ symbol: ticket.ordersSymbol, orders: ticket.orders }); // o par da lista NA TELA
+    // o server confere que as abertas são exatamente estas (lista mudou = recusa sem cancelar)
+    expectedOrderIds = ticket.orders.map((o) => String(o.orderId));
   } catch (err) {
     showOrdersResult([{ kind: "error", text: err.message }]);
     return;
@@ -625,7 +648,7 @@ async function cancelAll() {
   setCancelling(true);
   showOrdersResult([{ kind: "info", text: `Cancelando todas as ordens abertas de ${asset}/USDT...` }]);
   try {
-    const r = await cancelAllTradingOrders(asset, tradingToken());
+    const r = await cancelAllTradingOrders(asset, expectedOrderIds, tradingToken());
     if (r?.ok !== true) throw new Error("Resposta do server sem confirmação: confira a lista.");
     showOrdersResult([
       { kind: "ok", text: r.canceled == null ? "Todas as ordens do par foram canceladas (confirmado na consulta)." : `${r.canceled} ordem(ns) cancelada(s).` },

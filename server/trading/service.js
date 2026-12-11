@@ -290,8 +290,12 @@ export function createTradingService({
 	async function resolveUnresolved() {
 		if (!unresolved) return true;
 		if (unresolved.needsAck) return false;
-		const { symbol, clientOrderId, params, at } = unresolved;
+		const snapshot = unresolved;
+		const { symbol, clientOrderId, params, at } = snapshot;
 		const r = await lookup(symbol, clientOrderId);
+		// durante a consulta a trava pode ter mudado ("Já conferi", ou outra ordem travou): a conclusão desta consulta
+		// só vale para a trava que ela consultou
+		if (unresolved !== snapshot) return !unresolved;
 		if (r.found) {
 			const problems = orderMismatches(r.found, params);
 			if (!problems.length) unresolved = null; // é a ordem enviada: aparece nas ordens/histórico
@@ -428,10 +432,28 @@ export function createTradingService({
 		});
 	}
 
-	async function cancelAll(asset) {
+	/**
+	 * Cancela TODAS as ordens abertas do par. expectedOrderIds = as ordens que a pessoa viu ao confirmar: o server
+	 * confere que são exatamente as abertas agora; se a lista mudou (ordem nova, executada...), recusa sem cancelar.
+	 */
+	async function cancelAll(asset, body) {
 		requireEnabled();
 		const symbol = symbolOf(asset);
+		const expected = body?.expectedOrderIds;
+		if (!Array.isArray(expected) || !expected.length || !expected.every((id) => ORDER_ID.test(String(id)))) {
+			throw new TradingError("Informe as ordens vistas na lista (expectedOrderIds).");
+		}
 		return exclusive(async () => {
+			const open = await request("GET", "/api/v3/openOrders", { symbol });
+			if (!Array.isArray(open)) throw new TradingError("Resposta inválida da Binance para as ordens abertas.", { status: 502 });
+			const openIds = new Set(open.map((o) => String(o?.orderId)));
+			const seen = new Set(expected.map(String));
+			if (openIds.size !== seen.size || [...seen].some((id) => !openIds.has(id))) {
+				throw new TradingError(
+					`A lista de ordens abertas mudou desde que você confirmou (agora ${openIds.size}, na tela ${seen.size}): nada foi cancelado. Confira e tente de novo.`,
+					{ status: 409 }
+				);
+			}
 			let res;
 			try {
 				res = await request("DELETE", "/api/v3/openOrders", { symbol });
