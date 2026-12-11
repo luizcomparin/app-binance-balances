@@ -164,9 +164,10 @@ function paintArrows(ctx, c, { ax1, ax2, ay1, ay2, w, h, midX, midY, hr }) {
 /**
  * chart: instância do Lightweight Charts
  * getSeries/getPoints/getInterval: estado atual do gráfico (série principal, velas, tamanho da vela)
+ * isBlocked(): Shift + clique ocupado por outra ferramenta (linha de tendência em andamento: o Shift trava o ângulo)
  * Devolve { primitive, move(param), clear() }; o primitive deve ser anexado à série principal.
  */
-export function createMeasureTool(chart, { getSeries, getPoints, getInterval }) {
+export function createMeasureTool(chart, { getSeries, getPoints, getInterval, isBlocked }) {
   // pontos guardados pelo tempo da vela (+ velas além do fim/início dos dados): continuam certos
   // quando o histórico antigo é carregado e os índices das velas mudam
   let start = null;
@@ -228,7 +229,7 @@ export function createMeasureTool(chart, { getSeries, getPoints, getInterval }) 
       return;
     }
     const shift = param.sourceEvent?.shiftKey ?? shiftHeld;
-    if (shift && anchor) {
+    if (shift && anchor && !isBlocked?.()) {
       start = end = anchor;
       phase = "drawing";
       requestUpdate?.();

@@ -1,6 +1,7 @@
 // Linha de tendência e raio (ferramentas "trend" e "ray" da barra de desenhos, em drawings.js): configurações e pintura.
 // As extensões da linha prolongam a reta além do ponto da esquerda e/ou da direita, até bem além da borda (o canvas
 // corta). O raio já sai do 1º ponto e passa pelo 2º até a borda, então só tem cor, espessura e traço.
+// snapAngle: o Shift ao traçar a linha trava a direção no eixo x, no eixo y ou numa diagonal de 45°.
 
 /** Estilo Padrão (o visual de antes das configurações: azul, 2 px, contínua, sem extensões) */
 export const TREND_DEFAULT = {
@@ -54,6 +55,26 @@ export function trendSegment(a, b, reach, style) {
     style.extendLeft ? { x: p.x - dx * k, y: p.y - dy * k } : p,
     style.extendRight ? { x: q.x + dx * k, y: q.y + dy * k } : q,
   ];
+}
+
+// as 8 direções do Shift (horizontal, vertical e diagonais de 45°), em px de tela
+const SNAP_DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]].map(([x, y]) => {
+  const len = Math.hypot(x, y);
+  return [x / len, y / len];
+});
+
+/**
+ * Shift ao traçar a linha: leva b para a direção mais próxima entre as 8 (eixo x, eixo y e diagonais de 45°)
+ * a partir de a, projetando o mouse nela. Devolve { x, y, dir }, dir = "h" | "v" | "d". Pontos iguais: b, "h".
+ */
+export function snapAngle(a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (!dx && !dy) return { x: b.x, y: b.y, dir: "h" };
+  const k = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+  const [ux, uy] = SNAP_DIRS[k];
+  const len = Math.max(0, dx * ux + dy * uy);
+  return { x: a.x + len * ux, y: a.y + len * uy, dir: k % 4 === 0 ? "h" : k % 4 === 2 ? "v" : "d" };
 }
 
 /** Desenha. scope = parâmetro de useBitmapCoordinateSpace; seg = de trendSegment (px de mídia) */

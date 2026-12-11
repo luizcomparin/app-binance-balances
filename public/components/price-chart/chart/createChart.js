@@ -163,6 +163,7 @@ export function createPriceChart(els, handlers = {}) {
     getSeries: () => s.series,
     getPoints: () => s.points,
     getInterval: () => s.interval,
+    isBlocked: () => drawings.isSnapping(),
   });
 
   // resumo das ordens abertas fora da faixa de preço visível

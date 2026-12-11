@@ -7,6 +7,8 @@
 //   - o olho da barra exibe/oculta todos (salvo no navegador; escolher uma ferramenta volta a exibir);
 //   - a engrenagem da barra (ou duplo clique no desenho) abre as configurações dos desenhos configuráveis
 //     (drawingStyles.js); as de cada desenho ficam em d.style, salvas com ele;
+//   - linha de tendência: com Shift segurado depois do 1º ponto, a linha fica travada no eixo x, no eixo y ou
+//     na diagonal de 45° mais próxima da direção do mouse (snapAngle, em trendLine.js);
 //   - Del/Backspace apaga o selecionado; Esc cancela o desenho em andamento ou tira a seleção;
 //   - Ctrl+Z desfaz e Ctrl+Y (ou Ctrl+Shift+Z) refaz criar, apagar, mover e editar (histórico por moeda,
 //     só na memória: recarregar a página zera o histórico, os desenhos continuam salvos);
@@ -22,7 +24,7 @@ import { channelShape, paintChannel } from "./channel.js";
 import { fibRows, fibSpan, paintFib } from "./fibonacci.js";
 import { hlineTextBox, paintHline } from "./horizontalLine.js";
 import { paintRect, rectShape } from "./rectangle.js";
-import { paintTrend, trendSegment } from "./trendLine.js"; // também pinta o raio
+import { paintTrend, snapAngle, trendSegment } from "./trendLine.js"; // também pinta o raio
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { clampPositionPrices, paintPosition, positionLabels, positionOutcome, positionShape, positionStats, validPositionPrices } from "./position.js";
 import { createUndoHistory } from "./undoHistory.js";
@@ -686,6 +688,28 @@ export function createDrawings(chart, handlers) {
     return price === null ? null : { ms: idxToMs(Math.round(param.logical)), price };
   }
 
+  // Shift segurado traçando a linha de tendência: o 2º ponto vai para a direção travada mais próxima (eixo x,
+  // eixo y ou diagonal de 45° na tela). Horizontal mantém o preço do 1º ponto; vertical, a vela dele; na diagonal
+  // a vela é arredondada e o preço recalculado para o ângulo continuar exato
+  const snapping = (param) => draft?.type === "trend" && draft.points.length === 1 && (param.sourceEvent?.shiftKey ?? shiftHeld);
+  function snapTrend(anchor, param) {
+    const first = draft.points[0];
+    const a = toXY(first.ms, first.price);
+    if (!a || !param.point) return anchor;
+    const s = snapAngle(a, param.point);
+    if (s.dir === "h") return { ms: anchor.ms, price: first.price };
+    const priceAt = (y) => getSeries().coordinateToPrice(y);
+    if (s.dir === "v") {
+      const price = priceAt(s.y);
+      return price === null ? anchor : { ms: first.ms, price };
+    }
+    const logical = ts().coordinateToLogical(s.x);
+    const x = logical === null ? null : ts().logicalToCoordinate(Math.round(logical));
+    if (x === null) return anchor;
+    const price = priceAt(a.y + Math.sign(s.y - a.y) * Math.abs(x - a.x));
+    return price === null ? anchor : { ms: idxToMs(Math.round(logical)), price };
+  }
+
   function finishDraft() {
     const pts = draft.points;
     const d = { id: newId(), type: draft.type };
@@ -726,10 +750,13 @@ export function createDrawings(chart, handlers) {
 
   // cliques: marcar pontos (com ferramenta) ou tirar a seleção (clique fora dos desenhos)
   chart.subscribeClick((param) => {
-    if (param.sourceEvent?.shiftKey || isBusy?.()) return; // Shift + clique é da régua de medição
+    const snap = snapping(param);
+    // Shift + clique é da régua de medição (menos traçando a linha de tendência, em que o Shift trava o ângulo)
+    if ((param.sourceEvent?.shiftKey && !snap) || isBusy?.()) return;
     if (tool) {
-      const anchor = anchorFrom(param);
+      let anchor = anchorFrom(param);
       if (!anchor) return;
+      if (snap) anchor = snapTrend(anchor, param);
       draft ??= { type: tool, points: [], cursor: null };
       draft.points.push(anchor);
       draft.cursor = anchor;
@@ -869,6 +896,24 @@ export function createDrawings(chart, handlers) {
     }
   });
 
+  // Shift apertado ou solto sem mexer o mouse: a prévia da linha de tendência trava/destrava na hora
+  let shiftHeld = false;
+  let lastMove = null; // última posição da mira com uma ferramenta ativa
+  const shiftChanged = (held) => {
+    if (shiftHeld === held) return;
+    shiftHeld = held;
+    if (draft?.type === "trend" && draft.points.length === 1 && lastMove) {
+      const anchor = anchorFrom(lastMove);
+      if (anchor) {
+        draft.cursor = held ? snapTrend(anchor, lastMove) : anchor;
+        redraw();
+      }
+    }
+  };
+  window.addEventListener("keydown", (e) => e.key === "Shift" && shiftChanged(true));
+  window.addEventListener("keyup", (e) => e.key === "Shift" && shiftChanged(false));
+  window.addEventListener("blur", () => shiftChanged(false));
+
   // desenho em andamento (já marcou o primeiro ponto)? botão direito, Esc ou Delete cancelam
   const drafting = () => !!(tool && draft?.points.length);
   container.addEventListener("contextmenu", (e) => {
@@ -918,6 +963,8 @@ export function createDrawings(chart, handlers) {
     setTool,
     setVisible,
     isVisible: () => visible,
+    /** linha de tendência em andamento: o Shift + clique dela trava o ângulo (a régua de medição não começa) */
+    isSnapping: () => draft?.type === "trend" && draft.points.length === 1,
     undo,
     redo,
     editStyle,
@@ -925,9 +972,10 @@ export function createDrawings(chart, handlers) {
     /** mira mexeu: com uma ferramenta ativa, o próximo ponto segue o mouse. true = esconder a tooltip */
     move(param) {
       if (!tool) return false;
+      lastMove = param.point ? { point: param.point, logical: param.logical, paneIndex: param.paneIndex } : null;
       const anchor = anchorFrom(param);
       if (draft && anchor) {
-        draft.cursor = anchor;
+        draft.cursor = snapping(param) ? snapTrend(anchor, param) : anchor;
         redraw();
       }
       return true;
