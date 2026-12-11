@@ -25,6 +25,8 @@ function fakeBinance(overrides = {}) {
 		ask: "50001",
 		canTrade: true,
 		uid: 222, // subconta de Trade
+		permissions: ["TRD_GRP_066"], // formato real: grupo de negociação
+		permissionSets: [["SPOT", "MARGIN", "TRD_GRP_004", "TRD_GRP_066"]],
 		restrictions: { enableReading: true, enableSpotAndMarginTrading: true, enableWithdrawals: false, enableInternalTransfer: false, permitsUniversalTransfer: false },
 		symbolStatus: "TRADING",
 		balances: [
@@ -34,11 +36,11 @@ function fakeBinance(overrides = {}) {
 	};
 	const handlers = {
 		"GET /api/v3/exchangeInfo": (p) => ({
-			symbols: [{ symbol: p.symbol, status: state.symbolStatus, baseAsset: p.symbol.replace(/USDT$/, ""), quoteAsset: "USDT", orderTypes: ["LIMIT", "LIMIT_MAKER", "MARKET", "STOP_LOSS_LIMIT"], filters: FILTERS }],
+			symbols: [{ symbol: p.symbol, status: state.symbolStatus, baseAsset: p.symbol.replace(/USDT$/, ""), quoteAsset: "USDT", orderTypes: ["LIMIT", "LIMIT_MAKER", "MARKET", "STOP_LOSS_LIMIT"], filters: FILTERS, permissionSets: state.permissionSets }],
 		}),
 		"GET /api/v3/ticker/price": (p) => ({ symbol: p.symbol, price: state.price }),
 		"GET /api/v3/ticker/bookTicker": (p) => ({ symbol: p.symbol, bidPrice: state.bid, askPrice: state.ask }),
-		"GET /api/v3/account": () => ({ uid: state.uid, accountType: "SPOT", permissions: ["SPOT"], canTrade: state.canTrade, balances: state.balances }),
+		"GET /api/v3/account": () => ({ uid: state.uid, accountType: "SPOT", permissions: state.permissions, canTrade: state.canTrade, balances: state.balances }),
 		"GET /sapi/v1/account/apiRestrictions": () => ({ ...state.restrictions }),
 		"POST /api/v3/order/test": () => ({ standardCommissionForOrder: { maker: "0.001", taker: "0.001" } }),
 		"POST /api/v3/order": (p) => ({
@@ -474,4 +476,22 @@ test("testnet: não consulta /sapi (não existe lá)", async () => {
 	await service.setMode({ enabled: true });
 	await service.placeOrder(LIMIT_BUY);
 	assert.ok(!b.calls.some((c) => c.path.startsWith("/sapi")));
+});
+
+test("par que o grupo da conta não pode negociar: recusa sem escrita (e a boleta avisa)", async () => {
+	const b = fakeBinance();
+	b.state.permissionSets = [["SPOT", "TRD_GRP_004"]];
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.status === 409 && /não tem permissão para negociar BTCUSDT/.test(e.message));
+	await assert.rejects(service.testOrder(LIMIT_BUY), /não tem permissão/);
+	assert.equal(b.writes().length, 0);
+	assert.equal((await service.ticket("BTC")).symbolAllowed, false);
+});
+
+test("par sem permissionSets (dado faltando): erro, sem escrita", async () => {
+	const b = fakeBinance();
+	b.state.permissionSets = undefined;
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.status === 502 && /permissionSets/.test(e.message));
+	assert.equal(b.writes().length, 0);
 });

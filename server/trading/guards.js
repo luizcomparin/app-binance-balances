@@ -113,8 +113,24 @@ export function checkTradingAccount(account, mainUid) {
 	}
 	if (account.canTrade !== true) problems.push("a conta de negociação não pode negociar (canTrade)");
 	if (account.accountType !== "SPOT") problems.push(`tipo de conta inesperado (${account.accountType})`);
-	if (!Array.isArray(account.permissions) || !account.permissions.includes("SPOT")) problems.push("a conta não tem permissão SPOT");
+	// a Binance devolve grupos de negociação (ex.: "TRD_GRP_066"; na testnet, "SPOT"): o par é conferido em canTradeSymbol
+	if (!isPermissionList(account.permissions)) problems.push("a conta veio sem a lista de permissões");
 	return problems;
+}
+
+const isPermissionList = (list) => Array.isArray(list) && list.length > 0 && list.every((p) => typeof p === "string" && p);
+
+/**
+ * A conta pode negociar o par? Regra da Binance: precisa ter ao menos uma permissão em CADA conjunto de
+ * `permissionSets` do exchangeInfo (ex.: [["SPOT", "TRD_GRP_004", ...]]). Dado ausente ou malformado = erro.
+ */
+export function canTradeSymbol(accountPermissions, permissionSets) {
+	if (!isPermissionList(accountPermissions)) throw new Error("a conta veio sem a lista de permissões");
+	if (!Array.isArray(permissionSets) || !permissionSets.length || !permissionSets.every(isPermissionList)) {
+		throw new Error("o par veio sem as permissões exigidas (permissionSets)");
+	}
+	const mine = new Set(accountPermissions);
+	return permissionSets.every((set) => set.some((p) => mine.has(p)));
 }
 
 // ---- Proteções das rotas locais ----

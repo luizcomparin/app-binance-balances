@@ -8,6 +8,7 @@ import {
 	isAllowedHost,
 	isAllowedOrigin,
 	normalizeOrderInput,
+	canTradeSymbol,
 	checkTradingAccount,
 	checkTradingKeyRestrictions,
 	parseMaxOrderUsdt,
@@ -182,7 +183,8 @@ test("checkTradingKeyRestrictions: sem leitura, sem trading ou resposta vazia = 
 	assert.match(checkTradingKeyRestrictions("ok").join(), /não devolveu/);
 });
 
-const TRADE_ACCOUNT = { uid: 222, canTrade: true, accountType: "SPOT", permissions: ["SPOT"] };
+// formato real (dez/2026): a conta traz grupos de negociação, não "SPOT"
+const TRADE_ACCOUNT = { uid: 222, canTrade: true, accountType: "SPOT", permissions: ["TRD_GRP_066"] };
 
 test("checkTradingAccount: subconta (uid diferente da principal), Spot e podendo negociar = ok", () => {
 	assert.deepEqual(checkTradingAccount(TRADE_ACCOUNT, 111), []);
@@ -198,7 +200,9 @@ test("checkTradingAccount: sem uid (de qualquer lado), sem canTrade, tipo ou per
 	assert.match(checkTradingAccount(TRADE_ACCOUNT, undefined).join(), /conta principal/);
 	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, canTrade: false }, 111).join(), /canTrade/);
 	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, accountType: "MARGIN" }, 111).join(), /tipo de conta/);
-	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, permissions: ["MARGIN"] }, 111).join(), /SPOT/);
+	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, permissions: [] }, 111).join(), /lista de permissões/);
+	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, permissions: undefined }, 111).join(), /lista de permissões/);
+	assert.deepEqual(checkTradingAccount({ ...TRADE_ACCOUNT, permissions: ["SPOT"] }, 111), []); // formato da testnet
 	assert.match(checkTradingAccount(null, 111).join(), /não devolveu/);
 });
 
@@ -208,4 +212,22 @@ test("unknownTradingVars: variável TRADING_* com nome desconhecido é erro (nã
 	assert.match(msg, /^Variável desconhecida no \.env: TRADING_BINANCE_API_KEY, TRADING_MAX_ORDERS\./);
 	assert.match(msg, /TRADING_API_KEY/);
 	assert.equal(unknownTradingVars(["BINANCE_API_KEY", "TRADINGVIEW_X"]), null); // só o prefixo TRADING_
+});
+
+test("canTradeSymbol: ao menos uma permissão da conta em CADA conjunto do par", () => {
+	const REAL_SETS = [["SPOT", "MARGIN", "TRD_GRP_004", "TRD_GRP_066"]];
+	assert.equal(canTradeSymbol(["TRD_GRP_066"], REAL_SETS), true);
+	assert.equal(canTradeSymbol(["SPOT"], [["SPOT"]]), true); // testnet
+	assert.equal(canTradeSymbol(["TRD_GRP_999"], REAL_SETS), false);
+	assert.equal(canTradeSymbol(["SPOT"], [["SPOT"], ["TRD_GRP_001"]]), false); // falta o segundo conjunto
+	assert.equal(canTradeSymbol(["SPOT", "TRD_GRP_001"], [["SPOT"], ["TRD_GRP_001"]]), true);
+});
+
+test("canTradeSymbol: dado ausente ou malformado = erro (nunca supõe que pode)", () => {
+	assert.throws(() => canTradeSymbol([], [["SPOT"]]), /lista de permissões/);
+	assert.throws(() => canTradeSymbol(undefined, [["SPOT"]]), /lista de permissões/);
+	assert.throws(() => canTradeSymbol(["SPOT"], undefined), /permissionSets/);
+	assert.throws(() => canTradeSymbol(["SPOT"], []), /permissionSets/);
+	assert.throws(() => canTradeSymbol(["SPOT"], [[]]), /permissionSets/);
+	assert.throws(() => canTradeSymbol(["SPOT"], [["SPOT", 3]]), /permissionSets/);
 });

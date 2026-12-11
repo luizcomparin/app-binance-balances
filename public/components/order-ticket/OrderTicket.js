@@ -223,7 +223,8 @@ function renderHead() {
   $("ot-symbol").textContent = `${ctx.baseAsset} / ${ctx.quoteAsset}`;
   $("ot-balances").textContent = `Disponível: ${formatQty(base.free)} ${ctx.baseAsset} · ${fmtUsdt(quote.free)} ${ctx.quoteAsset}`;
   $("ot-qty-label").textContent = `Quantidade (${ctx.baseAsset})`;
-  if (ctx.status !== "TRADING") showMessages([{ kind: "warning", text: `O par está com status ${ctx.status} no ambiente de negociação.` }]);
+  if (ctx.symbolAllowed !== true) showMessages([{ kind: "error", text: `A conta de negociação não tem permissão para negociar ${ctx.symbol}: o server recusará as ordens.` }]);
+  else if (ctx.status !== "TRADING") showMessages([{ kind: "warning", text: `O par está com status ${ctx.status} no ambiente de negociação.` }]);
 }
 
 function setPriceToMarket() {

@@ -13,7 +13,7 @@
 //   - CONTA REAL: ao ligar o modo e antes de cada ordem, confere as permissões da chave (só leitura + trading
 //     Spot; saque, transferências, margem, futuros etc. = recusa) e que a conta NÃO é a principal (uid diferente).
 import { TradingError } from "./errors.js";
-import { checkTradingAccount, checkTradingKeyRestrictions, normalizeOrderInput } from "./guards.js";
+import { canTradeSymbol, checkTradingAccount, checkTradingKeyRestrictions, normalizeOrderInput } from "./guards.js";
 import { parseFilters, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
 
 const QUOTE = "USDT";
@@ -159,6 +159,15 @@ export function createTradingService({
 		return { canTrade: account.canTrade === true, balanceOf, raw: account };
 	}
 
+	// A conta pode negociar o par (grupos de negociação)? Dado ausente ou malformado = erro
+	function symbolAllowed(account, sym) {
+		try {
+			return canTradeSymbol(account?.permissions, sym.permissionSets);
+		} catch (err) {
+			throw new TradingError(`Não foi possível conferir a permissão para ${sym.symbol}: ${err.message}.`, { status: 502 });
+		}
+	}
+
 	// ---- boleta ----
 
 	async function ticket(asset) {
@@ -177,6 +186,7 @@ export function createTradingService({
 			filters: sym.filters,
 			...market,
 			canTrade: account.canTrade,
+			symbolAllowed: symbolAllowed(account.raw, sym),
 			maxOrderUsdt: maxOrderUsdt ?? null,
 			balances: { [sym.baseAsset]: account.balanceOf(sym.baseAsset), [sym.quoteAsset]: account.balanceOf(sym.quoteAsset) },
 		};
@@ -193,6 +203,9 @@ export function createTradingService({
 		}
 		const [market, account] = await Promise.all([marketOf(params.symbol), accountOf()]);
 		if (!account.canTrade) throw new TradingError("A conta de negociação não pode negociar agora (canTrade = false).", { status: 409 });
+		if (!symbolAllowed(account.raw, sym)) {
+			throw new TradingError(`A conta de negociação não tem permissão para negociar ${params.symbol}.`, { status: 409 });
+		}
 		// conta real: a chave pode ter ganhado uma permissão no site depois de o modo ser ligado
 		if (getContext().env === "real") await cache(`trading:real:check`, REAL_CHECK_TTL_MS, () => checkRealAccount(account.raw));
 		const { maxOrderUsdt } = getContext();

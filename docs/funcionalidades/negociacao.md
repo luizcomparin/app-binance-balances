@@ -117,7 +117,11 @@ A negociação real acontece **só numa subconta de Trade**, criada com e-mail v
 - `TRADING_ENV=real` exige `TRADING_MAX_ORDER_USDT` definido.
 - **Ao ligar o modo e antes de cada ordem** (reaproveitado por 1 min), o server confere:
   - **As permissões da chave** (`GET /sapi/v1/account/apiRestrictions`, `checkTradingKeyRestrictions`): precisa ter leitura e trading Spot. Saque, transferência interna, transferência universal, margem, futuros, portfolio margin, opções, negociação via FIX **ou qualquer permissão desconhecida** ligada = recusa. Ligar uma permissão no site com o modo ligado bloqueia a próxima ordem.
-  - **Que a conta não é a principal** (`checkTradingAccount`): o `uid` da conta de negociação tem de ser diferente do da conta principal, lido pela chave de leitura. Também exige `canTrade`, `accountType` `SPOT` e permissão `SPOT`. Sem conseguir ler a conta principal, recusa; nunca supõe.
+  - **Que a conta não é a principal** (`checkTradingAccount`): o `uid` da conta de negociação tem de ser diferente do da conta principal, lido pela chave de leitura. Também exige `canTrade`, `accountType` `SPOT` e uma lista de permissões. Sem conseguir ler a conta principal, recusa; nunca supõe.
+- **Permissão por par** (`canTradeSymbol`, antes de cada ordem, também na testnet): a conta precisa ter ao menos uma permissão em **cada** conjunto de `permissionSets` do par.
+  - Na conta real, a conta traz grupos de negociação (ex.: `TRD_GRP_066`), não `"SPOT"`.
+  - Dado ausente ou malformado = erro.
+  - A boleta mostra um erro se o par não for permitido (`symbolAllowed`).
 - Na página: selo **CONTA REAL** vermelho na boleta, interruptor vermelho e confirmação com "ATENÇÃO: CONTA REAL… DINHEIRO DE VERDADE".
 
 **Passo a passo no site (a pessoa faz):**
@@ -128,11 +132,11 @@ A negociação real acontece **só numa subconta de Trade**, criada com e-mail v
 3. Transferir **pouco** USDT da principal para a subconta (Sub Accounts → Asset Management → Transfer, sem taxa).
 4. No `.env`: `TRADING_ENV=real`, `TRADING_API_KEY`, `TRADING_PRIVATE_KEY_PATH` (o `.pem` privado da conta real) e `TRADING_MAX_ORDER_USDT`.
 
-**Confirmar na primeira vez**: a documentação não garante estes pontos, e o app dá erro claro se algum falhar.
-- A subconta aceita chave Ed25519.
-- Essa chave negocia sem restrição de IP.
-- `apiRestrictions` funciona com chave de subconta.
+**Confirmado ao vivo em 11/12/2026:**
+- A subconta aceita chave Ed25519 ("Autogerada"), e ela negocia sem restrição de IP. A Binance avisa que uma chave sem IP restrito e com permissão além de leitura é **apagada se ficar 30 dias sem criar ordens**; se isso acontecer, o app mostra "A Binance recusou a chave", e é preciso criar outra.
+- `apiRestrictions` funciona com chave de subconta. A opção "Ativar trading Spot, de Margem e de Ações Tokenizadas" liga só `enableSpotAndMarginTrading`, sem campo novo.
 - O `uid` da subconta é diferente do da principal.
+- `permissions` da conta real = grupo de negociação (`TRD_GRP_066`), não `"SPOT"`. A regra antiga recusou (como deveria, por ser dado inesperado) e foi trocada pela de `permissionSets`.
 
 ## Server
 
