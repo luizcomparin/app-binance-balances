@@ -23,6 +23,9 @@ const EXCHANGE_INFO_TTL_MS = 10 * 60 * 1000;
 const REAL_CHECK_TTL_MS = 60 * 1000; // conferência da chave/conta real reaproveitada por 1 min entre ordens
 
 const hintOf = (key) => (key ? `…${key.slice(-4)}` : null);
+// resposta de LISTA de ordens (OCO etc.): tem listOrderStatus. Ordem comum também traz orderListId (-1), então
+// orderListId NÃO serve para distinguir
+const isListResponse = (o) => o?.listOrderStatus != null;
 const positive = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
 
 export function createTradingService({
@@ -447,7 +450,7 @@ export function createTradingService({
 			// perna de uma lista (OCO etc.): a Binance cancela a lista inteira e responde no formato de lista; vale se a
 			// lista acabou (ALL_DONE) e a ordem pedida está entre as canceladas
 			const report =
-				res?.orderListId != null && res?.listOrderStatus != null && Array.isArray(res?.orderReports)
+				isListResponse(res) && Array.isArray(res?.orderReports)
 					? res.listOrderStatus === "ALL_DONE" && res.symbol === symbol
 						? res.orderReports.find((r) => String(r?.orderId) === orderId && r?.status === "CANCELED" && r?.symbol === symbol)
 						: null
@@ -505,7 +508,7 @@ export function createTradingService({
 			if (!Array.isArray(res)) throw new TradingError("Resposta inválida da Binance ao cancelamento.", { status: 502, kind: "unknown" });
 			// ordens simples voltam com status CANCELED; listas (OCO...) com listOrderStatus ALL_DONE
 			const bad = res.filter((o) =>
-				o?.orderListId != null && o?.listOrderStatus != null
+				isListResponse(o)
 					? o.listOrderStatus !== "ALL_DONE" || o.symbol !== symbol
 					: o?.status !== "CANCELED" || o?.symbol !== symbol
 			);
@@ -514,10 +517,10 @@ export function createTradingService({
 			}
 			// o que foi cancelado de fato x o que a pessoa viu: uma ordem criada entre a conferência e o cancelamento (no
 			// site, por outro programa) também é cancelada pela Binance; isso não pode passar como "ok"
-			if (res.some((o) => o?.orderListId != null && !Array.isArray(o?.orderReports))) {
+			if (res.some((o) => isListResponse(o) && !Array.isArray(o?.orderReports))) {
 				throw new TradingError("A Binance cancelou uma lista de ordens sem informar quais: confira as ordens.", { status: 502, kind: "unknown" });
 			}
-			const canceledIds = res.flatMap((o) => (o?.orderListId != null ? o.orderReports.map((r) => String(r?.orderId)) : [String(o?.orderId)]));
+			const canceledIds = res.flatMap((o) => (isListResponse(o) ? o.orderReports.map((r) => String(r?.orderId)) : [String(o?.orderId)]));
 			const extras = canceledIds.filter((id) => !seen.has(id));
 			if (extras.length) {
 				throw new TradingError(

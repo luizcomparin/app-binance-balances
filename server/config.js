@@ -89,6 +89,13 @@ export function saveCoinalyzeKeyToEnv(key) {
 	saveEnvVars([["COINALYZE_API_KEY", key]]);
 }
 
+// Nomes das variáveis definidas no .env (só os NOMES; linhas comentadas não contam). Variáveis do sistema (ex.: uma
+// TRADING_HOME do Windows) não entram: a checagem de nomes desconhecidos é sobre o que está no .env.
+function envFileNames() {
+	const text = fs.readFileSync(ENV_PATH, "utf8");
+	return [...text.matchAll(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gm)].map((m) => m[1]);
+}
+
 // ---- Negociação (opcional; o app sempre sobe em "Somente leitura") ----
 // Ver docs/backlog/negociacao-spot.md. Chave SEPARADA da de leitura acima, que continua só leitura.
 //   TRADING_ENV: testnet (padrão; dinheiro fictício) ou real (subconta de Trade; dinheiro de verdade).
@@ -99,7 +106,7 @@ export function saveCoinalyzeKeyToEnv(key) {
 //     o server recusa acima disso.
 export function getTradingSettings() {
 	return {
-		names: Object.keys(process.env), // para recusar variáveis TRADING_* com nome desconhecido
+		names: envFileNames(), // para recusar variáveis TRADING_* com nome desconhecido (só as do .env)
 		maxOrderUsdt: (process.env.TRADING_MAX_ORDER_USDT || "").trim(),
 		env: process.env.TRADING_ENV || "",
 		apiKey: (process.env.TRADING_API_KEY || "").trim(),

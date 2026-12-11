@@ -64,11 +64,14 @@ function fakeBinance(overrides = {}) {
 		...overrides,
 	};
 	const calls = [];
+	// como a Binance real: toda ORDEM comum devolvida traz orderListId -1 (só listas têm listOrderStatus)
+	const asBinance = (o) => (o && typeof o === "object" && "orderId" in o && !("orderListId" in o) && !("listOrderStatus" in o) ? { ...o, orderListId: -1 } : o);
 	const request = async (method, path, params = {}) => {
 		calls.push({ method, path, params });
 		const h = handlers[`${method} ${path}`];
 		if (!h) throw new Error(`chamada inesperada: ${method} ${path}`);
-		return h(params, calls);
+		const r = await h(params, calls);
+		return Array.isArray(r) ? r.map(asBinance) : asBinance(r);
 	};
 	return { request, calls, state, handlers, writes: () => calls.filter((c) => c.method !== "GET") };
 }
@@ -822,4 +825,20 @@ test("cancelAll: ordem criada entre a conferência e o cancelamento também canc
 		"DELETE /api/v3/openOrders": (p) => [{ symbol: p.symbol, orderListId: 5, listOrderStatus: "ALL_DONE", orderReports: [{ orderId: 1 }, { orderId: 4 }] }],
 	});
 	await assert.rejects(makeService(l).service.cancelAll("BTC", { expectedOrderIds: ["1"] }), /na tela \(4\)/);
+});
+
+test("cancelAll de ordens comuns (orderListId -1, formato real da Binance): ok, sem falso erro de 'lista'", async () => {
+	const b = fakeBinance({
+		"GET /api/v3/openOrders": () => [1, 2].map((id) => ({ symbol: "BTCUSDT", orderId: id, orderListId: -1 })),
+		"DELETE /api/v3/openOrders": (p) => [1, 2].map((id) => ({ symbol: p.symbol, orderId: id, orderListId: -1, status: "CANCELED", origClientOrderId: `app-x${id}aaaaa` })),
+	});
+	const r = await makeService(b).service.cancelAll("BTC", { expectedOrderIds: ["1", "2"] });
+	assert.equal(r.ok, true);
+	assert.equal(r.canceled, 2);
+});
+
+test("cancelOrder de ordem comum (orderListId -1): ok", async () => {
+	const b = fakeBinance({ "DELETE /api/v3/order": (p) => ({ symbol: p.symbol, orderId: Number(p.orderId), orderListId: -1, status: "CANCELED", origClientOrderId: "app-abc12345" }) });
+	const r = await makeService(b).service.cancelOrder({ symbol: "BTCUSDT", orderId: "5" });
+	assert.equal(r.order.orderId, "5");
 });

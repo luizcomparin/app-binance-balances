@@ -134,3 +134,23 @@ test("validateOrder: venda limite abaixo do mercado conta pelo preço de mercado
 	assert.match(validateOrder({ side: "SELL", type: "LIMIT", price: "70000", quantity: "0.015" }, FILTERS, ctx).errors.join(), /limite por ordem configurado \(1000 USDT\)\./);
 	assert.deepEqual(validateOrder({ side: "SELL", type: "LIMIT", price: "61000", quantity: "0.01" }, FILTERS, ctx).errors, []);
 });
+
+test("floorToStep: valor que já está no passo nunca perde um passo (aritmética exata), inclusive com 8 casas", () => {
+	assert.equal(floorToStep("685.74905279", "0.00000001"), "685.74905279"); // caso achado na revisão
+	assert.equal(floorToStep(685.74905279, "0.00000001"), "685.74905279");
+	assert.equal(floorToStep("123456789.12345678", "0.00000001"), "123456789.12345678");
+	assert.equal(floorToStep("0.1", "0.00000001"), "0.10000000");
+	// varredura: k × passo, como texto e como número, tem de voltar igual
+	let seed = 12345;
+	const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+	for (const [step, d] of [["0.00000001", 8], ["0.00001000", 5], ["0.01000000", 2], ["1.00000000", 0]]) {
+		for (let i = 0; i < 2000; i++) {
+			const k = BigInt(Math.floor(rand() * 1e11));
+			const units = k * BigInt(10 ** d === 1 ? 1 : Number(BigInt(Math.round(Number(step) * 10 ** d))));
+			const s = units.toString().padStart(d + 1, "0");
+			const text = d ? `${s.slice(0, -d)}.${s.slice(-d)}` : s;
+			if (Number(text) <= 0) continue;
+			assert.equal(floorToStep(text, step), text, `${text} / ${step}`);
+		}
+	}
+});

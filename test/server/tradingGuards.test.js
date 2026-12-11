@@ -237,3 +237,14 @@ test("normalizeOrderInput: compra a mercado por quantidade é recusada (segunda 
 	assert.equal(normalizeOrderInput({ symbol: "BTCUSDT", side: "SELL", type: "MARKET", quantity: "0.001" }).params.quantity, "0.001");
 	assert.equal(normalizeOrderInput({ symbol: "BTCUSDT", side: "BUY", type: "MARKET", quoteOrderQty: "25" }).params.quoteOrderQty, "25");
 });
+
+test("isAllowedHost / isAllowedOrigin na porta 80: aceita sem a porta (o navegador a omite)", () => {
+	assert.ok(isAllowedHost("localhost", 80));
+	assert.ok(isAllowedHost("localhost:80", 80));
+	assert.ok(isAllowedHost("127.0.0.1", 80));
+	assert.ok(!isAllowedHost("evil.com", 80));
+	assert.ok(!isAllowedHost("localhost", 3000)); // fora da porta 80, a porta é obrigatória
+	assert.ok(isAllowedOrigin("http://localhost", 80));
+	assert.ok(!isAllowedOrigin("http://localhost", 3000));
+	assert.ok(!isAllowedOrigin("http://evil.com", 80));
+});

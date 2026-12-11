@@ -55,7 +55,7 @@ storage: []
   - aceita vírgula decimal. Um número ambíguo (ex.: "1,000.5") vira inválido, não é adivinhado.
 - **Validação local** (`orderFilters.js`, puro; a mesma função roda de novo no server):
   - `parseFilters` lê os filtros do `exchangeInfo`;
-  - `floorToStep` arredonda para baixo ao passo do par (preço ao `tickSize`, quantidade ao `stepSize`);
+  - `floorToStep` arredonda para baixo ao passo do par (preço ao `tickSize`, quantidade ao `stepSize`), em aritmética inteira exata (`BigInt`) sobre o texto decimal: um valor que já está no passo nunca perde um passo por erro de ponto flutuante;
   - `validateOrder` aponta **erros**: mínimos e máximos de preço, quantidade e valor; saldo; **limite por ordem** (`maxNotional` = `TRADING_MAX_ORDER_USDT`). Na **venda com preço** (limite, stop-limite), o teto usa o maior entre o preço digitado, o atual e a melhor oferta de compra, porque uma venda abaixo do mercado executa na hora pelo preço de mercado; só-maker que cruzaria o livro; disparo faltando;
   - e **avisos**: executa na hora (cruza o livro); preço a mais de 10% do atual; fora da faixa da média recente (`PERCENT_PRICE_BY_SIDE`); stop que dispara na hora; ordem acima de 50% do saldo (`LARGE_SHARE`).
 - **"Executa na hora":** compara com as **melhores ofertas do livro** (`bestBid`/`bestAsk`; sem elas, com o último preço). Comprar exatamente no último preço normalmente **não** cruza o livro.
@@ -80,7 +80,7 @@ storage: []
 - **Ao trocar de moeda, a lista do par anterior sai da tela na hora.** O título mostra "(carregando…)" até chegar a do par novo, que é buscada mesmo que a boleta falhe.
 - **"Cancelar todas" age só sobre o par da lista que está na tela** (`cancelAllTarget`). Lista não carregada, vazia ou com ordem de outro par = erro, sem cancelar nada.
   - A página manda os IDs das ordens que você viu (`expectedOrderIds`). O server confere que são **exatamente** as abertas agora e, se a lista mudou (ordem nova, executada…), recusa com 409, **sem cancelar nada**.
-  - Depois do cancelamento, confere **o que a Binance cancelou de fato**. Uma ordem criada entre a conferência e o cancelamento, no site ou por outro programa, vira erro claro com o ID dela. Lista cancelada sem os detalhes das ordens também é erro.
+  - Depois do cancelamento, confere **o que a Binance cancelou de fato**. Uma resposta de lista se reconhece por `listOrderStatus`; ordens comuns também trazem `orderListId` (-1), então esse campo não serve para distinguir. Uma ordem criada entre a conferência e o cancelamento, no site ou por outro programa, vira erro claro com o ID dela. Lista cancelada sem os detalhes das ordens também é erro.
 - A lista é buscada ao ligar o modo **mesmo que a boleta falhe**, para as ordens sempre aparecerem para cancelar. Ela distingue "carregando", "indisponível (erro)" e "nenhuma ordem".
 - **Eventos da conta não atrapalham uma ação em curso:** a releitura que eles disparam espera a confirmação de ordem ser fechada e um botão de cancelar "armado" desarmar.
   - Durante Validar, Enviar ou Cancelar, a releitura fica para o fim da ação (`actionFinished`).
@@ -123,7 +123,7 @@ storage: []
 | `TRADING_API_SECRET` | Alternativa: secret de uma chave HMAC (descontinuada pela Binance) |
 | `TRADING_MAX_ORDER_USDT` | Valor máximo de **uma** ordem em USDT. Na testnet, vazio = 1000. Na **conta real é obrigatório**: vazio ou inválido deixa a **negociação** indisponível (`parseMaxOrderUsdt`, `tradingError`), mas a visão da Trade no dashboard continua funcionando. Nunca vira "sem limite" |
 
-Uma variável `TRADING_*` com outro nome (ex.: erro de digitação) deixa a negociação indisponível, com erro que lista os nomes válidos (`unknownTradingVars`). Nunca é ignorada.
+Uma variável `TRADING_*` com outro nome no `.env` (ex.: erro de digitação) deixa a negociação indisponível, com erro que lista os nomes válidos (`unknownTradingVars`). Nunca é ignorada. A checagem olha só os nomes **do `.env`**: uma variável `TRADING_*` do sistema (ex.: do Windows) não conta.
 
 A configuração é lida uma vez (`getTradingContext`, `server/trading/settings.js`). Para trocar, edite o `.env` e reinicie o server (em `npm run dev` o nodemon reinicia sozinho).
 
@@ -222,7 +222,7 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
 
 | Middleware | O que barra |
 |---|---|
-| `localDashboardOnly` | `Host` que não seja `localhost`/`127.0.0.1`/`[::1]` na porta do app (*DNS rebinding*) e `Origin` de outro site |
+| `localDashboardOnly` | `Host` que não seja `localhost`/`127.0.0.1`/`[::1]` na porta do app (*DNS rebinding*) e `Origin` de outro site. Na porta 80, aceita a forma sem porta, que é a que o navegador manda |
 | `tradingToken` | Falta do token da sessão no cabeçalho `X-App-Token`. A página lê o token em `GET /trading/status`, e outro site não consegue ler essa resposta (CORS) |
 | `jsonBody` | Corpo que não seja JSON, o que força a pré-checagem de CORS no navegador. Vale para todas as escritas (`POST`/`DELETE`) |
 | `requireEnabled` (no serviço) | Qualquer operação de negociação com o modo desligado (403) |

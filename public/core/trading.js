@@ -46,7 +46,7 @@ export async function refreshTradingStatus() {
 /** Liga/desliga o modo Negociável. Ligar testa a chave no server (precisa poder negociar). */
 export async function setTradingEnabled(enabled) {
   try {
-    update(await postTradingMode(enabled, token));
+    update({ ...(await postTradingMode(enabled, token)), readError: null }); // o server respondeu: o estado é conhecido
   } catch (err) {
     // 403 de sessão: o server reiniciou (token novo e modo desligado) — relê o status
     if (err.status === 403) await refreshTradingStatus();

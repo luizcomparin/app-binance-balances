@@ -42,17 +42,38 @@ export function decimalsOf(step) {
 	return s.slice(dot + 1).replace(/0+$/, "").length;
 }
 
-/** Arredonda PARA BAIXO ao múltiplo do passo, como texto sem notação científica ("0" se o passo for 0). */
-export function floorToStep(value, step) {
+const PLAIN_DECIMAL = /^\d+(\.\d+)?$/;
+
+// Texto decimal exato do valor: texto já decimal vem como está; número vira texto com 12 casas (o que apaga o ruído de
+// ponto flutuante: 0.30000000000000004 → "0.300000000000"). Inválido, negativo ou enorme = null.
+function decimalText(value) {
+	if (typeof value === "string" && PLAIN_DECIMAL.test(value.trim())) return value.trim();
 	const v = Number(value);
-	if (!Number.isFinite(v) || v <= 0) return "0";
+	if (!Number.isFinite(v) || v <= 0) return null;
+	const text = v.toFixed(12);
+	return PLAIN_DECIMAL.test(text) ? text : null;
+}
+
+// "685.74905279" com 8 casas → 68574905279n (corta o que passa de `d` casas: para positivos, é arredondar para baixo)
+function toUnits(text, d) {
+	const [int, frac = ""] = text.split(".");
+	return BigInt(int + frac.padEnd(d, "0").slice(0, d));
+}
+
+/**
+ * Arredonda PARA BAIXO ao múltiplo do passo, como texto sem notação científica ("0" se o valor não for positivo).
+ * Conta em inteiros exatos (BigInt) sobre o texto decimal: nada de erro de ponto flutuante tirando um passo de um
+ * valor que já está nele (o server usa esta função para conferir que o arredondamento é neutro).
+ */
+export function floorToStep(value, step) {
+	const text = decimalText(value);
+	if (!text || !(Number(text) > 0)) return "0";
 	const d = decimalsOf(step);
-	const scale = 10 ** d;
-	const stepUnits = Math.round(Number(step) * scale);
-	if (!(stepUnits > 0)) return String(Number(v.toFixed(8)));
-	// arredonda o produto antes do floor: 0.3 * 10 = 2.9999999999999996 não pode virar 2
-	const units = Math.floor(Math.round(v * scale * 1e6) / 1e6 / stepUnits) * stepUnits;
-	return (units / scale).toFixed(d);
+	const stepUnits = PLAIN_DECIMAL.test(String(step).trim()) ? toUnits(String(step).trim(), d) : 0n;
+	if (stepUnits <= 0n) return String(Number(Number(text).toFixed(8))); // passo 0 = sem regra
+	const units = (toUnits(text, d) / stepUnits) * stepUnits;
+	const digits = units.toString().padStart(d + 1, "0");
+	return d ? `${digits.slice(0, -d)}.${digits.slice(-d)}` : digits;
 }
 
 const LARGE_SHARE = 0.5; // acima disso do saldo disponível, a boleta avisa

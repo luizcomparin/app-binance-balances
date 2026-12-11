@@ -136,14 +136,18 @@ export function canTradeSymbol(accountPermissions, permissionSets) {
 // ---- Proteções das rotas locais ----
 
 /** Cabeçalho Host da requisição: só o próprio dashboard (barra DNS rebinding). */
+// na porta 80 o navegador não põe a porta no Host/Origin ("localhost" em vez de "localhost:80")
+const withPort = (hostname, port) => (Number(port) === 80 ? [hostname, `${hostname}:80`] : [`${hostname}:${port}`]);
+const LOCAL_HOSTNAMES = ["localhost", "127.0.0.1", "[::1]"];
+
 export function isAllowedHost(host, port) {
-	return [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`].includes(String(host ?? "").toLowerCase());
+	return LOCAL_HOSTNAMES.flatMap((h) => withPort(h, port)).includes(String(host ?? "").toLowerCase());
 }
 
 /** Origin, quando vem, tem de ser o próprio dashboard. */
 export function isAllowedOrigin(origin, port) {
 	if (!origin) return true;
-	return [`http://localhost:${port}`, `http://127.0.0.1:${port}`, `http://[::1]:${port}`].includes(origin);
+	return LOCAL_HOSTNAMES.flatMap((h) => withPort(h, port)).map((h) => `http://${h}`).includes(origin);
 }
 
 /** Compara o token da sessão em tempo constante. */
