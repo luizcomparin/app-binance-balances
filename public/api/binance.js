@@ -51,6 +51,37 @@ export async function saveCoinalyzeKey(apiKey) {
   return json;
 }
 
+// ---- Negociação (desligada por padrão): toda chamada leva o token da sessão (X-App-Token) ----
+// Erros carregam status, kind ("local" | "rejected" | "unknown") e code (código da Binance)
+async function tradingFetch(url, token, { method = "GET", body } = {}) {
+  const headers = { "X-App-Token": token || "" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json.error || res.statusText);
+    err.status = res.status;
+    err.kind = json.kind;
+    err.code = json.code;
+    throw err;
+  }
+  return json;
+}
+
+// { env, configured, keyType, keyHint, enabled, error, token }
+export async function fetchTradingStatus() {
+  const res = await apiFetch("/trading/status");
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || res.statusText);
+  return json;
+}
+
+export const postTradingMode = (enabled, token) => tradingFetch("/trading/mode", token, { method: "POST", body: { enabled } });
+
+export const fetchTradingTicket = (asset, token) => tradingFetch(`/trading/ticket/${encodeURIComponent(asset)}`, token);
+
+export const postTestOrder = (order, token) => tradingFetch("/trading/order/test", token, { method: "POST", body: order });
+
 // ---- "Limpar cache" do topo: apaga o cache do server (a página recarrega em seguida) ----
 export async function clearServerCache() {
   const res = await fetch("/cache/clear", {

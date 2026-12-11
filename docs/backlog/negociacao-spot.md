@@ -196,7 +196,7 @@ Confirmado na N0: o modelo antigo (*listenKey* via `POST /api/v3/userDataStream`
 |---|---|---|
 | **N0** ✅ | Revisar este plano com os fatos atualizados da API e decidir as pendências (10/12/2026) | — |
 | **N1** ✅ | Infraestrutura no server: lista fechada de endpoints, ambiente configurável (testnet), estado do modo de negociação, token de sessão, checagem de `Host`, leitura dos cabeçalhos de contagem de ordens. Testes das funções puras (10/12/2026). **Mudança em relação ao plano:** em vez de um `signedRequest` em `binance/client.js`, um cliente **separado** (`server/trading/client.js`), para o cliente da conta principal continuar só GET e a escrita ter uma porta só. Assinatura Ed25519/RSA além de HMAC | Testnet |
-| **N2** | Boleta sticky + interruptor + validação pelos filtros (funções puras com testes) + `POST /api/v3/order/test`. Ainda **sem envio real** | Testnet |
+| **N2** ✅ | Boleta sticky + interruptor + validação pelos filtros (funções puras com testes) + `POST /api/v3/order/test`. Ainda **sem envio real** (10/12/2026). Interface verificada em navegador com o server real (modo Somente leitura) e com `/trading/*` simulado (boleta). Falta o teste contra a testnet de verdade, que depende de a pessoa criar a chave. Clicar no gráfico para preencher o preço ficou para a N7 | Testnet |
 | **N3** | Envio de ordens Limite, Mercado, Stop-limite e Limite-maker, com confirmação, idempotência e erros traduzidos | Testnet |
 | **N4** | Cancelar ordens (uma e todas do par) nas tabelas | Testnet |
 | **N5** | *User data stream* substituindo o *polling* da conta | Testnet → real |

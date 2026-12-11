@@ -8,7 +8,7 @@ import { parsePosition, POSITION_STORAGE_KEY, positionPrices, positionWindow, sa
 import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
+import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, CHART_ASSET_CHANGED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
 import { isLiveEnabled, setLiveChart } from "../../core/live.js";
 import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
@@ -1770,10 +1770,14 @@ function openInitialAsset(balancesLoaded = false) {
   if (asset) openPriceChart(asset);
 }
 
+// moeda aberta no gráfico (null antes da primeira) — usada pela boleta de negociação
+export const getChartAsset = () => view.asset || null;
+
 export function openPriceChart(asset) {
   asset = chartAssetOf(asset); // BRL abre no USDT/BRL
   view.asset = asset;
   writeStored(ASSET_STORAGE_KEY, asset);
+  emit(CHART_ASSET_CHANGED, asset); // a boleta de negociação acompanha a moeda do gráfico
   showTab(PANEL_TAB); // com view.asset já definido, a aba não abre a moeda padrão por cima
   view.points = null;
   view.openOrders = null;

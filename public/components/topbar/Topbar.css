@@ -87,3 +87,29 @@
     opacity: 0.3;
   }
 }
+
+/* interruptor da negociação: Somente leitura (padrão) ⇄ Negociável */
+.trading-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+
+.trading-toggle.is-trading {
+  color: #f0b90b;
+  border-color: rgba(240, 185, 11, 0.6);
+  background: rgba(240, 185, 11, 0.12);
+}
+
+.trading-toggle.is-trading .trading-dot {
+  background: #f0b90b;
+  box-shadow: 0 0 6px rgba(240, 185, 11, 0.8);
+}
+
+.trading-toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}

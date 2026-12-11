@@ -1,0 +1,187 @@
+/* Boleta de compra e venda: fixa na margem inferior da tela enquanto se rola a página.
+   É o último filho de .app, então o sticky gruda no fundo da janela e nunca cobre o fim do conteúdo. */
+.order-ticket {
+  position: sticky;
+  bottom: 0;
+  z-index: 50;
+  margin-top: 18px;
+  background: rgba(17, 23, 46, 0.97);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(240, 185, 11, 0.45);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.45);
+  padding: 10px 16px 12px;
+}
+
+.order-ticket[hidden] {
+  display: none;
+}
+
+.ot-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.ot-env {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #0a0e1d;
+  background: #f0b90b;
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+.ot-symbol {
+  font-size: 15px;
+}
+
+.ot-price {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.ot-balances {
+  color: var(--muted);
+}
+
+.ot-spacer {
+  flex: 1;
+}
+
+.ot-icon-btn {
+  padding: 4px 10px;
+  font-size: 14px;
+}
+
+.order-ticket.is-collapsed .ot-body {
+  display: none;
+}
+
+.ot-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  margin: 10px 0 0;
+}
+
+.ot-sides {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.ot-side {
+  border-radius: 0;
+  padding: 10px 16px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.ot-side:hover {
+  transform: none;
+}
+
+.ot-side.buy.is-active {
+  background: rgba(82, 255, 168, 0.18);
+  color: #52ffa8;
+}
+
+.ot-side.sell.is-active {
+  background: rgba(255, 93, 115, 0.18);
+  color: #ff5d73;
+}
+
+.ot-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ot-field[hidden] {
+  display: none;
+}
+
+.ot-field input,
+.ot-field select {
+  width: 150px;
+  height: 38px;
+  padding: 0 10px;
+  background: var(--card-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+}
+
+.ot-field input:focus,
+.ot-field select:focus {
+  outline: none;
+  border-color: rgba(77, 212, 255, 0.55);
+}
+
+.ot-pcts {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.ot-pcts button {
+  padding: 9px 10px;
+  font-size: 12px;
+}
+
+.ot-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.ot-summary {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.ot-messages {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.ot-messages li {
+  padding: 2px 0;
+}
+
+.ot-messages .is-error {
+  color: #ff5d73;
+}
+
+.ot-messages .is-warning {
+  color: #f0b90b;
+}
+
+.ot-messages .is-ok {
+  color: #52ffa8;
+}
+
+.ot-messages .is-info {
+  color: var(--muted);
+}
+
+.ot-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}

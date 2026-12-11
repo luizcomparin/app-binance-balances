@@ -23,6 +23,10 @@ export const POSITIONS_UPDATED = "positions:updated";
 export const TAB_CHANGED = "tab:changed";
 // Chave da Coinalyze salva ou removida nas Configurações (liquidações reais do gráfico de preço)
 export const COINALYZE_KEY_CHANGED = "coinalyze-key:changed";
+// Negociação: status mudou (detail = { env, configured, keyType, keyHint, enabled, error }) — interruptor e boleta
+export const TRADING_MODE_CHANGED = "trading:mode-changed";
+// Moeda aberta no gráfico de preço mudou (detail = "BTC") — a boleta acompanha
+export const CHART_ASSET_CHANGED = "chart:asset-changed";
 
 export function emit(name, detail) {
   window.dispatchEvent(new CustomEvent(name, { detail }));

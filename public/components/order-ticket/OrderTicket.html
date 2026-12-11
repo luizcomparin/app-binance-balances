@@ -1,0 +1,65 @@
+<!-- Boleta de compra e venda: barra fixa na margem inferior da tela (position: sticky), só no modo Negociável.
+     Preenchida por OrderTicket.js; ver docs/funcionalidades/negociacao.md -->
+<section class="order-ticket" id="order-ticket" hidden aria-label="Boleta de compra e venda">
+  <header class="ot-head">
+    <span class="ot-env" id="ot-env">TESTNET</span>
+    <strong class="ot-symbol" id="ot-symbol">--</strong>
+    <span class="ot-price" id="ot-price" title="Último preço no ambiente de negociação">--</span>
+    <span class="ot-balances" id="ot-balances"></span>
+    <span class="ot-spacer"></span>
+    <button type="button" class="ghost ot-icon-btn" id="ot-refresh" title="Buscar de novo preço, saldos e filtros do par" aria-label="Atualizar boleta">↻</button>
+    <button type="button" class="ghost ot-icon-btn" id="ot-collapse" title="Recolher a boleta" aria-label="Recolher a boleta" aria-expanded="true">▾</button>
+  </header>
+
+  <form class="ot-body" id="ot-form" autocomplete="off" novalidate>
+    <div class="ot-sides" role="radiogroup" aria-label="Lado">
+      <button type="button" class="ot-side buy is-active" data-side="BUY" role="radio" aria-checked="true">Comprar</button>
+      <button type="button" class="ot-side sell" data-side="SELL" role="radio" aria-checked="false">Vender</button>
+    </div>
+
+    <label class="ot-field">
+      <span>Tipo</span>
+      <select id="ot-type">
+        <option value="LIMIT">Limite</option>
+        <option value="MARKET">Mercado</option>
+        <option value="STOP_LOSS_LIMIT">Stop-limite</option>
+        <option value="LIMIT_MAKER">Limite (só maker)</option>
+      </select>
+    </label>
+
+    <label class="ot-field" id="ot-stop-field" hidden>
+      <span>Disparo (stop)</span>
+      <input type="text" inputmode="decimal" id="ot-stop" placeholder="0.00" />
+    </label>
+
+    <label class="ot-field" id="ot-price-field">
+      <span>Preço (USDT)</span>
+      <input type="text" inputmode="decimal" id="ot-price-input" placeholder="0.00" />
+    </label>
+
+    <label class="ot-field">
+      <span id="ot-qty-label">Quantidade</span>
+      <input type="text" inputmode="decimal" id="ot-qty" placeholder="0" />
+    </label>
+
+    <label class="ot-field">
+      <span>Total (USDT)</span>
+      <input type="text" inputmode="decimal" id="ot-total" placeholder="0.00" />
+    </label>
+
+    <div class="ot-pcts" aria-label="Parte do saldo disponível">
+      <button type="button" class="ghost" data-pct="0.25">25%</button>
+      <button type="button" class="ghost" data-pct="0.5">50%</button>
+      <button type="button" class="ghost" data-pct="0.75">75%</button>
+      <button type="button" class="ghost" data-pct="1">100%</button>
+    </div>
+
+    <div class="ot-actions">
+      <button type="submit" class="primary" id="ot-validate" disabled>Validar (ordem de teste)</button>
+    </div>
+
+    <p class="ot-summary" id="ot-summary"></p>
+    <ul class="ot-messages" id="ot-messages"></ul>
+    <p class="ot-note">Validar usa a ordem de teste da Binance: nada vai para o livro. O envio de ordens chega na próxima fase.</p>
+  </form>
+</section>

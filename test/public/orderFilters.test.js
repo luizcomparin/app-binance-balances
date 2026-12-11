@@ -1,0 +1,89 @@
+// Filtros do par e validação da boleta (public/components/order-ticket/orderFilters.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { decimalsOf, floorToStep, parseFilters, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
+
+// formato do exchangeInfo da Binance (BTCUSDT)
+const FILTERS = parseFilters([
+	{ filterType: "PRICE_FILTER", minPrice: "0.01000000", maxPrice: "1000000.00000000", tickSize: "0.01000000" },
+	{ filterType: "LOT_SIZE", minQty: "0.00001000", maxQty: "9000.00000000", stepSize: "0.00001000" },
+	{ filterType: "MARKET_LOT_SIZE", minQty: "0.00000000", maxQty: "100.00000000", stepSize: "0.00000000" },
+	{ filterType: "NOTIONAL", minNotional: "5.00000000", applyMinToMarket: true, maxNotional: "9000000.00000000", applyMaxToMarket: false, avgPriceMins: 5 },
+	{ filterType: "PERCENT_PRICE_BY_SIDE", bidMultiplierUp: "5", bidMultiplierDown: "0.2", askMultiplierUp: "5", askMultiplierDown: "0.2", avgPriceMins: 5 },
+]);
+const CTX = { refPrice: 50000, baseFree: 0.1, quoteFree: 1000 };
+
+test("decimalsOf: casas do passo sem zeros à direita", () => {
+	assert.equal(decimalsOf("0.01000000"), 2);
+	assert.equal(decimalsOf("0.00001000"), 5);
+	assert.equal(decimalsOf("1.00000000"), 0);
+	assert.equal(decimalsOf("10"), 0);
+});
+
+test("floorToStep: arredonda para baixo ao passo, sem erro de ponto flutuante", () => {
+	assert.equal(floorToStep(0.3, "0.1"), "0.3"); // 0.3*10 = 2.9999999999999996
+	assert.equal(floorToStep(1.23456789, "0.00001000"), "1.23456");
+	assert.equal(floorToStep(50000.129, "0.01000000"), "50000.12");
+	assert.equal(floorToStep(7, "5"), "5");
+	assert.equal(floorToStep(0.000009, "0.00001"), "0.00000");
+	assert.equal(floorToStep(-1, "0.1"), "0");
+	assert.equal(floorToStep("abc", "0.1"), "0");
+	assert.equal(floorToStep(1.5, "0"), "1.5"); // passo 0 = sem regra
+});
+
+test("parseFilters: MARKET_LOT_SIZE com passo 0 usa o LOT_SIZE", () => {
+	assert.equal(FILTERS.marketStepSize, "0.00001000");
+	assert.equal(FILTERS.marketMaxQty, 100);
+	assert.equal(FILTERS.minNotional, 5);
+	assert.equal(FILTERS.bidUp, 5);
+});
+
+test("validateOrder: compra limite válida, arredondada aos passos", () => {
+	const r = validateOrder({ side: "BUY", type: "LIMIT", price: "49000.129", quantity: "0.0012345" }, FILTERS, CTX);
+	assert.deepEqual(r.errors, []);
+	assert.deepEqual(r.order, { side: "BUY", type: "LIMIT", price: "49000.12", quantity: "0.00123" });
+	assert.ok(Math.abs(r.notional - 49000.12 * 0.00123) < 1e-9);
+	assert.deepEqual(r.warnings, []);
+});
+
+test("validateOrder: valor mínimo, quantidade mínima e saldo", () => {
+	assert.match(validateOrder({ side: "BUY", type: "LIMIT", price: "50000", quantity: "0.00005" }, FILTERS, CTX).errors.join(), /mínimo do par \(5 USDT\)/);
+	assert.match(validateOrder({ side: "BUY", type: "LIMIT", price: "50000", quantity: "0.000001" }, FILTERS, CTX).errors.join(), /ficou zero/);
+	assert.match(validateOrder({ side: "BUY", type: "LIMIT", price: "50000", quantity: "0.05" }, FILTERS, CTX).errors.join(), /USDT insuficiente/);
+	assert.match(validateOrder({ side: "SELL", type: "LIMIT", price: "50000", quantity: "0.2" }, FILTERS, CTX).errors.join(), /moeda insuficiente/);
+	assert.equal(validateOrder({ side: "BUY", type: "LIMIT", price: "50000", quantity: "0.05" }, FILTERS, CTX).order, null);
+});
+
+test("validateOrder: avisos de preço que executa na hora, distância e faixa da média", () => {
+	const buyAbove = validateOrder({ side: "BUY", type: "LIMIT", price: "51000", quantity: "0.001" }, FILTERS, CTX);
+	assert.match(buyAbove.warnings.join(), /executa na hora/);
+	assert.ok(buyAbove.order);
+	const far = validateOrder({ side: "SELL", type: "LIMIT", price: "60000", quantity: "0.001" }, FILTERS, CTX);
+	assert.match(far.warnings.join(), /20,0% distante/);
+	const outOfBand = validateOrder({ side: "BUY", type: "LIMIT", price: "9000", quantity: "0.001" }, FILTERS, CTX);
+	assert.match(outOfBand.warnings.join(), /faixa permitida/);
+});
+
+test("validateOrder: só-maker que cruzaria o preço é erro", () => {
+	const r = validateOrder({ side: "SELL", type: "LIMIT_MAKER", price: "49000", quantity: "0.001" }, FILTERS, CTX);
+	assert.match(r.errors.join(), /só-maker/);
+	assert.equal(r.order, null);
+});
+
+test("validateOrder: a mercado por valor em USDT ou por quantidade", () => {
+	const byQuote = validateOrder({ side: "BUY", type: "MARKET", quoteQty: "25" }, FILTERS, CTX);
+	assert.deepEqual(byQuote.order, { side: "BUY", type: "MARKET", quoteOrderQty: "25" });
+	assert.equal(byQuote.notional, 25);
+	const byQty = validateOrder({ side: "SELL", type: "MARKET", quantity: "0.01" }, FILTERS, CTX);
+	assert.deepEqual(byQty.order, { side: "SELL", type: "MARKET", quantity: "0.01000" });
+	assert.equal(byQty.notional, 500);
+	assert.match(validateOrder({ side: "BUY", type: "MARKET", quoteQty: "2" }, FILTERS, CTX).errors.join(), /mínimo/);
+});
+
+test("validateOrder: stop-limite exige disparo e avisa disparo imediato", () => {
+	assert.match(validateOrder({ side: "SELL", type: "STOP_LOSS_LIMIT", price: "45000", quantity: "0.001" }, FILTERS, CTX).errors.join(), /disparo/);
+	const ok = validateOrder({ side: "SELL", type: "STOP_LOSS_LIMIT", price: "44900", stopPrice: "45000", quantity: "0.001" }, FILTERS, CTX);
+	assert.deepEqual(ok.order, { side: "SELL", type: "STOP_LOSS_LIMIT", price: "44900.00", stopPrice: "45000.00", quantity: "0.00100" });
+	const now = validateOrder({ side: "SELL", type: "STOP_LOSS_LIMIT", price: "50900", stopPrice: "51000", quantity: "0.001" }, FILTERS, CTX);
+	assert.match(now.warnings.join(), /dispara na hora/);
+});

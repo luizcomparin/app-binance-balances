@@ -1,15 +1,15 @@
 ---
 titulo: Negociação Spot (modo Negociável, boleta e ordens)
 resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Somente leitura"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas e de proteções nas rotas locais.
-arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/client.js, server/trading/state.js, server/services/trading.js]
+arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/client.js, server/trading/state.js, server/services/trading.js, public/core/trading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js]
 rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test]
-eventos: []
+eventos: [TRADING_MODE_CHANGED, CHART_ASSET_CHANGED]
 storage: []
 ---
 
 # Negociação Spot
 
-> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API) e N1 (infraestrutura no server). Ordens **reais** ainda não são possíveis: só a **testnet** (`TRADING_ENV=testnet`) é aceita até a fase N6.
+> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API), N1 (infraestrutura no server) e N2 (interruptor, boleta e ordem de teste). Ordens **reais** ainda não são possíveis: só a **testnet** (`TRADING_ENV=testnet`) é aceita até a fase N6.
 
 ## O que faz
 
@@ -17,6 +17,35 @@ storage: []
 - A negociação usa uma **chave separada** (`TRADING_*` no `.env`), hoje só da **testnet** da Binance (dinheiro fictício).
 - Ligar o modo "Negociável" testa a chave na Binance e exige que ela possa negociar (`canTrade`). O estado fica só em memória: reiniciar o server volta para "Somente leitura".
 - Com o modo ligado: dados da boleta (filtros do par, preço e saldos da conta de negociação) e **ordem de teste** (`POST /api/v3/order/test`, que valida sem mandar ao livro e devolve as taxas).
+
+## Página
+
+### Interruptor "Somente leitura" ⇄ "Negociável" (`#trading-toggle`, `Topbar.js`)
+
+- Fica no topo, antes do "Ao vivo". Ao abrir a página, mostra sempre **Somente leitura**, porque o server sobe assim.
+- Fica **desabilitado** sem chave de negociação ou com erro de configuração. O `title` explica o motivo.
+- Ligar pede confirmação (`confirm`) e chama `POST /trading/mode`, que testa a chave. Em caso de erro, aparece um `alert` com a mensagem. Desligar é imediato.
+- Ligado, fica âmbar com o texto "Negociável (testnet)".
+- `core/trading.js` guarda o status e o token da sessão (só em memória) e emite `TRADING_MODE_CHANGED`. Num 403, relê o status: o server pode ter reiniciado, o que gera token novo e volta o modo a Somente leitura.
+
+### Boleta (`#order-ticket`, `components/order-ticket/`)
+
+- **Barra fixa na margem inferior** (`position: sticky; bottom: 0`). É o último slot de `.app` em `AppShell.html`, então gruda no fundo da janela durante a rolagem e não cobre o fim da página. Só aparece com o modo ligado. Pode ser recolhida (▾/▴).
+- **Acompanha a moeda do gráfico de preço:** `openPriceChart` emite `CHART_ASSET_CHANGED`, e `getChartAsset()` dá a moeda inicial. Busca `GET /trading/ticket/<MOEDA>` (par `MOEDA/USDT` no ambiente de negociação). Mostra o selo do ambiente (**TESTNET**), o último preço e o saldo disponível da conta de negociação.
+- **Campos:**
+  - Comprar/Vender;
+  - tipo: Limite, Mercado, Stop-limite e Limite (só maker);
+  - disparo (só no stop-limite) e preço (escondido a mercado);
+  - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro;
+  - atalhos 25/50/75/100% do saldo (compra: do USDT; venda: da moeda).
+  - Aceita vírgula decimal.
+- **Validação local** (`orderFilters.js`, puro):
+  - `parseFilters` lê os filtros do `exchangeInfo`;
+  - `floorToStep` arredonda para baixo ao passo do par (preço ao `tickSize`, quantidade ao `stepSize`);
+  - `validateOrder` aponta **erros** (mínimos e máximos de preço, quantidade e valor, saldo, só-maker que executaria na hora, disparo faltando) e **avisos** (compra acima ou venda abaixo do preço atual, preço a mais de 10% do atual, fora da faixa da média recente do `PERCENT_PRICE_BY_SIDE`, stop que dispara na hora).
+- **Resumo** ao vivo: "Comprar 0,00123 BTC a 49.000,12 USDT (limite) ≈ 60,27 USDT (6,0% do saldo em USDT)".
+- **Validar (ordem de teste):** só habilitado sem erros, e desabilitado durante o envio (clique duplo). Manda `POST /trading/order/test` e mostra a aceitação e a taxa padrão (maker/taker), ou o erro da Binance traduzido. **Nada vai para o livro.** O envio real é a fase N3.
+- As mensagens usam `textContent`, porque o texto pode vir da Binance.
 
 ## Configuração (`.env`)
 
@@ -70,4 +99,12 @@ Os erros saem como `{ error, kind, code, clientOrderId }`, com `kind` = `local` 
 
 - `npm test`: `test/server/tradingSigning.test.js` (vetor HMAC da documentação da Binance, Ed25519 e RSA) e `test/server/tradingGuards.test.js`.
 - Sem chave de negociação: `GET /trading/status` mostra `configured: false, enabled: false`. `POST /trading/mode` sem token, com `Host` falso ou com `Origin` de outro site → 403. Com token → 409 "Chave de negociação não configurada". O resto do app funciona como antes.
-- Com a chave da testnet no `.env`: ligar o modo (`POST /trading/mode {"enabled":true}` com o token), `GET /trading/ticket/BTC` e `POST /trading/order/test`.
+- `test/public/orderFilters.test.js`: passos, filtros, saldo e avisos da boleta.
+- Página **sem** chave de negociação: o interruptor mostra "Somente leitura" desabilitado, com o motivo no `title`. A boleta não aparece, e o resto do app funciona como antes.
+- Página **com** a chave da testnet no `.env`:
+  1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET, o par do gráfico, o preço e os saldos da testnet.
+  2. Preencha uma compra limite e confira o arredondamento, o total e o resumo.
+  3. Clique em **Validar** e espere "A Binance aceitou a ordem de teste".
+  4. Teste valor abaixo do mínimo, saldo insuficiente e só-maker cruzando o preço.
+  5. Troque a moeda no gráfico (a boleta acompanha), role a página (a boleta continua no fundo) e desligue (ela some).
+- Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Somente leitura.

@@ -155,4 +155,5 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `public/components/executed/*` | [ordens-executadas](funcionalidades/ordens-executadas.md) |
 | `public/components/simulation/*` | [simulacao-de-valorizacao](funcionalidades/simulacao-de-valorizacao.md) |
 | `public/components/settings/*` | [configuracoes](funcionalidades/configuracoes.md) |
+| `public/core/trading.js`, `public/components/order-ticket/*` | [negociacao](funcionalidades/negociacao.md) |
 | `public/components/price-chart/**` | [grafico-de-preco/README](funcionalidades/grafico-de-preco/README.md) (com o mapa arquivo → subdoc) |

@@ -107,7 +107,7 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Decisões intencionais (não "corrigir") | [decisoes.md](docs/decisoes.md) | — |
 | Débitos técnicos, código duplicado, bugs suspeitos | [debitos-tecnicos.md](docs/debitos-tecnicos.md) | — |
 | Ideias ainda não implementadas | [backlog/ideias-futuras.md](docs/backlog/ideias-futuras.md) | — |
-| **Negociação Spot** (modo Negociável, boleta, ordens; em andamento, plano em [backlog/negociacao-spot.md](docs/backlog/negociacao-spot.md)) | [funcionalidades/negociacao.md](docs/funcionalidades/negociacao.md) | `server/trading/*`, `services/trading.js` |
+| **Negociação Spot** (modo Negociável, boleta, ordens; em andamento, plano em [backlog/negociacao-spot.md](docs/backlog/negociacao-spot.md)) | [funcionalidades/negociacao.md](docs/funcionalidades/negociacao.md) | `server/trading/*`, `services/trading.js`, `core/trading.js`, `components/order-ticket/*` |
 | **Subcontas** Acumulação/Trade (plano, ainda não implementado) | [backlog/subcontas.md](docs/backlog/subcontas.md) | — |
 
 Para achar o doc de um arquivo específico, faça um grep pelo caminho: `grep -rl "server/services/positions.js" docs/`. O cabeçalho YAML de cada doc lista os arquivos que ele cobre.

@@ -20,6 +20,8 @@ import {
 import { initPriceChartPanel, openPriceChart } from "./components/price-chart/PriceChartPanel.js";
 import { initSettings } from "./components/settings/SettingsModal.js";
 import { initLive } from "./core/live.js";
+import { initTrading } from "./core/trading.js";
+import { initOrderTicket } from "./components/order-ticket/OrderTicket.js";
 
 async function boot() {
   showLoading();
@@ -48,11 +50,14 @@ async function boot() {
   initSimulationModal();
   initExecutedOrdersPanel();
   initPriceChartPanel();
+  initOrderTicket();
 
   // por último: a aba da URL já encontra todos os componentes ouvindo TAB_CHANGED
   initTabs();
   // tempo real (preços e vela do gráfico), com todos os componentes já ouvindo os eventos
   initLive();
+  // negociação: só lê o status (o server sempre sobe em "Somente leitura"); não bloqueia o boot
+  initTrading();
 
   // sem chave da API: abre as Configurações e não tenta carregar a carteira
   const hasApiKey = await initSettings();

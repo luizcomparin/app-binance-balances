@@ -1,8 +1,9 @@
 // Topbar: botão "Atualizar" (recarrega tudo o que a tela mostra), botão "Limpar cache" (apaga o cache
 // do server e recarrega a página, o que zera o cache da página), o "Atualizado há X min" e o interruptor
-// "Ao vivo" (tempo real, core/live.js).
-import { on, BALANCES_UPDATED, LIVE_STATUS } from "../../core/events.js";
+// "Ao vivo" (tempo real, core/live.js) e o interruptor "Somente leitura" ⇄ "Negociável" (core/trading.js).
+import { on, BALANCES_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED } from "../../core/events.js";
 import { isLiveEnabled, liveStatus, setLiveEnabled } from "../../core/live.js";
+import { isTradingEnabled, setTradingEnabled, tradingStatus } from "../../core/trading.js";
 import { loadBalances } from "../balances/BalancesPanel.js";
 import { loadOrders } from "../orders/OrdersPanel.js";
 import { refreshExecutedOrders } from "../executed/ExecutedOrdersPanel.js";
@@ -31,6 +32,51 @@ export function initTopbar() {
     renderLastUpdate();
   });
   renderLiveToggle(liveStatus());
+
+  document.getElementById("trading-toggle")?.addEventListener("click", toggleTrading);
+  on(TRADING_MODE_CHANGED, renderTradingToggle);
+  renderTradingToggle(tradingStatus());
+}
+
+const ENV_LABELS = { testnet: "testnet", real: "conta real" };
+
+// Somente leitura (padrão) ⇄ Negociável. Ligar pede confirmação; desligar é imediato.
+async function toggleTrading() {
+  const btn = document.getElementById("trading-toggle");
+  const s = tradingStatus();
+  const enabling = !isTradingEnabled();
+  if (enabling) {
+    const env = ENV_LABELS[s.env] || s.env;
+    const ok = confirm(
+      `Ligar o modo Negociável (${env})?\n\n` +
+        "A boleta de compra e venda aparece na parte de baixo da tela e o app passa a poder enviar ordens com a chave de negociação. " +
+        "O modo desliga sozinho quando o server reinicia."
+    );
+    if (!ok) return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    await setTradingEnabled(enabling);
+  } catch (err) {
+    alert(`Não foi possível ${enabling ? "ligar" : "desligar"} o modo Negociável: ${err.message}`);
+  } finally {
+    renderTradingToggle(tradingStatus());
+  }
+}
+
+function renderTradingToggle(s) {
+  const btn = document.getElementById("trading-toggle");
+  if (!btn) return;
+  const on = Boolean(s.enabled);
+  const env = ENV_LABELS[s.env] || s.env || "";
+  btn.setAttribute("aria-pressed", String(on));
+  btn.classList.toggle("is-trading", on);
+  btn.querySelector(".refresh-label").textContent = on ? `Negociável${env ? ` (${env})` : ""}` : "Somente leitura";
+  btn.disabled = !on && (!s.configured || Boolean(s.error));
+  if (on) btn.title = `Modo Negociável ligado (${env}): a boleta está aberta embaixo. Clique para voltar a Somente leitura.`;
+  else if (s.error) btn.title = `Somente leitura. Negociação indisponível: ${s.error}`;
+  else if (!s.configured) btn.title = "Somente leitura. Para negociar, configure a chave de negociação (TRADING_* no .env; ver docs/funcionalidades/negociacao.md).";
+  else btn.title = `Somente leitura. Clique para ligar o modo Negociável (${env}).`;
 }
 
 const LIVE_TITLES = {
