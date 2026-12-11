@@ -8,17 +8,19 @@ import {
 	isAllowedHost,
 	isAllowedOrigin,
 	normalizeOrderInput,
+	checkTradingAccount,
+	checkTradingKeyRestrictions,
 	parseMaxOrderUsdt,
 	parseTradingEnv,
 	tokensMatch,
 } from "../../server/trading/guards.js";
 
-test("parseTradingEnv: testnet por padrão; conta real ainda bloqueada", () => {
+test("parseTradingEnv: testnet por padrão; 'real' só se escrito; o resto é erro", () => {
 	assert.deepEqual(parseTradingEnv(""), { env: "testnet" });
 	assert.deepEqual(parseTradingEnv(undefined), { env: "testnet" });
 	assert.deepEqual(parseTradingEnv(" TestNet "), { env: "testnet" });
-	assert.match(parseTradingEnv("real").error, /N6/);
-	assert.match(parseTradingEnv("prod").error, /inválido/);
+	assert.deepEqual(parseTradingEnv("REAL"), { env: "real" });
+	for (const bad of ["prod", "mainnet", "live", "1"]) assert.match(parseTradingEnv(bad).error, /inválido/);
 });
 
 test("isAllowedCall: só a lista fechada (nada de saque, transferência, margem ou futuros)", () => {
@@ -121,4 +123,80 @@ test("parseMaxOrderUsdt: vazio = 1000; inválido é erro (nunca 'sem limite')", 
 	for (const bad of ["0", "-5", "abc", "1e9", "Infinity", "100 USDT", "1,5"]) {
 		assert.match(parseMaxOrderUsdt(bad).error, /TRADING_MAX_ORDER_USDT/, bad);
 	}
+});
+
+test("parseMaxOrderUsdt: na conta real é obrigatório (sem valor padrão)", () => {
+	assert.match(parseMaxOrderUsdt("", "real").error, /Na conta real, defina TRADING_MAX_ORDER_USDT/);
+	assert.match(parseMaxOrderUsdt(undefined, "real").error, /TRADING_MAX_ORDER_USDT/);
+	assert.deepEqual(parseMaxOrderUsdt("50", "real"), { value: 50 });
+	assert.match(parseMaxOrderUsdt("0", "real").error, /inválido/);
+	assert.deepEqual(parseMaxOrderUsdt("", "testnet"), { value: 1000 });
+});
+
+// resposta real de /sapi/v1/account/apiRestrictions de uma chave só leitura + trading Spot
+const GOOD_KEY = {
+	ipRestrict: false,
+	createTime: 1700000000000,
+	enableReading: true,
+	enableWithdrawals: false,
+	enableInternalTransfer: false,
+	enableMargin: false,
+	enableFutures: false,
+	permitsUniversalTransfer: false,
+	enableVanillaOptions: false,
+	enableFixApiTrade: false,
+	enableFixReadOnly: false,
+	enableSpotAndMarginTrading: true,
+	enablePortfolioMarginTrading: false,
+};
+
+test("checkTradingKeyRestrictions: só leitura + trading Spot passa", () => {
+	assert.deepEqual(checkTradingKeyRestrictions(GOOD_KEY), []);
+	assert.deepEqual(checkTradingKeyRestrictions({ ...GOOD_KEY, ipRestrict: true, enableFixReadOnly: true }), []);
+});
+
+test("checkTradingKeyRestrictions: qualquer permissão perigosa (ou desconhecida) ligada = recusa", () => {
+	const cases = {
+		enableWithdrawals: /saque/,
+		enableInternalTransfer: /transferência interna/,
+		permitsUniversalTransfer: /transferência universal/,
+		enableMargin: /margem/,
+		enableFutures: /futuros/,
+		enablePortfolioMarginTrading: /portfolio/,
+		enableVanillaOptions: /opções/,
+		enableFixApiTrade: /FIX/,
+		enableAlgoNova: /enableAlgoNova/, // permissão que a Binance venha a criar
+	};
+	for (const [field, pattern] of Object.entries(cases)) {
+		const problems = checkTradingKeyRestrictions({ ...GOOD_KEY, [field]: true });
+		assert.equal(problems.length, 1, field);
+		assert.match(problems[0], pattern, field);
+	}
+});
+
+test("checkTradingKeyRestrictions: sem leitura, sem trading ou resposta vazia = recusa", () => {
+	assert.match(checkTradingKeyRestrictions({ ...GOOD_KEY, enableSpotAndMarginTrading: false }).join(), /trading Spot/);
+	assert.match(checkTradingKeyRestrictions({ ...GOOD_KEY, enableReading: false }).join(), /leitura/);
+	assert.match(checkTradingKeyRestrictions(null).join(), /não devolveu/);
+	assert.match(checkTradingKeyRestrictions("ok").join(), /não devolveu/);
+});
+
+const TRADE_ACCOUNT = { uid: 222, canTrade: true, accountType: "SPOT", permissions: ["SPOT"] };
+
+test("checkTradingAccount: subconta (uid diferente da principal), Spot e podendo negociar = ok", () => {
+	assert.deepEqual(checkTradingAccount(TRADE_ACCOUNT, 111), []);
+});
+
+test("checkTradingAccount: chave da conta PRINCIPAL é recusada", () => {
+	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, uid: 111 }, 111).join(), /conta PRINCIPAL/);
+});
+
+test("checkTradingAccount: sem uid (de qualquer lado), sem canTrade, tipo ou permissão errados = recusa", () => {
+	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, uid: undefined }, 111).join(), /sem identificador/);
+	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, uid: "222" }, 111).join(), /sem identificador/);
+	assert.match(checkTradingAccount(TRADE_ACCOUNT, undefined).join(), /conta principal/);
+	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, canTrade: false }, 111).join(), /canTrade/);
+	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, accountType: "MARGIN" }, 111).join(), /tipo de conta/);
+	assert.match(checkTradingAccount({ ...TRADE_ACCOUNT, permissions: ["MARGIN"] }, 111).join(), /SPOT/);
+	assert.match(checkTradingAccount(null, 111).join(), /não devolveu/);
 });

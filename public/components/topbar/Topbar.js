@@ -49,6 +49,7 @@ async function toggleTrading() {
     const env = ENV_LABELS[s.env] || s.env;
     const ok = confirm(
       `Ligar o modo Negociável (${env})?\n\n` +
+        (s.env === "real" ? "ATENÇÃO: CONTA REAL. As ordens usam DINHEIRO DE VERDADE da subconta de negociação.\n\n" : "") +
         "A boleta de compra e venda aparece na parte de baixo da tela e o app passa a poder enviar ordens com a chave de negociação. " +
         "O modo desliga sozinho quando o server reinicia."
     );
@@ -71,6 +72,7 @@ function renderTradingToggle(s) {
   const env = ENV_LABELS[s.env] || s.env || "";
   btn.setAttribute("aria-pressed", String(on));
   btn.classList.toggle("is-trading", on);
+  btn.classList.toggle("is-real", on && s.env === "real");
   btn.querySelector(".refresh-label").textContent = on ? `Negociável${env ? ` (${env})` : ""}` : "Somente leitura";
   btn.disabled = !on && (!s.configured || Boolean(s.error));
   if (on) btn.title = `Modo Negociável ligado (${env}): a boleta está aberta embaixo. Clique para voltar a Somente leitura.`;

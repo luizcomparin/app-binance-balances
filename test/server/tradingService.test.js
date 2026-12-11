@@ -24,6 +24,8 @@ function fakeBinance(overrides = {}) {
 		bid: "49999",
 		ask: "50001",
 		canTrade: true,
+		uid: 222, // subconta de Trade
+		restrictions: { enableReading: true, enableSpotAndMarginTrading: true, enableWithdrawals: false, enableInternalTransfer: false, permitsUniversalTransfer: false },
 		symbolStatus: "TRADING",
 		balances: [
 			{ asset: "BTC", free: "0.1", locked: "0" },
@@ -36,7 +38,8 @@ function fakeBinance(overrides = {}) {
 		}),
 		"GET /api/v3/ticker/price": (p) => ({ symbol: p.symbol, price: state.price }),
 		"GET /api/v3/ticker/bookTicker": (p) => ({ symbol: p.symbol, bidPrice: state.bid, askPrice: state.ask }),
-		"GET /api/v3/account": () => ({ canTrade: state.canTrade, balances: state.balances }),
+		"GET /api/v3/account": () => ({ uid: state.uid, accountType: "SPOT", permissions: ["SPOT"], canTrade: state.canTrade, balances: state.balances }),
+		"GET /sapi/v1/account/apiRestrictions": () => ({ ...state.restrictions }),
 		"POST /api/v3/order/test": () => ({ standardCommissionForOrder: { maker: "0.001", taker: "0.001" } }),
 		"POST /api/v3/order": (p) => ({
 			symbol: p.symbol,
@@ -68,11 +71,12 @@ function fakeBinance(overrides = {}) {
 	return { request, calls, state, handlers, writes: () => calls.filter((c) => c.method !== "GET") };
 }
 
-function makeService(b, { enabled = true, max = 1000, now = () => 0 } = {}) {
+function makeService(b, { enabled = true, max = 1000, now = () => 0, env = "testnet", mainUid = async () => 111 } = {}) {
 	let on = enabled;
 	const service = createTradingService({
 		request: b.request,
-		getContext: () => ({ env: "testnet", configured: true, keyType: "ed25519", apiKey: "x".repeat(64), maxOrderUsdt: max, error: null }),
+		getMainAccountUid: mainUid,
+		getContext: () => ({ env, configured: true, keyType: "ed25519", apiKey: "x".repeat(64), maxOrderUsdt: max, error: null }),
 		isEnabled: () => on,
 		setEnabled: (v) => (on = v),
 		sleep: async () => {},
@@ -404,4 +408,70 @@ test("ticket: devolve livro, limite por ordem e saldos; nada é escrito", async 
 	assert.equal(t.maxOrderUsdt, 750);
 	assert.deepEqual(t.balances.USDT, { free: 1000, locked: 0 });
 	assert.equal(b.writes().length, 0);
+});
+
+// ---------- conta real ----------
+
+test("conta real: liga com chave só leitura + trading Spot, numa subconta (uid ≠ principal)", async () => {
+	const b = fakeBinance();
+	const { service, isOn } = makeService(b, { enabled: false, env: "real" });
+	await service.setMode({ enabled: true });
+	assert.equal(isOn(), true);
+	assert.ok(b.calls.some((c) => c.path === "/sapi/v1/account/apiRestrictions"));
+	assert.equal(b.writes().length, 0);
+});
+
+test("conta real: chave com saque, transferência ou permissão desconhecida NÃO liga", async () => {
+	for (const field of ["enableWithdrawals", "enableInternalTransfer", "permitsUniversalTransfer", "enableFutures", "enableAlgoNova"]) {
+		const b = fakeBinance();
+		b.state.restrictions[field] = true;
+		const { service, isOn } = makeService(b, { enabled: false, env: "real" });
+		await assert.rejects(service.setMode({ enabled: true }), (e) => e.status === 409 && /conta real recusada/.test(e.message), field);
+		assert.equal(isOn(), false, field);
+	}
+});
+
+test("conta real: chave da conta PRINCIPAL não liga", async () => {
+	const b = fakeBinance();
+	b.state.uid = 111;
+	const { service, isOn } = makeService(b, { enabled: false, env: "real", mainUid: async () => 111 });
+	await assert.rejects(service.setMode({ enabled: true }), /conta PRINCIPAL/);
+	assert.equal(isOn(), false);
+});
+
+test("conta real: sem conseguir ler a conta principal, não liga (nunca supõe)", async () => {
+	const b = fakeBinance();
+	const { service, isOn } = makeService(b, {
+		enabled: false,
+		env: "real",
+		mainUid: async () => {
+			throw new Error("Chaves da API da Binance não configuradas");
+		},
+	});
+	await assert.rejects(service.setMode({ enabled: true }), /conta principal.*não configuradas/);
+	assert.equal(isOn(), false);
+});
+
+test("conta real: permissão ligada no site DEPOIS de ligar o modo bloqueia a próxima ordem (sem escrita)", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b, { env: "real" });
+	b.state.restrictions.enableWithdrawals = true;
+	await assert.rejects(service.placeOrder(LIMIT_BUY), /saque/);
+	assert.equal(b.writes().length, 0);
+});
+
+test("conta real: ordem válida confere a chave e sai uma vez", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b, { env: "real" });
+	await service.placeOrder(LIMIT_BUY);
+	assert.equal(b.writes().length, 1);
+	assert.ok(b.calls.some((c) => c.path === "/sapi/v1/account/apiRestrictions"));
+});
+
+test("testnet: não consulta /sapi (não existe lá)", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b, { enabled: false });
+	await service.setMode({ enabled: true });
+	await service.placeOrder(LIMIT_BUY);
+	assert.ok(!b.calls.some((c) => c.path.startsWith("/sapi")));
 });

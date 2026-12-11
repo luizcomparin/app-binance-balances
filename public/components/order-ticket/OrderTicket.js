@@ -159,6 +159,7 @@ function onStatus(status) {
   const wasHidden = root.hidden;
   root.hidden = !enabled;
   $("ot-env").textContent = ENV_BADGES[status.env] || String(status.env || "").toUpperCase();
+  $("ot-env").classList.toggle("is-real", status.env === "real");
   if (!enabled) {
     closeConfirm();
     ticket.ctx = null;

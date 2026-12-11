@@ -9,7 +9,7 @@ storage: []
 
 # Negociação Spot
 
-> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API), N1 (infraestrutura no server), N2 (interruptor, boleta e ordem de teste), N3 (envio de ordens), N4 (ordens abertas e cancelamento, com o endurecimento de segurança) e N5 (tempo real da conta de negociação). Ordens **reais** ainda não são possíveis: só a **testnet** (`TRADING_ENV=testnet`) é aceita até a fase N6.
+> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API), N1 (infraestrutura no server), N2 (interruptor, boleta e ordem de teste), N3 (envio de ordens), N4 (ordens abertas e cancelamento, com o endurecimento de segurança) e N5 (tempo real da conta de negociação). N6 (conta real) em andamento: o código está pronto e testado. Falta a pessoa criar a subconta de Trade e a chave dela no site (passo a passo em [Conta real](#conta-real-subconta-de-trade)).
 
 ## O que faz
 
@@ -94,11 +94,11 @@ storage: []
 
 | Variável | Uso |
 |---|---|
-| `TRADING_ENV` | `testnet` (padrão). `real` é recusado até a fase N6 (`parseTradingEnv`) |
+| `TRADING_ENV` | `testnet` (padrão) ou `real` (dinheiro de verdade, na subconta de Trade). Outro valor = erro (`parseTradingEnv`) |
 | `TRADING_API_KEY` | API Key da chave de negociação |
 | `TRADING_PRIVATE_KEY_PATH` | Caminho do `.pem` da chave **privada** Ed25519 (recomendada) ou RSA. Guarde fora do projeto. `*.pem` está no `.gitignore` |
 | `TRADING_API_SECRET` | Alternativa: secret de uma chave HMAC (descontinuada pela Binance) |
-| `TRADING_MAX_ORDER_USDT` | Valor máximo de **uma** ordem em USDT. Vazio = **1000**. Valor inválido deixa a negociação indisponível (`parseMaxOrderUsdt`): nunca vira "sem limite" |
+| `TRADING_MAX_ORDER_USDT` | Valor máximo de **uma** ordem em USDT. Na testnet, vazio = 1000. Na **conta real é obrigatório**: vazio ou inválido deixa a negociação indisponível (`parseMaxOrderUsdt`). Nunca vira "sem limite" |
 
 A configuração é lida uma vez (`getTradingContext`, `server/trading/settings.js`). Para trocar, edite o `.env` e reinicie o server (em `npm run dev` o nodemon reinicia sozinho).
 
@@ -108,6 +108,30 @@ A configuração é lida uma vez (`getTradingContext`, `server/trading/settings.
 3. Em "Register Public Key", cadastre a chave **pública** com as permissões TRADE, USER_DATA e USER_STREAM. FIX não é usado.
 4. Coloque a API Key e o caminho do `.pem` privado no `.env`.
 
+### Conta real (subconta de Trade)
+
+A negociação real acontece **só numa subconta de Trade**, criada com e-mail virtual: ela não tem login próprio no site e é operada por API; os saldos dela aparecem na conta principal, em Sub Accounts. A conta principal (Acumulação) continua só leitura. Travas, todas testadas:
+
+- `TRADING_ENV=real` exige `TRADING_MAX_ORDER_USDT` definido.
+- **Ao ligar o modo e antes de cada ordem** (reaproveitado por 1 min), o server confere:
+  - **As permissões da chave** (`GET /sapi/v1/account/apiRestrictions`, `checkTradingKeyRestrictions`): precisa ter leitura e trading Spot. Saque, transferência interna, transferência universal, margem, futuros, portfolio margin, opções, negociação via FIX **ou qualquer permissão desconhecida** ligada = recusa. Ligar uma permissão no site com o modo ligado bloqueia a próxima ordem.
+  - **Que a conta não é a principal** (`checkTradingAccount`): o `uid` da conta de negociação tem de ser diferente do da conta principal, lido pela chave de leitura. Também exige `canTrade`, `accountType` `SPOT` e permissão `SPOT`. Sem conseguir ler a conta principal, recusa; nunca supõe.
+- Na página: selo **CONTA REAL** vermelho na boleta, interruptor vermelho e confirmação com "ATENÇÃO: CONTA REAL… DINHEIRO DE VERDADE".
+
+**Passo a passo no site (a pessoa faz):**
+1. Criar a subconta (Sub Accounts → Account Management → Create Sub Account, com **e-mail virtual**).
+2. Em Sub Accounts → API Management, criar a chave da subconta como **Self-generated** (Ed25519) e colar a chave **pública** gerada pelo app.
+   - Permissões: **só** Enable Reading e Enable Spot & Margin Trading. Nunca saque nem transferências.
+   - Opcional: *Symbol Whitelist* com os pares que você quer negociar.
+3. Transferir **pouco** USDT da principal para a subconta (Sub Accounts → Asset Management → Transfer, sem taxa).
+4. No `.env`: `TRADING_ENV=real`, `TRADING_API_KEY`, `TRADING_PRIVATE_KEY_PATH` (o `.pem` privado da conta real) e `TRADING_MAX_ORDER_USDT`.
+
+**Confirmar na primeira vez**: a documentação não garante estes pontos, e o app dá erro claro se algum falhar.
+- A subconta aceita chave Ed25519.
+- Essa chave negocia sem restrição de IP.
+- `apiRestrictions` funciona com chave de subconta.
+- O `uid` da subconta é diferente do da principal.
+
 ## Server
 
 ### Camadas
@@ -116,7 +140,8 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
 
 - `trading/signing.js` (puro): `createSigner` deduz o tipo pelo segredo (PEM = Ed25519/RSA com assinatura base64; texto = HMAC hex). `buildSignedQuery` monta a query e codifica a assinatura.
 - `trading/guards.js` (puro): regras de segurança.
-  - `parseTradingEnv` e `parseMaxOrderUsdt`;
+  - `parseTradingEnv` e `parseMaxOrderUsdt` (obrigatório na conta real);
+  - `checkTradingKeyRestrictions` e `checkTradingAccount` (conta real);
   - `isAllowedCall`: a **lista fechada** de chamadas à Binance;
   - `isAllowedHost` / `isAllowedOrigin` / `tokensMatch`;
   - `classifyFailure`: recusada × resultado desconhecido;

@@ -113,3 +113,15 @@
   cursor: not-allowed;
   transform: none;
 }
+
+/* conta real: vermelho (dinheiro de verdade) */
+.trading-toggle.is-trading.is-real {
+  color: #ff5d73;
+  border-color: rgba(255, 93, 115, 0.7);
+  background: rgba(255, 93, 115, 0.14);
+}
+
+.trading-toggle.is-trading.is-real .trading-dot {
+  background: #ff5d73;
+  box-shadow: 0 0 6px rgba(255, 93, 115, 0.8);
+}

@@ -9,15 +9,18 @@
 //   - a resposta da Binance tem de conferir com o que foi enviado (par, lado, tipo, id, quantidade, preço);
 //   - nunca reenvia: resultado desconhecido → consulta pelo clientOrderId; sem confirmação, TRAVA novas ordens
 //     até a ordem ser esclarecida (consulta seguinte que a encontre, ou que confirme que não existe);
-//   - cancelamento confere o status CANCELED de cada ordem.
+//   - cancelamento confere o status CANCELED de cada ordem;
+//   - CONTA REAL: ao ligar o modo e antes de cada ordem, confere as permissões da chave (só leitura + trading
+//     Spot; saque, transferências, margem, futuros etc. = recusa) e que a conta NÃO é a principal (uid diferente).
 import { TradingError } from "./errors.js";
-import { normalizeOrderInput } from "./guards.js";
+import { checkTradingAccount, checkTradingKeyRestrictions, normalizeOrderInput } from "./guards.js";
 import { parseFilters, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
 
 const QUOTE = "USDT";
 const ORDER_ID = /^\d{1,20}$/;
 const SYMBOL = /^[A-Z0-9]{2,20}$/;
 const EXCHANGE_INFO_TTL_MS = 10 * 60 * 1000;
+const REAL_CHECK_TTL_MS = 60 * 1000; // conferência da chave/conta real reaproveitada por 1 min entre ordens
 
 const hintOf = (key) => (key ? `…${key.slice(-4)}` : null);
 const positive = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
@@ -31,6 +34,9 @@ export function createTradingService({
 	cache = (key, ttl, fn) => fn(),
 	sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
 	now = () => Date.now(),
+	getMainAccountUid = async () => {
+		throw new Error("conta principal não informada");
+	},
 	reconcileTries = 3,
 	reconcileWaitMs = 1000,
 	unresolvedGraceMs = 10000, // "não existe" só vale depois desse tempo (a Binance pode demorar a registrar)
@@ -64,8 +70,21 @@ export function createTradingService({
 		if (account?.canTrade !== true) {
 			throw new TradingError("Esta chave não pode negociar: ligue a permissão de trading Spot no gerenciamento de API.", { status: 409 });
 		}
+		if (getContext().env === "real") await checkRealAccount(account);
 		setEnabled(true);
 		return status();
+	}
+
+	// Conta real: permissões da chave + conta diferente da principal. Qualquer problema (ou falha ao conferir) = erro.
+	async function checkRealAccount(account) {
+		const [restrictions, mainUid] = await Promise.all([
+			request("GET", "/sapi/v1/account/apiRestrictions"),
+			getMainAccountUid().catch((err) => {
+				throw new TradingError(`Não foi possível ler a conta principal para conferir a conta de negociação: ${err.message}`, { status: 409 });
+			}),
+		]);
+		const problems = [...checkTradingKeyRestrictions(restrictions), ...checkTradingAccount(account, mainUid)];
+		if (problems.length) throw new TradingError(`Negociação na conta real recusada: ${problems.join("; ")}.`, { status: 409 });
 	}
 
 	function requireEnabled() {
@@ -137,7 +156,7 @@ export function createTradingService({
 			if (!Number.isFinite(free) || !Number.isFinite(locked)) throw new TradingError(`Saldo inválido recebido da Binance para ${a}.`, { status: 502 });
 			return { free, locked };
 		};
-		return { canTrade: account.canTrade === true, balanceOf };
+		return { canTrade: account.canTrade === true, balanceOf, raw: account };
 	}
 
 	// ---- boleta ----
@@ -174,6 +193,8 @@ export function createTradingService({
 		}
 		const [market, account] = await Promise.all([marketOf(params.symbol), accountOf()]);
 		if (!account.canTrade) throw new TradingError("A conta de negociação não pode negociar agora (canTrade = false).", { status: 409 });
+		// conta real: a chave pode ter ganhado uma permissão no site depois de o modo ser ligado
+		if (getContext().env === "real") await cache(`trading:real:check`, REAL_CHECK_TTL_MS, () => checkRealAccount(account.raw));
 		const { maxOrderUsdt } = getContext();
 		if (!positive(maxOrderUsdt)) throw new TradingError("Limite por ordem (TRADING_MAX_ORDER_USDT) não configurado.", { status: 409 });
 

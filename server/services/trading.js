@@ -1,5 +1,6 @@
 // Negociação Spot (ver docs/funcionalidades/negociacao.md): instâncias usadas pelas rotas.
 // As regras ficam em server/trading/* (testadas sem rede); aqui só se ligam as dependências reais.
+import { getRawBinanceAccount } from "../binance/account.js";
 import { cached } from "../lib/cache.js";
 import { lastOrderCounts, tradingRequest } from "../trading/client.js";
 import { createEventHub } from "../trading/eventHub.js";
@@ -32,6 +33,12 @@ const service = createTradingService({
 	isEnabled: isTradingEnabled,
 	setEnabled,
 	cache: cached,
+	// conta real: o uid da conta PRINCIPAL (chave de leitura) para garantir que a negociação não é nela
+	getMainAccountUid: async () => {
+		const account = await getRawBinanceAccount();
+		if (!Number.isSafeInteger(account?.uid)) throw new Error("a conta principal veio sem identificador (uid)");
+		return account.uid;
+	},
 });
 
 export const tradingStatus = () => ({ ...service.status(), userStream: userStream.status() });

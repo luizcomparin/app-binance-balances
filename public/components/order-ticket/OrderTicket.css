@@ -338,3 +338,9 @@
 .ot-activity {
   font-size: 12px;
 }
+
+/* conta real: selo vermelho (dinheiro de verdade) */
+.ot-env.is-real {
+  background: #ff5d73;
+  color: #fff;
+}

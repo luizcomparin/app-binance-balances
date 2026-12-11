@@ -16,7 +16,7 @@ export function getTradingContext() {
 function loadContext() {
 	const s = getTradingSettings();
 	const parsed = parseTradingEnv(s.env);
-	const max = parseMaxOrderUsdt(s.maxOrderUsdt);
+	const max = parseMaxOrderUsdt(s.maxOrderUsdt, parsed.env);
 	const base = {
 		env: parsed.env ?? null,
 		baseUrl: parsed.env ? TRADING_BASE_URLS[parsed.env] : null,

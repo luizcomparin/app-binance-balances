@@ -4,32 +4,35 @@ import crypto from "node:crypto";
 // ---- Ambiente ----
 export const TRADING_BASE_URLS = {
 	testnet: "https://testnet.binance.vision",
-	// real: "https://api.binance.com" — liberado só na fase N6 (com a subconta de Trade)
+	real: "https://api.binance.com", // conta real: a subconta de Trade (nunca a principal: ver checkTradingAccount)
 };
 
 // WebSocket API (user data stream da conta de negociação)
 export const TRADING_WS_URLS = {
 	testnet: "wss://ws-api.testnet.binance.vision/ws-api/v3",
-	// real: "wss://ws-api.binance.com:443/ws-api/v3" — fase N6
+	real: "wss://ws-api.binance.com:443/ws-api/v3",
 };
 
-/** Lê TRADING_ENV: vazio = testnet. "real" ainda não é aceito (fase N6). Devolve { env } ou { error }. */
+/** Lê TRADING_ENV: vazio = testnet; "real" = conta real (dinheiro de verdade). Devolve { env } ou { error }. */
 export function parseTradingEnv(value) {
 	const env = String(value ?? "").trim().toLowerCase() || "testnet";
-	if (env === "testnet") return { env };
-	if (env === "real") {
-		return { error: "Negociação na conta real ainda não foi liberada (fase N6 do plano). Use TRADING_ENV=testnet." };
-	}
-	return { error: `TRADING_ENV inválido ("${value}"): use testnet.` };
+	if (env === "testnet" || env === "real") return { env };
+	return { error: `TRADING_ENV inválido ("${value}"): use testnet ou real.` };
 }
 
 // ---- Limite por ordem (TRADING_MAX_ORDER_USDT) ----
-export const DEFAULT_MAX_ORDER_USDT = 1000;
+export const DEFAULT_MAX_ORDER_USDT = 1000; // só na testnet (dinheiro fictício)
 
-/** Vazio = padrão (1000 USDT). Qualquer coisa que não seja um número positivo é erro (nunca "sem limite"). */
-export function parseMaxOrderUsdt(value) {
+/**
+ * Testnet: vazio = 1000 USDT. Conta real: OBRIGATÓRIO (sem valor padrão). Qualquer coisa que não seja um número
+ * positivo é erro (nunca "sem limite").
+ */
+export function parseMaxOrderUsdt(value, env = "testnet") {
 	const text = String(value ?? "").trim();
-	if (!text) return { value: DEFAULT_MAX_ORDER_USDT };
+	if (!text) {
+		if (env === "real") return { error: "Na conta real, defina TRADING_MAX_ORDER_USDT (valor máximo de uma ordem em USDT) no .env." };
+		return { value: DEFAULT_MAX_ORDER_USDT };
+	}
 	const n = Number(text);
 	if (!/^\d+(\.\d+)?$/.test(text) || !(n > 0)) {
 		return { error: `TRADING_MAX_ORDER_USDT inválido ("${value}"): use um valor positivo em USDT, ex.: 1000.` };
@@ -48,6 +51,7 @@ const ALLOWED_CALLS = new Set([
 	"GET /api/v3/account",
 	"GET /api/v3/order",
 	"GET /api/v3/openOrders",
+	"GET /sapi/v1/account/apiRestrictions", // permissões da chave (só na conta real; a testnet não tem /sapi)
 	"POST /api/v3/order/test",
 	"POST /api/v3/order",
 	"DELETE /api/v3/order",
@@ -56,6 +60,51 @@ const ALLOWED_CALLS = new Set([
 
 export function isAllowedCall(method, pathname) {
 	return ALLOWED_CALLS.has(`${String(method).toUpperCase()} ${pathname}`);
+}
+
+// ---- Conta real: a chave e a conta de negociação ----
+
+// Permissões que a chave de negociação PODE ter ligadas; qualquer outra permissão ligada (inclusive uma nova,
+// que a Binance venha a criar) faz o app recusar
+const ALLOWED_KEY_PERMISSIONS = new Set(["enableReading", "enableSpotAndMarginTrading", "enableFixReadOnly"]);
+const PERMISSION_LABELS = {
+	enableWithdrawals: "saque",
+	enableInternalTransfer: "transferência interna",
+	permitsUniversalTransfer: "transferência universal",
+	enableMargin: "margem",
+	enableFutures: "futuros",
+	enablePortfolioMarginTrading: "portfolio margin",
+	enableVanillaOptions: "opções",
+	enableFixApiTrade: "negociação via FIX",
+};
+
+/** Problemas da resposta de /sapi/v1/account/apiRestrictions para a chave de negociação ([] = ok). */
+export function checkTradingKeyRestrictions(r) {
+	if (!r || typeof r !== "object") return ["a Binance não devolveu as permissões da chave"];
+	const problems = [];
+	if (r.enableReading !== true) problems.push("a chave precisa ter leitura ligada");
+	if (r.enableSpotAndMarginTrading !== true) problems.push("a chave precisa ter trading Spot ligado");
+	for (const [k, v] of Object.entries(r)) {
+		if (v === true && (k.startsWith("enable") || k.startsWith("permits")) && !ALLOWED_KEY_PERMISSIONS.has(k)) {
+			problems.push(`a chave tem a permissão "${PERMISSION_LABELS[k] || k}" ligada: desligue-a no gerenciamento de API`);
+		}
+	}
+	return problems;
+}
+
+/** Problemas da conta da chave de negociação (resposta de /api/v3/account) em relação à conta principal ([] = ok). */
+export function checkTradingAccount(account, mainUid) {
+	if (!account || typeof account !== "object") return ["a Binance não devolveu os dados da conta de negociação"];
+	const problems = [];
+	if (!Number.isSafeInteger(account.uid)) problems.push("a conta de negociação veio sem identificador (uid)");
+	if (!Number.isSafeInteger(mainUid)) problems.push("não foi possível ler o identificador (uid) da conta principal");
+	if (Number.isSafeInteger(account.uid) && account.uid === mainUid) {
+		problems.push("a chave de negociação é da conta PRINCIPAL (Acumulação): use a chave da subconta de Trade");
+	}
+	if (account.canTrade !== true) problems.push("a conta de negociação não pode negociar (canTrade)");
+	if (account.accountType !== "SPOT") problems.push(`tipo de conta inesperado (${account.accountType})`);
+	if (!Array.isArray(account.permissions) || !account.permissions.includes("SPOT")) problems.push("a conta não tem permissão SPOT");
+	return problems;
 }
 
 // ---- Proteções das rotas locais ----
