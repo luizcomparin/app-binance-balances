@@ -194,8 +194,8 @@ Confirmado na N0: o modelo antigo (*listenKey* via `POST /api/v3/userDataStream`
 
 | Fase | Conteúdo | Ambiente |
 |---|---|---|
-| **N0** | Revisar este plano com os fatos atualizados da API e decidir as pendências | — |
-| **N1** | Infraestrutura no server: `signedRequest(method, …)` em `client.js` (reaproveitando assinatura, peso e relógio), lista fechada de endpoints, `BASE_URL` configurável (testnet), estado do modo de negociação, token de sessão, checagem de `Host`, leitura dos cabeçalhos de contagem de ordens. Testes das funções puras | Testnet |
+| **N0** ✅ | Revisar este plano com os fatos atualizados da API e decidir as pendências (10/12/2026) | — |
+| **N1** ✅ | Infraestrutura no server: lista fechada de endpoints, ambiente configurável (testnet), estado do modo de negociação, token de sessão, checagem de `Host`, leitura dos cabeçalhos de contagem de ordens. Testes das funções puras (10/12/2026). **Mudança em relação ao plano:** em vez de um `signedRequest` em `binance/client.js`, um cliente **separado** (`server/trading/client.js`), para o cliente da conta principal continuar só GET e a escrita ter uma porta só. Assinatura Ed25519/RSA além de HMAC | Testnet |
 | **N2** | Boleta sticky + interruptor + validação pelos filtros (funções puras com testes) + `POST /api/v3/order/test`. Ainda **sem envio real** | Testnet |
 | **N3** | Envio de ordens Limite, Mercado, Stop-limite e Limite-maker, com confirmação, idempotência e erros traduzidos | Testnet |
 | **N4** | Cancelar ordens (uma e todas do par) nas tabelas | Testnet |

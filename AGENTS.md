@@ -43,6 +43,7 @@ server/
   binance/account.js       conta, ordens abertas, allOrders, cache incremental de myTrades
   binance/market.js        cotações, ticker 24h, exchangeInfo, conversão p/ USDT
   binance/futures.js       fapi pública: contrato perpétuo da moeda, séries /futures/data
+  trading/                 negociação Spot (desligada por padrão): assinatura, regras de segurança e o único cliente de escrita
   coinalyze/client.js      GET autenticado na Coinalyze
   alternativeme/client.js  GET público na Alternative.me (Fear & Greed Index)
   mempool/client.js        GET público na mempool.space (hashrate da rede Bitcoin)
@@ -106,7 +107,8 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Decisões intencionais (não "corrigir") | [decisoes.md](docs/decisoes.md) | — |
 | Débitos técnicos, código duplicado, bugs suspeitos | [debitos-tecnicos.md](docs/debitos-tecnicos.md) | — |
 | Ideias ainda não implementadas | [backlog/ideias-futuras.md](docs/backlog/ideias-futuras.md) | — |
-| **Negociação Spot pelo app** (plano: criar/cancelar ordens reais, segurança, interruptor, boleta) e **subcontas** Acumulação/Trade (plano) | [backlog/negociacao-spot.md](docs/backlog/negociacao-spot.md), [backlog/subcontas.md](docs/backlog/subcontas.md) | — (ainda não implementado) |
+| **Negociação Spot** (modo Negociável, boleta, ordens; em andamento, plano em [backlog/negociacao-spot.md](docs/backlog/negociacao-spot.md)) | [funcionalidades/negociacao.md](docs/funcionalidades/negociacao.md) | `server/trading/*`, `services/trading.js` |
+| **Subcontas** Acumulação/Trade (plano, ainda não implementado) | [backlog/subcontas.md](docs/backlog/subcontas.md) | — |
 
 Para achar o doc de um arquivo específico, faça um grep pelo caminho: `grep -rl "server/services/positions.js" docs/`. O cabeçalho YAML de cada doc lista os arquivos que ele cobre.
 
@@ -114,8 +116,8 @@ Para achar o doc de um arquivo específico, faça um grep pelo caminho: `grep -r
 
 1. **Escopo estrito.** Faça só o que foi pedido. Não refatore, não "melhore" e não corrija nada fora do pedido. Débitos encontrados vão para [debitos-tecnicos.md](docs/debitos-tecnicos.md), não para o código. Antes de mudar algo que parece errado, veja [decisoes.md](docs/decisoes.md). Os cards fixos USDT/BTC/XRP/ETH, por exemplo, são intencionais.
 2. **Nunca leia, exiba, copie ou commite o `.env`.** Ele tem as chaves reais da conta. O `.gitignore` já o exclui. Use `.env.example` como referência.
-3. **Só leitura na Binance.** O app nunca cria, cancela ou altera ordens, e assim deve continuar. Não adicione chamadas que não sejam GET a endpoints de leitura.
-4. **Respeite os limites das APIs.** Toda chamada à Binance spot passa por `publicGet`/`signedGet` (em `server/binance/client.js`), que controlam o peso. A fapi passa por `fapiGet`, a Coinalyze por `coinalyzeGet`, a Alternative.me por `alternativeGet` e a mempool.space por `mempoolGet`, que usam `server/lib/rateLimit.js`. Os streams WebSocket da Binance passam por `createStreamClient` (`server/stream/streamClient.js`). Nunca chame essas APIs com `fetch` ou `WebSocket` direto. Novas chamadas caras precisam de cache (`cached`). Veja [integracoes-externas.md](docs/referencia/integracoes-externas.md).
+3. **Só leitura na Binance, exceto a negociação.** A conta principal é só leitura: não adicione chamadas que não sejam GET em `server/binance/*`. A **única** escrita do app é a negociação Spot ([negociacao.md](docs/funcionalidades/negociacao.md)): passa por `tradingRequest` (`server/trading/client.js`), com a lista fechada de `isAllowedCall`, usa chave separada e fica desligada a cada vez que o server sobe. **Nunca** adicione saque, transferência, margem ou futuros a essa lista, e nunca reenvie uma ordem sem antes consultá-la.
+4. **Respeite os limites das APIs.** Toda chamada à Binance spot passa por `publicGet`/`signedGet` (em `server/binance/client.js`), que controlam o peso; a negociação, por `tradingRequest` (`server/trading/client.js`). A fapi passa por `fapiGet`, a Coinalyze por `coinalyzeGet`, a Alternative.me por `alternativeGet` e a mempool.space por `mempoolGet`, que usam `server/lib/rateLimit.js`. Os streams WebSocket da Binance passam por `createStreamClient` (`server/stream/streamClient.js`). Nunca chame essas APIs com `fetch` ou `WebSocket` direto. Novas chamadas caras precisam de cache (`cached`). Veja [integracoes-externas.md](docs/referencia/integracoes-externas.md).
 5. **Mudança que atravessa front e server:** atualize os dois lados *e* os dois docs de referência ([api.md](docs/referencia/api.md) e o doc da funcionalidade).
 6. **PT-BR** em comentários, textos de interface, mensagens de erro e documentação. Os nomes de código seguem em inglês, como já são.
 7. **Rode `npm test`** depois de mexer em regra de negócio (custo médio, timeframe, volatilidade, DCA, indicadores, simulador, formatação, cache, limitador). Funções puras novas ganham testes em `test/` (ver [convencoes.md](docs/arquitetura/convencoes.md#testes)). Não há build, e a interface não tem testes: verifique manualmente com `npm run dev`, abrindo a aba afetada e seguindo a seção "Como verificar" do doc da funcionalidade. Diga explicitamente o que foi e o que não foi verificado.

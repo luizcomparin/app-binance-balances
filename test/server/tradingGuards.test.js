@@ -1,0 +1,111 @@
+// Regras de segurança da negociação (server/trading/guards.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+	binanceErrorMessage,
+	classifyFailure,
+	isAllowedCall,
+	isAllowedHost,
+	isAllowedOrigin,
+	normalizeOrderInput,
+	parseTradingEnv,
+	tokensMatch,
+} from "../../server/trading/guards.js";
+
+test("parseTradingEnv: testnet por padrão; conta real ainda bloqueada", () => {
+	assert.deepEqual(parseTradingEnv(""), { env: "testnet" });
+	assert.deepEqual(parseTradingEnv(undefined), { env: "testnet" });
+	assert.deepEqual(parseTradingEnv(" TestNet "), { env: "testnet" });
+	assert.match(parseTradingEnv("real").error, /N6/);
+	assert.match(parseTradingEnv("prod").error, /inválido/);
+});
+
+test("isAllowedCall: só a lista fechada (nada de saque, transferência, margem ou futuros)", () => {
+	assert.ok(isAllowedCall("POST", "/api/v3/order"));
+	assert.ok(isAllowedCall("post", "/api/v3/order/test"));
+	assert.ok(isAllowedCall("DELETE", "/api/v3/order"));
+	assert.ok(isAllowedCall("GET", "/api/v3/account"));
+	assert.ok(!isAllowedCall("POST", "/sapi/v1/capital/withdraw/apply"));
+	assert.ok(!isAllowedCall("POST", "/sapi/v1/asset/transfer"));
+	assert.ok(!isAllowedCall("POST", "/sapi/v1/margin/order"));
+	assert.ok(!isAllowedCall("POST", "/fapi/v1/order"));
+	assert.ok(!isAllowedCall("PUT", "/api/v3/order"));
+	assert.ok(!isAllowedCall("GET", "/api/v3/order/../../sapi/v1/capital/withdraw/apply"));
+});
+
+test("isAllowedHost / isAllowedOrigin: só o próprio dashboard", () => {
+	assert.ok(isAllowedHost("localhost:3000", 3000));
+	assert.ok(isAllowedHost("127.0.0.1:3000", 3000));
+	assert.ok(isAllowedHost("[::1]:3000", 3000));
+	assert.ok(!isAllowedHost("evil.com:3000", 3000)); // DNS rebinding
+	assert.ok(!isAllowedHost("localhost:4000", 3000));
+	assert.ok(!isAllowedHost(undefined, 3000));
+	assert.ok(isAllowedOrigin(undefined, 3000));
+	assert.ok(isAllowedOrigin("http://localhost:3000", 3000));
+	assert.ok(!isAllowedOrigin("http://evil.com", 3000));
+	assert.ok(!isAllowedOrigin("http://localhost:3001", 3000));
+});
+
+test("tokensMatch: igualdade exata; vazio nunca vale", () => {
+	assert.ok(tokensMatch("abc123", "abc123"));
+	assert.ok(!tokensMatch("abc123", "abc124"));
+	assert.ok(!tokensMatch("abc123", "abc12"));
+	assert.ok(!tokensMatch("abc123", undefined));
+	assert.ok(!tokensMatch("", ""));
+});
+
+test("classifyFailure: 4xx recusada; 5xx, -1007 e sem resposta = resultado desconhecido", () => {
+	assert.equal(classifyFailure(400, '{"code":-2010,"msg":"insufficient balance"}'), "rejected");
+	assert.equal(classifyFailure(429, ""), "rejected");
+	assert.equal(classifyFailure(418, ""), "rejected");
+	assert.equal(classifyFailure(500, ""), "unknown");
+	assert.equal(classifyFailure(503, ""), "unknown");
+	assert.equal(classifyFailure(408, '{"code":-1007,"msg":"Timeout waiting for response from backend server."}'), "unknown");
+	assert.equal(classifyFailure(0), "unknown");
+	assert.equal(classifyFailure(undefined), "unknown");
+});
+
+test("binanceErrorMessage: traduz códigos conhecidos e mantém a mensagem original", () => {
+	const r = binanceErrorMessage('{"code":-2010,"msg":"Account has insufficient balance for requested action."}');
+	assert.equal(r.code, "-2010");
+	assert.match(r.message, /saldo insuficiente/);
+	assert.match(r.message, /insufficient balance/);
+	const unknown = binanceErrorMessage('{"code":-9999,"msg":"x"}');
+	assert.equal(unknown.message, "Binance -9999: x");
+	assert.equal(binanceErrorMessage("texto qualquer").code, null);
+});
+
+test("normalizeOrderInput: LIMIT com GTC, id do app e resposta FULL", () => {
+	const { params, error } = normalizeOrderInput({ symbol: "btcusdt", side: "buy", type: "limit", quantity: "0.001", price: "50000" });
+	assert.equal(error, undefined);
+	assert.equal(params.symbol, "BTCUSDT");
+	assert.equal(params.side, "BUY");
+	assert.equal(params.timeInForce, "GTC");
+	assert.equal(params.newOrderRespType, "FULL");
+	assert.match(params.newClientOrderId, /^app-[A-Za-z0-9_-]{6,32}$/);
+});
+
+test("normalizeOrderInput: MARKET por quantidade OU valor; LIMIT_MAKER sem timeInForce; STOP_LOSS_LIMIT com stop", () => {
+	assert.equal(normalizeOrderInput({ symbol: "BTCUSDT", side: "BUY", type: "MARKET", quoteOrderQty: "25" }).params.quoteOrderQty, "25");
+	assert.match(normalizeOrderInput({ symbol: "BTCUSDT", side: "BUY", type: "MARKET" }).error, /OU/);
+	assert.match(normalizeOrderInput({ symbol: "BTCUSDT", side: "BUY", type: "MARKET", quantity: "1", quoteOrderQty: "2" }).error, /OU/);
+	const maker = normalizeOrderInput({ symbol: "BTCUSDT", side: "SELL", type: "LIMIT_MAKER", quantity: "1", price: "2" }).params;
+	assert.equal(maker.timeInForce, undefined);
+	assert.match(normalizeOrderInput({ symbol: "BTCUSDT", side: "SELL", type: "STOP_LOSS_LIMIT", quantity: "1", price: "2" }).error, /stop/);
+	assert.equal(
+		normalizeOrderInput({ symbol: "BTCUSDT", side: "SELL", type: "STOP_LOSS_LIMIT", quantity: "1", price: "2", stopPrice: "2.1" }).params.stopPrice,
+		"2.1"
+	);
+});
+
+test("normalizeOrderInput: recusa entradas inválidas", () => {
+	const base = { symbol: "BTCUSDT", side: "BUY", type: "LIMIT", quantity: "1", price: "1" };
+	assert.match(normalizeOrderInput({ ...base, symbol: "BTC&USDT" }).error, /Par/);
+	assert.match(normalizeOrderInput({ ...base, side: "HOLD" }).error, /Lado/);
+	assert.match(normalizeOrderInput({ ...base, type: "STOP_LOSS" }).error, /Tipo/);
+	assert.match(normalizeOrderInput({ ...base, quantity: "-1" }).error, /Quantidade/);
+	assert.match(normalizeOrderInput({ ...base, quantity: "1e3" }).error, /Quantidade/);
+	assert.match(normalizeOrderInput({ ...base, price: "0" }).error, /Preço/);
+	assert.match(normalizeOrderInput({ ...base, clientOrderId: "x&signature=1" }).error, /Identificador/);
+	assert.equal(normalizeOrderInput({ ...base, clientOrderId: "app-abcdef123" }).params.newClientOrderId, "app-abcdef123");
+});

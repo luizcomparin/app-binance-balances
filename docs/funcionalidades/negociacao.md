@@ -1,0 +1,73 @@
+---
+titulo: Negociação Spot (modo Negociável, boleta e ordens)
+resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Somente leitura"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas e de proteções nas rotas locais.
+arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/client.js, server/trading/state.js, server/services/trading.js]
+rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test]
+eventos: []
+storage: []
+---
+
+# Negociação Spot
+
+> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API) e N1 (infraestrutura no server). Ordens **reais** ainda não são possíveis: só a **testnet** (`TRADING_ENV=testnet`) é aceita até a fase N6.
+
+## O que faz
+
+- O app **sempre sobe em "Somente leitura"**. A chave de leitura da conta principal (`BINANCE_API_KEY`) continua só leitura e nunca é usada para negociar.
+- A negociação usa uma **chave separada** (`TRADING_*` no `.env`), hoje só da **testnet** da Binance (dinheiro fictício).
+- Ligar o modo "Negociável" testa a chave na Binance e exige que ela possa negociar (`canTrade`). O estado fica só em memória: reiniciar o server volta para "Somente leitura".
+- Com o modo ligado: dados da boleta (filtros do par, preço e saldos da conta de negociação) e **ordem de teste** (`POST /api/v3/order/test`, que valida sem mandar ao livro e devolve as taxas).
+
+## Configuração (`.env`)
+
+| Variável | Uso |
+|---|---|
+| `TRADING_ENV` | `testnet` (padrão). `real` é recusado até a fase N6 (`parseTradingEnv`) |
+| `TRADING_API_KEY` | API Key da chave de negociação |
+| `TRADING_PRIVATE_KEY_PATH` | Caminho do `.pem` da chave **privada** Ed25519 (recomendada) ou RSA. Guarde fora do projeto. `*.pem` está no `.gitignore` |
+| `TRADING_API_SECRET` | Alternativa: secret de uma chave HMAC (descontinuada pela Binance) |
+
+A configuração é lida uma vez (`getTradingContext`, `server/trading/settings.js`). Para trocar, edite o `.env` e reinicie o server (em `npm run dev` o nodemon reinicia sozinho).
+
+**Criar a chave da testnet:** entre em `https://testnet.binance.vision` com o GitHub. Gere um par Ed25519 (por exemplo, `openssl genpkey -algorithm ed25519 -out trading-testnet.pem` e `openssl pkey -in trading-testnet.pem -pubout`), cadastre a chave **pública** lá e ligue a permissão de trading. Depois coloque a API Key e o caminho do `.pem` privado no `.env`.
+
+## Server
+
+### Camadas
+
+- `trading/signing.js` (puro): `createSigner` deduz o tipo pelo segredo (PEM = Ed25519/RSA com assinatura base64; texto = HMAC hex). `buildSignedQuery` monta a query e codifica a assinatura.
+- `trading/guards.js` (puro): as regras de segurança.
+  - `parseTradingEnv`;
+  - `isAllowedCall`: a **lista fechada** de chamadas à Binance;
+  - `isAllowedHost` / `isAllowedOrigin` / `tokensMatch`;
+  - `classifyFailure`: recusada × resultado desconhecido;
+  - `binanceErrorMessage`: erros em PT-BR;
+  - `normalizeOrderInput`: formato da ordem, `newClientOrderId` com prefixo `app-` e `newOrderRespType=FULL`.
+- `trading/settings.js`: contexto lido do `.env` (ambiente, URL base, chave, assinante, erro de configuração).
+- `trading/client.js`: `tradingRequest(method, path, params, { signed })`, a **única porta de escrita** do app na Binance. Separado de `binance/client.js`, que continua só com GET.
+  - Peso por minuto lido dos cabeçalhos. Perto do limite, ou depois de um 429/418, **recusa** em vez de esperar: ordem não fica em fila.
+  - Guarda os cabeçalhos `X-MBX-ORDER-COUNT-*` (`lastOrderCounts`).
+  - Timeout de 15 s e relógio sincronizado com o ambiente (`/api/v3/time`).
+  - **Só repete** uma chamada depois de `-1021` (relógio), quando a Binance com certeza recusou.
+  - Em 5xx, `-1007` ou falta de resposta numa escrita, o erro sai com `kind: "unknown"`: não dá para saber se a ordem foi aceita, e ela tem de ser consultada antes de tentar de novo.
+- `trading/state.js`: `isTradingEnabled` (em memória, começa `false`) e `SESSION_TOKEN` (aleatório a cada vez que o server sobe).
+- `services/trading.js`: `tradingStatus`, `setTradingMode`, `requireTradingEnabled`, `buildTicketContext` (`exchangeInfo` do par em cache por 10 min, preço e saldos) e `testOrder`.
+
+### Proteções das rotas (`server/routes.js`)
+
+| Middleware | O que barra |
+|---|---|
+| `localDashboardOnly` | `Host` que não seja `localhost`/`127.0.0.1`/`[::1]` na porta do app (*DNS rebinding*) e `Origin` de outro site |
+| `tradingToken` | Falta do token da sessão no cabeçalho `X-App-Token`. A página lê o token em `GET /trading/status`, e outro site não consegue ler essa resposta (CORS) |
+| `jsonBody` | Corpo que não seja JSON, o que força a pré-checagem de CORS no navegador |
+| `requireTradingEnabled` (no serviço) | Qualquer operação de negociação com o modo desligado (403) |
+
+Os erros saem como `{ error, kind, code, clientOrderId }`, com `kind` = `local` | `rejected` | `unknown`.
+
+**Limite honesto:** um programa malicioso rodando no próprio computador consegue pedir o token, assim como consegue ler o `.env`. Contra isso, a defesa é a chave: sem permissão de saque e, de preferência, com IP restrito.
+
+## Como verificar
+
+- `npm test`: `test/server/tradingSigning.test.js` (vetor HMAC da documentação da Binance, Ed25519 e RSA) e `test/server/tradingGuards.test.js`.
+- Sem chave de negociação: `GET /trading/status` mostra `configured: false, enabled: false`. `POST /trading/mode` sem token, com `Host` falso ou com `Origin` de outro site → 403. Com token → 409 "Chave de negociação não configurada". O resto do app funciona como antes.
+- Com a chave da testnet no `.env`: ligar o modo (`POST /trading/mode {"enabled":true}` com o token), `GET /trading/ticket/BTC` e `POST /trading/order/test`.

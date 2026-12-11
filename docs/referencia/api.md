@@ -41,6 +41,10 @@ Todas as rotas estão em `server/routes.js`. Do lado da página, as funções co
 | `GET /price-chart/:asset` | `buildPriceChart` | `fetchKlines` | `chartData.getKlines` | 60 s |
 | `GET /live` (SSE) | `openLiveStream` (`services/live.js`) | — (`EventSource` em `core/live.js`) | core/live.js → `PRICES_UPDATED`, `CANDLE_UPDATED`, `LIVE_STATUS` | streams da Binance (`marketStore`, em memória) |
 | `GET /site`, `/site/:page` | `server.js` | — | navegador | — |
+| `GET /trading/status` | `tradingStatus` (`services/trading.js`) | — | — | — |
+| `POST /trading/mode` | `setTradingMode` | — | — | — |
+| `GET /trading/ticket/:asset` | `buildTicketContext` | — | — | `exchangeInfo` 10 min |
+| `POST /trading/order/test` | `testOrder` | — | — | — |
 
 ## Detalhes
 
@@ -65,6 +69,13 @@ Resposta: `{ configured: boolean, keyHint: "…abcd" | null }`. O secret **nunca
 - Botão "Limpar cache" do topo. Mesma proteção das Configurações (`sameOriginJson`: corpo JSON e Origin do dashboard); o corpo é ignorado (`{}`).
 - `clearAllCaches()` (`services/cacheReset.js`): `clearCache()` apaga todo o cache curto, e `expireTradesCache()` faz os pares **com trades** sincronizarem de novo na próxima consulta (só os trades novos). Pares sem trades e os que não negociam mais mantêm o intervalo deles, e os `exchangeInfo`/`dailyRateCache` ficam. Não chama a Binance.
 - Resposta: `{ ok: true }`. A página recarrega em seguida.
+
+### Negociação: `/trading/*`
+Ver [negociacao.md](../funcionalidades/negociacao.md). Todas passam por `localDashboardOnly` (`Host` e `Origin` do próprio dashboard). As de negociação também exigem o token da sessão em `X-App-Token`, e as de escrita exigem corpo JSON. Erros: `{ error, kind: "local"|"rejected"|"unknown", code, clientOrderId }`.
+- `GET /trading/status` → `{ env, configured, keyType, keyHint, enabled, error, token }`. `enabled` começa sempre `false`.
+- `POST /trading/mode` corpo `{ enabled: boolean }`. Ligar testa a chave (`GET /api/v3/account`, exige `canTrade`). Resposta: o status.
+- `GET /trading/ticket/:asset` (modo ligado) → `{ env, symbol, status, baseAsset, quoteAsset, orderTypes, filters, price, canTrade, balances }`, com os dados do ambiente de negociação (testnet).
+- `POST /trading/order/test` (modo ligado) corpo `{ symbol, side, type, quantity?, quoteOrderQty?, price?, stopPrice?, clientOrderId? }` (formato validado por `normalizeOrderInput`) → `{ ok, env, order, commission, orderCounts }`. Não cria ordem.
 
 ### `GET /raw`
 JSON cru de `/api/v3/account` (saldos, permissões…). Não é usada pela página.

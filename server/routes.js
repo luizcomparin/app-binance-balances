@@ -16,6 +16,9 @@ import { buildFearGreed } from "./services/fearGreed.js";
 import { buildMiningCost } from "./services/miningCost.js";
 import { clearAllCaches } from "./services/cacheReset.js";
 import { openLiveStream } from "./services/live.js";
+import { buildTicketContext, setTradingMode, testOrder, tradingStatus } from "./services/trading.js";
+import { isAllowedHost, isAllowedOrigin, tokensMatch } from "./trading/guards.js";
+import { SESSION_TOKEN } from "./trading/state.js";
 import { PORT } from "./config.js";
 import express from "express";
 
@@ -50,7 +53,65 @@ function sameOriginJson(req, res, next) {
 	next();
 }
 
+// ---- Negociação: proteções das rotas (ver docs/backlog/negociacao-spot.md, seção Segurança) ----
+
+// Host do próprio dashboard (barra DNS rebinding) e Origin, quando vem, do próprio dashboard
+function localDashboardOnly(req, res, next) {
+	if (!isAllowedHost(req.get("host"), PORT) || !isAllowedOrigin(req.get("origin"), PORT)) {
+		return res.status(403).json({ error: "Requisição não permitida" });
+	}
+	next();
+}
+
+// Além disso: token da sessão no cabeçalho X-App-Token (outro site não consegue lê-lo)
+function tradingToken(req, res, next) {
+	if (!tokensMatch(SESSION_TOKEN, req.get("x-app-token"))) {
+		return res.status(403).json({ error: "Sessão de negociação inválida: recarregue a página." });
+	}
+	next();
+}
+
+// Escrita: também exige corpo JSON (força a pré-checagem de CORS no navegador)
+function jsonBody(req, res, next) {
+	if (!req.is("application/json")) return res.status(403).json({ error: "Requisição não permitida" });
+	next();
+}
+
+// Responde o JSON ou o erro da negociação ({ error, kind, code, clientOrderId }), com o status do TradingError
+const handleTrading = (fn) => async (req, res) => {
+	try {
+		res.json(await fn(req, res));
+	} catch (e) {
+		res.status(e.status || 500).json({
+			error: e.message || String(e),
+			kind: e.kind,
+			code: e.binanceCode,
+			clientOrderId: e.clientOrderId,
+		});
+	}
+};
+
 export function registerRoutes(app) {
+	// Negociação: status (com o token da sessão), liga/desliga o modo, dados da boleta e ordem de teste
+	app.get("/trading/status", localDashboardOnly, (req, res) => res.json({ ...tradingStatus(), token: SESSION_TOKEN }));
+	app.post(
+		"/trading/mode",
+		localDashboardOnly,
+		tradingToken,
+		jsonBody,
+		express.json({ limit: "1kb" }),
+		handleTrading((req) => setTradingMode(req.body))
+	);
+	app.get("/trading/ticket/:asset", localDashboardOnly, tradingToken, validAsset, handleTrading((req) => buildTicketContext(req.asset)));
+	app.post(
+		"/trading/order/test",
+		localDashboardOnly,
+		tradingToken,
+		jsonBody,
+		express.json({ limit: "2kb" }),
+		handleTrading((req) => testOrder(req.body))
+	);
+
 	// Chave da API da Binance (painel Configurações): status e troca (o secret nunca é devolvido)
 	app.get("/settings/api-key", (req, res) => res.json(apiKeyStatus()));
 	app.post("/settings/api-key", sameOriginJson, express.json({ limit: "2kb" }), async (req, res) => {

@@ -1,0 +1,156 @@
+// Regras de segurança da negociação (módulo puro: sem rede e sem .env). Ver docs/backlog/negociacao-spot.md.
+import crypto from "node:crypto";
+
+// ---- Ambiente ----
+export const TRADING_BASE_URLS = {
+	testnet: "https://testnet.binance.vision",
+	// real: "https://api.binance.com" — liberado só na fase N6 (com a subconta de Trade)
+};
+
+/** Lê TRADING_ENV: vazio = testnet. "real" ainda não é aceito (fase N6). Devolve { env } ou { error }. */
+export function parseTradingEnv(value) {
+	const env = String(value ?? "").trim().toLowerCase() || "testnet";
+	if (env === "testnet") return { env };
+	if (env === "real") {
+		return { error: "Negociação na conta real ainda não foi liberada (fase N6 do plano). Use TRADING_ENV=testnet." };
+	}
+	return { error: `TRADING_ENV inválido ("${value}"): use testnet.` };
+}
+
+// ---- Lista fechada de chamadas à Binance que a negociação pode fazer ----
+// Qualquer outro caminho (saque, transferência, margem, futuros...) é recusado no próprio cliente.
+const ALLOWED_CALLS = new Set([
+	"GET /api/v3/time",
+	"GET /api/v3/exchangeInfo",
+	"GET /api/v3/ticker/price",
+	"GET /api/v3/avgPrice",
+	"GET /api/v3/account",
+	"GET /api/v3/order",
+	"GET /api/v3/openOrders",
+	"POST /api/v3/order/test",
+	"POST /api/v3/order",
+	"DELETE /api/v3/order",
+	"DELETE /api/v3/openOrders",
+]);
+
+export function isAllowedCall(method, pathname) {
+	return ALLOWED_CALLS.has(`${String(method).toUpperCase()} ${pathname}`);
+}
+
+// ---- Proteções das rotas locais ----
+
+/** Cabeçalho Host da requisição: só o próprio dashboard (barra DNS rebinding). */
+export function isAllowedHost(host, port) {
+	return [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`].includes(String(host ?? "").toLowerCase());
+}
+
+/** Origin, quando vem, tem de ser o próprio dashboard. */
+export function isAllowedOrigin(origin, port) {
+	if (!origin) return true;
+	return [`http://localhost:${port}`, `http://127.0.0.1:${port}`, `http://[::1]:${port}`].includes(origin);
+}
+
+/** Compara o token da sessão em tempo constante. */
+export function tokensMatch(expected, received) {
+	const a = Buffer.from(String(expected ?? ""));
+	const b = Buffer.from(String(received ?? ""));
+	return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// ---- Resultado de uma chamada que falhou ----
+
+/**
+ * "rejected": a Binance recusou e a ordem com certeza NÃO existe (4xx, inclusive 429/418);
+ * "unknown": não dá para saber (5xx, timeout -1007, queda de rede): consultar antes de tentar de novo.
+ */
+export function classifyFailure(status, bodyText = "") {
+	if (!status) return "unknown"; // sem resposta HTTP (rede, timeout local)
+	if (String(bodyText).includes("-1007")) return "unknown";
+	if (status >= 500) return "unknown";
+	return "rejected";
+}
+
+// ---- Erros comuns da Binance em PT-BR ----
+const BINANCE_ERRORS = {
+	"-1013": "A ordem não passou nos filtros do par (preço, quantidade ou valor mínimo).",
+	"-1021": "O relógio do computador está fora de sincronia com a Binance.",
+	"-1022": "Assinatura inválida: confira a chave privada / Secret Key.",
+	"-1100": "Parâmetro com caractere inválido.",
+	"-1102": "Faltou um parâmetro obrigatório.",
+	"-1111": "Casas decimais demais no preço ou na quantidade.",
+	"-1121": "Par inválido.",
+	"-2010": "A Binance rejeitou a ordem (saldo insuficiente, ou uma ordem limite-maker que executaria na hora).",
+	"-2011": "Ordem não encontrada para cancelar (talvez já tenha sido executada ou cancelada).",
+	"-2013": "Ordem não encontrada.",
+	"-2014": "Formato da API Key inválido.",
+	"-2015": "A Binance recusou a chave: confira a API Key, a permissão de trading e, se houver, a restrição de IP.",
+};
+
+/** Traduz a resposta de erro da Binance ({"code":-2010,"msg":"..."}) para uma mensagem em PT-BR. */
+export function binanceErrorMessage(bodyText) {
+	let code = null;
+	let msg = String(bodyText ?? "");
+	try {
+		const json = JSON.parse(msg);
+		code = json.code != null ? String(json.code) : null;
+		msg = json.msg || msg;
+	} catch {
+		const m = /"code"\s*:\s*(-\d+)/.exec(msg);
+		if (m) code = m[1];
+	}
+	const known = code && BINANCE_ERRORS[code];
+	return { code, message: known ? `${known} (Binance ${code}: ${msg})` : `Binance${code ? ` ${code}` : ""}: ${msg}` };
+}
+
+// ---- Entrada de uma ordem vinda da página ----
+export const ORDER_TYPES = new Set(["LIMIT", "MARKET", "STOP_LOSS_LIMIT", "LIMIT_MAKER"]);
+const DECIMAL = /^(?:\d{1,20})(?:\.\d{1,20})?$/;
+const CLIENT_ORDER_ID = /^app-[A-Za-z0-9_-]{6,32}$/;
+
+const positiveDecimal = (v) => {
+	const s = String(v ?? "").trim();
+	return DECIMAL.test(s) && Number(s) > 0 ? s : null;
+};
+
+export const newClientOrderId = () => `app-${crypto.randomBytes(9).toString("base64url")}`;
+
+/**
+ * Valida e normaliza a ordem (formato, não os filtros do par: esses a boleta arredonda e a Binance confere).
+ * Devolve { params } prontos para a Binance ou { error } em PT-BR.
+ */
+export function normalizeOrderInput(body) {
+	const symbol = String(body?.symbol ?? "").toUpperCase();
+	if (!/^[A-Z0-9]{2,20}$/.test(symbol)) return { error: "Par inválido." };
+	const side = String(body?.side ?? "").toUpperCase();
+	if (side !== "BUY" && side !== "SELL") return { error: "Lado inválido: use compra ou venda." };
+	const type = String(body?.type ?? "").toUpperCase();
+	if (!ORDER_TYPES.has(type)) return { error: "Tipo de ordem não suportado." };
+
+	const params = { symbol, side, type };
+	const quantity = positiveDecimal(body?.quantity);
+	const quoteOrderQty = positiveDecimal(body?.quoteOrderQty);
+	const price = positiveDecimal(body?.price);
+	const stopPrice = positiveDecimal(body?.stopPrice);
+
+	if (type === "MARKET") {
+		if (!quantity === !quoteOrderQty) return { error: "Ordem a mercado: informe a quantidade OU o valor em USDT." };
+		if (quantity) params.quantity = quantity;
+		else params.quoteOrderQty = quoteOrderQty;
+	} else {
+		if (!quantity) return { error: "Quantidade inválida." };
+		if (!price) return { error: "Preço inválido." };
+		params.quantity = quantity;
+		params.price = price;
+		if (type !== "LIMIT_MAKER") params.timeInForce = "GTC";
+		if (type === "STOP_LOSS_LIMIT") {
+			if (!stopPrice) return { error: "Preço de disparo (stop) inválido." };
+			params.stopPrice = stopPrice;
+		}
+	}
+
+	const clientId = body?.clientOrderId == null ? newClientOrderId() : String(body.clientOrderId);
+	if (!CLIENT_ORDER_ID.test(clientId)) return { error: "Identificador da ordem inválido." };
+	params.newClientOrderId = clientId;
+	params.newOrderRespType = "FULL";
+	return { params };
+}

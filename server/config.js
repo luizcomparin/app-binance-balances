@@ -89,6 +89,21 @@ export function saveCoinalyzeKeyToEnv(key) {
 	saveEnvVars([["COINALYZE_API_KEY", key]]);
 }
 
+// ---- Negociação (opcional; o app sempre sobe em "Somente leitura") ----
+// Ver docs/backlog/negociacao-spot.md. Chave SEPARADA da de leitura acima, que continua só leitura.
+//   TRADING_ENV: testnet (padrão; dinheiro fictício). A conta real só será liberada na fase N6.
+//   TRADING_API_KEY: API Key da chave de negociação.
+//   TRADING_PRIVATE_KEY_PATH: arquivo .pem da chave privada Ed25519 (recomendada) ou RSA; OU
+//   TRADING_API_SECRET: secret de uma chave HMAC (descontinuada pela Binance).
+export function getTradingSettings() {
+	return {
+		env: process.env.TRADING_ENV || "",
+		apiKey: (process.env.TRADING_API_KEY || "").trim(),
+		secret: (process.env.TRADING_API_SECRET || "").trim(),
+		privateKeyPath: (process.env.TRADING_PRIVATE_KEY_PATH || "").trim(),
+	};
+}
+
 export const BASE_URL = "https://api.binance.com";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;

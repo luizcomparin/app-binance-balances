@@ -7,7 +7,7 @@ São comportamentos que **parecem** errados ou incompletos, mas são escolhas do
 | Decisão | Motivo | Onde |
 |---|---|---|
 | **Cards fixos USDT, BTC, XRP e ETH** no topo e cores fixas dessas moedas nos gráficos de distribuição (o resto vai para "Outros") | São as moedas que a pessoa acompanha. Cards dinâmicos (top N) foram considerados e descartados | `StatGrid.js` (`FIXED_CARD_ASSETS`), `StatGrid.html`, `ChartsPanel.js` (`HIGHLIGHT`) |
-| **Somente leitura** na Binance | Segurança: a chave recomendada só tem "Habilitar leitura", e o app avisa se ela pode sacar ou negociar | `apiKeySettings.js` |
+| **Somente leitura por padrão** na Binance. A negociação (plano em [backlog/negociacao-spot.md](backlog/negociacao-spot.md)) usa outra chave, fica desligada a cada vez que o server sobe e por enquanto só existe na testnet | Segurança: a chave da conta principal só tem "Habilitar leitura", e o app avisa se ela pode sacar ou negociar. Toda escrita passa por `server/trading/client.js`, com lista fechada de chamadas | `apiKeySettings.js`, `server/trading/*` |
 | **Preço médio "dinâmico"** (custo médio ponderado: as vendas reduzem a quantidade sem mudar o médio; zerou, recomeça) como médio principal | É o mesmo usado no P&L. O "preço médio fixo" (todas as compras) existe só na comparação DCA | `positions.js`, `dca.js` |
 | Quantidade sem trade conhecido (depósito, Convert, Earn) **herda o mesmo preço médio** | Melhor do que ignorá-la. A `coverage` < 95% mostra ⚠ | `positions.js`, `BalancesPanel.js` |
 | P&L, Ordens Executadas, marcadores e DCA cobrem **só as moedas em carteira hoje** | Limita o número de pares consultados em `myTrades` (peso da API) | `tradeHistory.js` |
