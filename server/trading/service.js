@@ -70,10 +70,12 @@ export function createTradingService({
 	// cada pedido de troca de modo ganha um número; um "ligar" que terminou as conferências depois de outro pedido
 	// (ex.: um "desligar" no meio) não liga: o último pedido vale
 	let modeRequest = 0;
+	let lastModeTarget = null; // o que o pedido mais recente quer (true = ligar)
 
 	async function setMode(body) {
 		if (typeof body?.enabled !== "boolean") throw new TradingError("Informe enabled: true ou false.");
 		const mine = ++modeRequest;
+		lastModeTarget = body.enabled;
 		if (!body.enabled) {
 			setEnabled(false);
 			return status();
@@ -83,7 +85,8 @@ export function createTradingService({
 			throw new TradingError("Esta chave não pode negociar: ligue a permissão de trading Spot no gerenciamento de API.", { status: 409 });
 		}
 		if (getContext().env === "real") await checkRealAccount(account);
-		if (mine !== modeRequest) {
+		// só um "desligar" posterior invalida este "ligar" (outro "ligar" no meio quer o mesmo resultado)
+		if (mine !== modeRequest && lastModeTarget === false) {
 			throw new TradingError("O modo foi alterado enquanto a chave era conferida: nada foi ligado. Tente de novo.", { status: 409 });
 		}
 		setEnabled(true);
@@ -435,11 +438,21 @@ export function createTradingService({
 				res = current;
 				reconciled = true;
 			}
-			if (res?.symbol !== symbol || String(res?.orderId) !== orderId || res?.status !== "CANCELED") {
+			// perna de uma lista (OCO etc.): a Binance cancela a lista inteira e responde no formato de lista; vale se a
+			// lista acabou (ALL_DONE) e a ordem pedida está entre as canceladas
+			const report =
+				res?.orderListId != null && res?.listOrderStatus != null && Array.isArray(res?.orderReports)
+					? res.listOrderStatus === "ALL_DONE" && res.symbol === symbol
+						? res.orderReports.find((r) => String(r?.orderId) === orderId && r?.status === "CANCELED" && r?.symbol === symbol)
+						: null
+					: res?.symbol === symbol && String(res?.orderId) === orderId && res?.status === "CANCELED"
+						? res
+						: null;
+			if (!report) {
 				throw new TradingError("A resposta da Binance ao cancelamento não confere com a ordem pedida. Confira as ordens abertas.", { status: 502, kind: "unknown" });
 			}
 			// na resposta do cancelamento, clientOrderId é o do PEDIDO de cancelamento; o da ordem vem em origClientOrderId
-			const order = toOpenOrder({ ...res, clientOrderId: res.origClientOrderId ?? res.clientOrderId });
+			const order = toOpenOrder({ ...report, clientOrderId: report.origClientOrderId ?? report.clientOrderId });
 			return { ok: true, env: getContext().env, order, reconciled };
 		});
 	}

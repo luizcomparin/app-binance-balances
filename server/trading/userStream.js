@@ -65,6 +65,11 @@ export function createUserStream({
 	function connect() {
 		timers.retry = null;
 		if (!running || ws) return;
+		if (typeof WebSocketImpl !== "function") {
+			// ex.: Node sem WebSocket nativo (antes do 22): erro claro em vez de tentar para sempre
+			stopWithError("Este Node não tem WebSocket nativo: use o Node 22 ou mais novo para o tempo real da conta.");
+			return;
+		}
 		const ctx = getContext();
 		if (ctx.error || !ctx.configured || !ctx.wsUrl) {
 			setStatus("error", ctx.error || "Chave de negociação não configurada.");

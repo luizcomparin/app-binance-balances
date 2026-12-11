@@ -85,9 +85,9 @@ test("5xx numa escrita: resultado desconhecido e NENHUMA nova tentativa", async 
 	assert.equal(c.fetchImpl.business().length, 1);
 });
 
-test("5xx numa leitura: recusada (não é 'desconhecido')", async () => {
+test("5xx numa leitura: recusada (não é 'desconhecido'), com status 502 (indisponibilidade, não pedido errado)", async () => {
 	const c = makeClient(() => new Response("x", { status: 500 }));
-	await assert.rejects(c.request("GET", "/api/v3/openOrders", { symbol: "BTCUSDT" }), (e) => e.kind === "rejected");
+	await assert.rejects(c.request("GET", "/api/v3/openOrders", { symbol: "BTCUSDT" }), (e) => e.kind === "rejected" && e.status === 502);
 });
 
 test("-1007 (timeout da Binance) numa escrita: desconhecido, sem nova tentativa", async () => {

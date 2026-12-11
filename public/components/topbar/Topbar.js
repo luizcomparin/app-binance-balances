@@ -55,7 +55,12 @@ async function initAccountSwitch() {
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", String(active));
     btn.addEventListener("click", () => {
-      if (btn.dataset.account !== viewAccount()) setViewAccount(btn.dataset.account);
+      if (btn.dataset.account === viewAccount()) return;
+      try {
+        setViewAccount(btn.dataset.account);
+      } catch (err) {
+        alert(`Não foi possível trocar de conta: ${err.message}`); // ex.: armazenamento do navegador bloqueado
+      }
     });
   }
   let accounts;

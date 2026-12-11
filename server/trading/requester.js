@@ -132,7 +132,9 @@ export function createTradingClient({
 		if (kind === "unknown" && writes) {
 			throw unknownWrite(`Resultado desconhecido (a Binance não confirmou): confira as ordens abertas antes de tentar de novo. ${message}`, { code });
 		}
-		throw new TradingError(message, { status: res.status === 429 || res.status === 418 ? 429 : 400, kind: "rejected", code, clientOrderId });
+		// leitura com falha do lado da Binance (5xx, -1007): 502 (indisponibilidade), não 400 (pedido errado do app)
+		const status = res.status === 429 || res.status === 418 ? 429 : kind === "unknown" ? 502 : 400;
+		throw new TradingError(message, { status, kind: "rejected", code, clientOrderId });
 	}
 
 	/** Chamada à Binance pela chave de negociação. signed=false para dados públicos do ambiente (ex.: exchangeInfo). */

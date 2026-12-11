@@ -296,3 +296,11 @@ test("inscrição sem resposta no prazo: reconecta (não fica 'conectando' para 
 	s.tick(15_000);
 	assert.equal(s.stream.status().status, "live");
 });
+
+test("sem WebSocket disponível (ex.: Node antigo): erro claro, sem tentar para sempre", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+	const stream = createUserStream({ WebSocketImpl: null, getContext: () => CTX, log: () => {} }); // (undefined usaria o padrão)
+	stream.start();
+	assert.equal(stream.status().status, "error");
+	assert.match(stream.status().error, /Node 22/);
+});

@@ -56,7 +56,7 @@ storage: []
 - **Validação local** (`orderFilters.js`, puro; a mesma função roda de novo no server):
   - `parseFilters` lê os filtros do `exchangeInfo`;
   - `floorToStep` arredonda para baixo ao passo do par (preço ao `tickSize`, quantidade ao `stepSize`);
-  - `validateOrder` aponta **erros**: mínimos e máximos de preço, quantidade e valor; saldo; **limite por ordem** (`maxNotional` = `TRADING_MAX_ORDER_USDT`); só-maker que cruzaria o livro; disparo faltando;
+  - `validateOrder` aponta **erros**: mínimos e máximos de preço, quantidade e valor; saldo; **limite por ordem** (`maxNotional` = `TRADING_MAX_ORDER_USDT`). Na **venda com preço** (limite, stop-limite), o teto usa o maior entre o preço digitado, o atual e a melhor oferta de compra, porque uma venda abaixo do mercado executa na hora pelo preço de mercado; só-maker que cruzaria o livro; disparo faltando;
   - e **avisos**: executa na hora (cruza o livro); preço a mais de 10% do atual; fora da faixa da média recente (`PERCENT_PRICE_BY_SIDE`); stop que dispara na hora; ordem acima de 50% do saldo (`LARGE_SHARE`).
 - **"Executa na hora":** compara com as **melhores ofertas do livro** (`bestBid`/`bestAsk`; sem elas, com o último preço). Comprar exatamente no último preço normalmente **não** cruza o livro.
 - **Resumo** ao vivo: "Comprar 0,00123 BTC a 49.000,12 USDT (limite) ≈ 60,27 USDT (6,0% do saldo em USDT)".
@@ -181,12 +181,13 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
   - Guarda os cabeçalhos `X-MBX-ORDER-COUNT-*` (`lastOrderCounts`). Timeout de 15 s, que vale para a requisição **e para a leitura do corpo da resposta**: cabeçalhos que chegam com o corpo travado também estouram o prazo, senão a operação travaria todas as seguintes.
   - Relógio próprio. `serverNow`/`resyncTime` dão a hora da Binance e medem de novo a diferença para o *user data stream*.
   - **Só repete** depois de `-1021` (relógio), quando a Binance com certeza recusou, e uma vez só.
+  - Leitura com falha do lado da Binance (5xx, `-1007`) = 502, para não parecer pedido errado do app.
   - Numa escrita, 5xx, `-1007`, timeout, falta de resposta ou **resposta 200 ilegível** = `kind: "unknown"`.
 - `trading/client.js`: instância do cliente (`tradingRequest`), a **única porta de escrita** do app na Binance. `binance/client.js` continua só com GET.
 - `trading/service.js` (`createTradingService`): as regras de negócio.
   - **Uma operação de escrita por vez** (`exclusive`). Outra simultânea = 409.
   - **O modo é conferido de novo imediatamente antes de cada escrita** (ordem, ordem de teste, cancelar, cancelar todas). Desligar o modo durante a validação, que faz várias consultas, impede a escrita.
-  - **Troca de modo:** o último pedido vale. Um "ligar" que termina as conferências depois de um "desligar" não liga (409).
+  - **Troca de modo:** o último pedido vale. Um "ligar" que termina as conferências depois de um "desligar" não liga (409). Dois "ligar" simultâneos terminam ligados, sem falso erro.
   - **Revalidação no server** antes de enviar (`validateOnServer`), com os mesmos `parseFilters`/`validateOrder` da boleta (importados de `public/components/order-ticket/orderFilters.js`) e dados buscados na hora: filtros, preço, livro, saldo, `canTrade`, status do par, tipo aceito pelo par e limite por ordem.
   - **Valor fora do passo do par é recusado**, não arredondado. Par fora de USDT é recusado.
   - **Resposta conferida:** par, `clientOrderId`, lado, tipo, `orderId`, quantidade, preço e preço de disparo têm de bater com o enviado. Se não baterem, erro `unknown` e trava.
@@ -195,7 +196,7 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
   - A conclusão de uma consulta só vale para a trava que ela consultou: se a trava mudou durante a consulta ("Já conferi", ou outra ordem travou), o resultado é descartado.
   - Trava **sem confirmação** (`needsAck: false`): sai quando uma consulta posterior encontra a ordem **igual à enviada** (`orderMismatches`), ou confirma (`-2013`) que ela não existe depois de 10 s. Se a ordem encontrada for diferente, a trava passa a exigir confirmação. A consulta é feita ao listar as ordens abertas e antes de cada nova ordem.
   - Trava de **resposta que não confere** (`needsAck: true`): nunca sai sozinha. Só sai com `acknowledgeUnresolved` (`POST /trading/unresolved/ack` com o `clientOrderId` da ordem travada; outro id = 409).
-  - **Cancelamento** confere par, `orderId` e status `CANCELED`. A ordem devolvida usa o `origClientOrderId`, porque o `clientOrderId` da resposta é o do pedido de cancelamento.
+  - **Cancelamento** confere par, `orderId` e status `CANCELED`. Para uma perna de lista (OCO etc.), a Binance cancela a lista inteira e responde no formato de lista: vale se a lista acabou (`ALL_DONE`) e a ordem pedida está entre as canceladas. A ordem devolvida usa o `origClientOrderId`, porque o `clientOrderId` da resposta é o do pedido de cancelamento.
   - **Cancelar todas** confere cada item (`CANCELED`, ou `ALL_DONE` em listas). Sem ordens (`-2011`) = erro claro. Resultado desconhecido → consulta as abertas: nenhuma = ok, alguma = erro.
   - Dados estranhos da Binance (preço inválido, saldos ilegíveis, `exchangeInfo` de outro par, ordens de outro par na lista) = erro.
 - `trading/middleware.js`: `createTradingGuards({ port, token })` e `handleTrading`. Um erro inesperado sai como 500 com `kind: "unknown"`, e nunca parece sucesso.
@@ -206,7 +207,7 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
   - A inscrição é assinada com a **hora da Binance** (`tradingServerNow`), como as requisições. Em `-1021` (relógio fora da janela), mede de novo a diferença (`resyncTradingTime`) e tenta outra vez. Depois de 3 `-1021` seguidos, para, pedindo para acertar o relógio do Windows.
   - *Heartbeat* com `session.status` a cada 60 s: sem resposta em 15 s, ou se a sessão perdeu a inscrição, a conexão é refeita.
   - Renova antes das 24 h. Reconecta em queda, `eventStreamTerminated` e `serverShutdown`, com espera crescente (`reconnectDelay` do `streamClient`).
-  - Erro de chave **para** as tentativas (status `error`).
+  - Erro de chave **para** as tentativas (status `error`). Sem `WebSocket` nativo (Node anterior ao 22), também para com erro claro.
   - Emite `resync` a cada inscrição. Mensagem ilegível ou evento estranho = `invalid`.
 - `trading/eventHub.js` (`createEventHub`): o canal SSE das páginas, com *keep-alive*. `closeAll` ao desligar o modo.
 - `services/trading.js`: instâncias com as dependências reais.

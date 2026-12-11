@@ -736,3 +736,44 @@ test("um 'ligar' lento não desfaz um 'desligar' que chegou no meio", async () =
 	await assert.rejects(enabling, (e) => e.status === 409 && /alterado enquanto a chave era conferida/.test(e.message));
 	assert.equal(isOn(), false);
 });
+
+test("venda limite muito abaixo do mercado que passaria do limite: recusada antes de qualquer escrita", async () => {
+	const b = fakeBinance();
+	b.state.balances = [{ asset: "BTC", free: "1", locked: "0" }, { asset: "USDT", free: "1000", locked: "0" }];
+	const { service } = makeService(b, { max: 1000 });
+	await assert.rejects(
+		service.placeOrder({ symbol: "BTCUSDT", side: "SELL", type: "LIMIT", price: "12000.00", quantity: "0.08000", clientOrderId: "app-test0090" }),
+		/vendendo abaixo do mercado/
+	);
+	assert.equal(b.writes().length, 0);
+});
+
+test("cancelar uma perna de OCO: resposta em formato de lista com a ordem cancelada = ok; sem ela = erro", async () => {
+	const listResponse = (p, status = "CANCELED") => ({
+		orderListId: 9,
+		contingencyType: "OCO",
+		listOrderStatus: "ALL_DONE",
+		symbol: p.symbol,
+		orderReports: [
+			{ symbol: p.symbol, orderId: Number(p.orderId), status, clientOrderId: "cancelReq", origClientOrderId: "web_leg1" },
+			{ symbol: p.symbol, orderId: 999, status: "CANCELED" },
+		],
+	});
+	const ok = fakeBinance({ "DELETE /api/v3/order": (p) => listResponse(p) });
+	const r = await makeService(ok).service.cancelOrder({ symbol: "BTCUSDT", orderId: "123" });
+	assert.equal(r.order.orderId, "123");
+	assert.equal(r.order.clientOrderId, "web_leg1");
+	const notCanceled = fakeBinance({ "DELETE /api/v3/order": (p) => listResponse(p, "NEW") });
+	await assert.rejects(makeService(notCanceled).service.cancelOrder({ symbol: "BTCUSDT", orderId: "123" }), /não confere/);
+	const listNotDone = fakeBinance({ "DELETE /api/v3/order": (p) => ({ ...listResponse(p), listOrderStatus: "EXECUTING" }) });
+	await assert.rejects(makeService(listNotDone).service.cancelOrder({ symbol: "BTCUSDT", orderId: "123" }), /não confere/);
+});
+
+test("dois 'ligar' simultâneos: os dois terminam ligados, sem falso erro", async () => {
+	const b = fakeBinance();
+	const { service, isOn } = makeService(b, { enabled: false, env: "real" });
+	const [a, c] = await Promise.all([service.setMode({ enabled: true }), service.setMode({ enabled: true })]);
+	assert.equal(a.enabled, true);
+	assert.equal(c.enabled, true);
+	assert.equal(isOn(), true);
+});

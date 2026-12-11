@@ -121,3 +121,16 @@ test("validateOrder: compra a mercado por QUANTIDADE é erro (só pelo valor em 
 	assert.deepEqual(validateOrder({ side: "BUY", type: "MARKET", quoteQty: "25" }, FILTERS, CTX).errors, []);
 	assert.deepEqual(validateOrder({ side: "SELL", type: "MARKET", quantity: "0.001" }, FILTERS, CTX).errors, []);
 });
+
+test("validateOrder: venda limite abaixo do mercado conta pelo preço de mercado no limite por ordem", () => {
+	const ctx = { ...CTX, refPrice: 60000, bestBid: 59999, baseFree: 1, maxNotional: 1000 };
+	// 0.08 × 12000 = 960 (passaria), mas executa a ~60000 = ~4800 USDT
+	const cheap = validateOrder({ side: "SELL", type: "LIMIT", price: "12000", quantity: "0.08" }, FILTERS, ctx);
+	assert.match(cheap.errors.join(), /limite por ordem configurado \(1000 USDT\): vendendo abaixo do mercado.*≈ 4800\.00 USDT/);
+	assert.equal(cheap.order, null);
+	const stop = validateOrder({ side: "SELL", type: "STOP_LOSS_LIMIT", price: "12000", stopPrice: "12100", quantity: "0.08" }, FILTERS, ctx);
+	assert.match(stop.errors.join(), /limite por ordem/);
+	// venda acima do mercado: conta o preço digitado (o maior)
+	assert.match(validateOrder({ side: "SELL", type: "LIMIT", price: "70000", quantity: "0.015" }, FILTERS, ctx).errors.join(), /limite por ordem configurado \(1000 USDT\)\./);
+	assert.deepEqual(validateOrder({ side: "SELL", type: "LIMIT", price: "61000", quantity: "0.01" }, FILTERS, ctx).errors, []);
+});
