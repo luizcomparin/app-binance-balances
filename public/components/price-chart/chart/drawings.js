@@ -27,6 +27,7 @@ import { paintRect, rectShape } from "./rectangle.js";
 import { paintTrend, snapAngle, trendSegment } from "./trendLine.js"; // também pinta o raio
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { clampPositionPrices, paintPosition, positionLabels, positionOutcome, positionShape, positionStats, validPositionPrices } from "./position.js";
+import { quoteOf } from "../chartQuote.js";
 import { orderAverages, orderAvgEmptyText, orderAvgLabelPlace, orderAvgText, paintOrderAvg, textWidth } from "./orderAverage.js";
 import { createUndoHistory } from "./undoHistory.js";
 
@@ -404,7 +405,7 @@ export function createDrawings(chart, handlers) {
           .filter((l) => l.y !== null);
         const topY = Math.min(...lines.map((l) => l.y));
         const labels = lines.map((l) => {
-          const text = orderAvgText(l.side, l, style, (v) => format.format(v), asset || "");
+          const text = orderAvgText(l.side, l, style, (v) => format.format(v), asset ? quoteOf(asset) : "");
           // a média de cima tem a etiqueta acima da linha, a de baixo abaixo (não se cobrem)
           const above = lines.length < 2 || l.y === topY;
           return { text, color: l.color, place: orderAvgLabelPlace(x1, x2, l.y, textWidth(text, style.fontSize), pane.width, above, style.fontSize, style.width) };

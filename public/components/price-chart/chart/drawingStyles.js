@@ -188,7 +188,7 @@ export const DRAWING_STYLES = {
       { kind: "check", k: "showPrice", label: "Etiqueta de preço no eixo", title: "Mostra o preço de cada média no eixo da direita" },
       { kind: "section", label: "Etiquetas" },
       { kind: "check", k: "showCount", label: "Número de ordens", title: "Quantas ordens entraram na média" },
-      { kind: "check", k: "showQty", label: "Quantidade", title: "Soma das quantidades das ordens" },
+      { kind: "check", k: "showTotal", label: "Valor total", title: "Soma dos valores das ordens, na moeda de cotação do gráfico (USDT; BRL no USDT/BRL)" },
       { kind: "select", k: "fontSize", label: "Tamanho", title: "Tamanho do texto das etiquetas", options: ORDER_AVG_FONT_SIZES.map(px) },
       { kind: "section", label: "Período" },
       { kind: "check", k: "fill", label: "Colorir o fundo", title: "Preenche a área do período" },

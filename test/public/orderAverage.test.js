@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ORDER_AVG_DEFAULT,
-  formatQty,
+  formatTotal,
   normalizeOrderAvgStyle,
   orderAverages,
   orderAvgEmptyText,
@@ -50,16 +50,16 @@ test("normalizeOrderAvgStyle: Padrão é estável e lixo volta ao Padrão", () =
 });
 
 test("orderAvgText: valor, número de ordens e quantidade conforme o estilo", () => {
-  const stat = { avg: 1234.5, count: 4, qty: 0.02134 };
+  const stat = { avg: 1234.5, count: 4, qty: 0.02134, total: 356.1234 };
   const fmt = (v) => v.toFixed(2);
-  assert.equal(orderAvgText("BUY", stat, ORDER_AVG_DEFAULT, fmt, "BTC"), "Média compras: 1234.50 · 4 ordens · 0,02134 BTC");
-  assert.equal(orderAvgText("SELL", { ...stat, count: 1 }, { ...ORDER_AVG_DEFAULT, showQty: false }, fmt), "Média vendas: 1234.50 · 1 ordem");
-  assert.equal(orderAvgText("SELL", stat, { ...ORDER_AVG_DEFAULT, showQty: false, showCount: false }, fmt), "Média vendas: 1234.50");
+  assert.equal(orderAvgText("BUY", stat, ORDER_AVG_DEFAULT, fmt, "USDT"), "Média compras: 1234.50 · 4 ordens · 356,12 USDT");
+  assert.equal(orderAvgText("SELL", { ...stat, count: 1 }, { ...ORDER_AVG_DEFAULT, showTotal: false }, fmt), "Média vendas: 1234.50 · 1 ordem");
+  assert.equal(orderAvgText("SELL", stat, { ...ORDER_AVG_DEFAULT, showTotal: false, showCount: false }, fmt), "Média vendas: 1234.50");
 });
 
-test("formatQty: casas conforme a grandeza", () => {
-  assert.equal(formatQty(1234.56789), "1.234,5679");
-  assert.equal(formatQty(0.000123456), "0,0001235");
+test("formatTotal: sempre 2 casas", () => {
+  assert.equal(formatTotal(1234.5678), "1.234,57");
+  assert.equal(formatTotal(5), "5,00");
 });
 
 test("orderAvgEmptyText: aviso conforme os lados ligados", () => {

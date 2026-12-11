@@ -15,7 +15,7 @@ export const ORDER_AVG_DEFAULT = {
   lineStyle: "solid",
   showPrice: true,
   showCount: true,
-  showQty: true,
+  showTotal: true,
   fontSize: 12,
   fill: true,
   fillColor: "#2962ff",
@@ -57,7 +57,7 @@ export function normalizeOrderAvgStyle(raw) {
     lineStyle: Object.hasOwn(DASH, s.lineStyle) ? s.lineStyle : d.lineStyle,
     showPrice: bool("showPrice"),
     showCount: bool("showCount"),
-    showQty: bool("showQty"),
+    showTotal: bool("showTotal"),
     fontSize: ORDER_AVG_FONT_SIZES.includes(Number(s.fontSize)) ? Number(s.fontSize) : d.fontSize,
     fill: bool("fill"),
     fillColor: color("fillColor"),
@@ -83,17 +83,17 @@ export function orderAverages(orders, fromMs, toMs) {
   return { buy: result(acc.BUY), sell: result(acc.SELL) };
 }
 
-// quantidade legível: até 4 casas acima de 1, 4 dígitos significativos abaixo
-export const formatQty = (v) => v.toLocaleString("pt-BR", v >= 1 ? { maximumFractionDigits: 4 } : { maximumSignificantDigits: 4 });
+// valor total legível, com 2 casas: "356,12"
+export const formatTotal = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * Texto da etiqueta de um lado: "Média compras: 61.234,5 · 4 ordens · 0,0213 BTC".
- * format(preço) = formato do eixo; asset = moeda (para a quantidade; vazio = sem a moeda)
+ * Texto da etiqueta de um lado: "Média compras: 61.234,5 · 4 ordens · 356,12 USDT" (valor total das ordens).
+ * format(preço) = formato do eixo; quote = moeda de cotação do gráfico (USDT; BRL no USDT/BRL; vazio = sem a moeda)
  */
-export function orderAvgText(side, stat, style, format, asset = "") {
+export function orderAvgText(side, stat, style, format, quote = "") {
   const parts = [`Média ${side === "BUY" ? "compras" : "vendas"}: ${format(stat.avg)}`];
   if (style.showCount) parts.push(`${stat.count} ${stat.count === 1 ? "ordem" : "ordens"}`);
-  if (style.showQty) parts.push(`${formatQty(stat.qty)}${asset ? ` ${asset}` : ""}`);
+  if (style.showTotal) parts.push(`${formatTotal(stat.total)}${quote ? ` ${quote}` : ""}`);
   return parts.join(" · ");
 }
 
