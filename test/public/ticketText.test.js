@@ -1,7 +1,7 @@
 // Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeOpenOrder, describeOrderResult, describeUnresolved, newClientOrderId } from "../../public/components/order-ticket/ticketText.js";
+import { describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId } from "../../public/components/order-ticket/ticketText.js";
 
 test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", () => {
   const ids = new Set(Array.from({ length: 200 }, () => newClientOrderId()));
@@ -43,4 +43,28 @@ test("describeOpenOrder: lado, tipo, preço, quantidade e total", () => {
 test("describeUnresolved", () => {
   assert.equal(describeUnresolved(null), "");
   assert.match(describeUnresolved({ clientOrderId: "app-x", symbol: "BTCUSDT", reason: "sem confirmação da Binance" }), /app-x.*travadas/);
+});
+
+const EV = { orderId: "7", side: "BUY", type: "LIMIT", execType: "NEW", status: "NEW", price: 40000, quantity: 0.001, lastQty: 0, lastPrice: 0, filledQty: 0, filledQuote: 0 };
+
+test("describeExecution: aberta, executada, parcial, cancelada, expirada e rejeitada", () => {
+  assert.deepEqual(describeExecution(EV, "BTC"), { kind: "info", text: "Ordem 7 aberta: compra de 0,001 BTC a 40.000,00." });
+  const fill = describeExecution({ ...EV, execType: "TRADE", status: "FILLED", lastQty: 0.001, lastPrice: 40000, filledQty: 0.001, filledQuote: 40 }, "BTC");
+  assert.equal(fill.kind, "ok");
+  assert.match(fill.text, /^Ordem 7 executada: compra de 0,001 BTC a 40\.000,00 \(total 0,001 BTC a preço médio 40\.000,00\)\.$/);
+  const part = describeExecution({ ...EV, side: "SELL", execType: "TRADE", status: "PARTIALLY_FILLED", lastQty: 0.0004, lastPrice: 41000, filledQty: 0.0004, filledQuote: 16.4 }, "BTC");
+  assert.match(part.text, /parcialmente executada: venda de 0,0004 BTC a 41\.000,00 \(0,0004 de 0,001\)/);
+  assert.match(describeExecution({ ...EV, execType: "CANCELED", status: "CANCELED" }, "BTC").text, /^Ordem 7 cancelada/);
+  assert.equal(describeExecution({ ...EV, execType: "EXPIRED", status: "EXPIRED" }, "BTC").kind, "warning");
+  const rej = describeExecution({ ...EV, execType: "REJECTED", status: "REJECTED", rejectReason: "INSUFFICIENT_BALANCES" }, "BTC");
+  assert.deepEqual(rej, { kind: "error", text: "Ordem 7 rejeitada: saldo insuficiente." });
+});
+
+test("describeStreamStatus: ao vivo, conectando, erro (com o motivo) e desligado", () => {
+  assert.equal(describeStreamStatus({ status: "live" }).kind, "ok");
+  assert.equal(describeStreamStatus({ status: "reconnecting" }).kind, "warning");
+  const err = describeStreamStatus({ status: "error", error: "chave recusada" });
+  assert.equal(err.kind, "error");
+  assert.match(err.title, /chave recusada/);
+  assert.equal(describeStreamStatus(undefined).text, "sem tempo real da conta");
 });

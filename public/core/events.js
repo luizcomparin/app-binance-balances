@@ -25,6 +25,12 @@ export const TAB_CHANGED = "tab:changed";
 export const COINALYZE_KEY_CHANGED = "coinalyze-key:changed";
 // Negociação: status mudou (detail = { env, configured, keyType, keyHint, enabled, error }) — interruptor e boleta
 export const TRADING_MODE_CHANGED = "trading:mode-changed";
+// Negociação: status do tempo real da conta de negociação (detail = { status, error }; status = "off" | "connecting" |
+// "live" | "reconnecting" | "error")
+export const TRADING_STREAM_CHANGED = "trading:stream-changed";
+// Negociação: evento da conta de negociação (detail = evento lido no server: { kind: "execution" | "balances" |
+// "balanceUpdate" | "listStatus" | "resync" | "invalid", ... }) — só dispara releituras
+export const TRADING_ACCOUNT_EVENT = "trading:account-event";
 // Moeda aberta no gráfico de preço mudou (detail = "BTC") — a boleta acompanha
 export const CHART_ASSET_CHANGED = "chart:asset-changed";
 

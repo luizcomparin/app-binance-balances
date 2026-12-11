@@ -2,12 +2,12 @@
 // Trocar a chave de negociação = editar o .env e reiniciar o server (em `npm run dev` o nodemon reinicia sozinho).
 import fs from "node:fs";
 import { getTradingSettings } from "../config.js";
-import { parseMaxOrderUsdt, parseTradingEnv, TRADING_BASE_URLS } from "./guards.js";
+import { parseMaxOrderUsdt, parseTradingEnv, TRADING_BASE_URLS, TRADING_WS_URLS } from "./guards.js";
 import { createSigner } from "./signing.js";
 
 let context = null;
 
-/** { env, baseUrl, apiKey, signer, keyType, configured, maxOrderUsdt, error } — error em PT-BR quando a configuração é inválida */
+/** { env, baseUrl, wsUrl, apiKey, signer, keyType, configured, maxOrderUsdt, error } — error em PT-BR quando a configuração é inválida */
 export function getTradingContext() {
 	if (!context) context = loadContext();
 	return context;
@@ -20,6 +20,7 @@ function loadContext() {
 	const base = {
 		env: parsed.env ?? null,
 		baseUrl: parsed.env ? TRADING_BASE_URLS[parsed.env] : null,
+		wsUrl: parsed.env ? TRADING_WS_URLS[parsed.env] : null,
 		apiKey: s.apiKey,
 		signer: null,
 		keyType: null,

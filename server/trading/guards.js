@@ -7,6 +7,12 @@ export const TRADING_BASE_URLS = {
 	// real: "https://api.binance.com" — liberado só na fase N6 (com a subconta de Trade)
 };
 
+// WebSocket API (user data stream da conta de negociação)
+export const TRADING_WS_URLS = {
+	testnet: "wss://ws-api.testnet.binance.vision/ws-api/v3",
+	// real: "wss://ws-api.binance.com:443/ws-api/v3" — fase N6
+};
+
 /** Lê TRADING_ENV: vazio = testnet. "real" ainda não é aceito (fase N6). Devolve { env } ou { error }. */
 export function parseTradingEnv(value) {
 	const env = String(value ?? "").trim().toLowerCase() || "testnet";

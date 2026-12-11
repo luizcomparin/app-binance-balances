@@ -70,3 +70,18 @@ test("handleTrading: erro inesperado → 500 e kind 'unknown' (nunca parece suce
 	assert.equal(r.body.kind, "unknown");
 	assert.equal(r.body.error, "bug");
 });
+
+test("tradingTokenFromQuery (canal SSE): exige o token exato em ?token=", () => {
+	const run2 = (query) => {
+		const res = { code: 200, status(c) { this.code = c; return this; }, json() { return this; } };
+		let passed = false;
+		guards.tradingTokenFromQuery({ query }, res, () => (passed = true));
+		return { passed, code: res.code };
+	};
+	assert.ok(run2({ token: TOKEN }).passed);
+	for (const q of [{}, { token: "" }, { token: TOKEN.slice(2) }, { token: [TOKEN] }, undefined]) {
+		const r = run2(q);
+		assert.equal(r.passed, false, JSON.stringify(q));
+		assert.equal(r.code, 403);
+	}
+});

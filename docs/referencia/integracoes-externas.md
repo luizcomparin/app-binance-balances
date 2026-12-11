@@ -46,6 +46,13 @@ Cliente **separado** do de leitura, e a única porta de escrita do app. Hoje só
 - **Peso e limites:** lê `X-MBX-USED-WEIGHT-1M` e `X-MBX-ORDER-COUNT-*`. Perto do limite, ou depois de 429/418, **recusa** em vez de esperar.
 - **Sem reenvio às cegas:** só repete depois de `-1021`. Em 5xx, `-1007` ou sem resposta numa escrita, o resultado é "desconhecido" (`kind: "unknown"`).
 
+## Binance WebSocket API: user data stream da conta de negociação (`server/trading/userStream.js`)
+
+- URL por ambiente (`TRADING_WS_URLS`). Hoje: `wss://ws-api.testnet.binance.vision/ws-api/v3`.
+- `userDataStream.subscribe.signature` (peso 2) com `apiKey`, `recvWindow`, `timestamp` e `signature` (payload em ordem alfabética), assinados com a chave de negociação. Confirmado na testnet com Ed25519.
+- Eventos no envelope `{ subscriptionId, event }`. *Heartbeat* com `session.status` (peso 2) a cada 60 s. A Binance pinga a cada 20 s, e o WebSocket do Node responde sozinho.
+- A conexão vale 24 h: é renovada antes. Reconexão com espera crescente. Erro de chave para as tentativas. Limite da Binance: 300 conexões a cada 5 min por IP.
+
 ## Binance WebSocket (streams públicos)
 
 Usado pelo tempo real ([tempo-real](../funcionalidades/tempo-real.md)). É gratuito, não pede chave e **não consome o peso** da API REST. O cliente fica em `server/stream/streamClient.js` (`createStreamClient`) e usa o `WebSocket` nativo do Node 22, sem dependência nova. Nunca abra WebSocket da Binance fora dele.

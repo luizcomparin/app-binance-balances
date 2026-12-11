@@ -1,15 +1,15 @@
 ---
 titulo: Negociação Spot (modo Negociável, boleta, ordens e cancelamento)
 resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Somente leitura"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas, de proteções nas rotas locais e de uma revalidação no server; se algo sair do padrão, erro em vez de seguir.
-arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/services/trading.js, public/core/trading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/ticketText.js]
-rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order, DELETE /trading/order, GET /trading/open-orders/:asset, DELETE /trading/open-orders/:asset]
-eventos: [TRADING_MODE_CHANGED, CHART_ASSET_CHANGED]
+arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, public/core/trading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/ticketText.js]
+rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order, DELETE /trading/order, GET /trading/open-orders/:asset, DELETE /trading/open-orders/:asset, GET /trading/events]
+eventos: [TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED]
 storage: []
 ---
 
 # Negociação Spot
 
-> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API), N1 (infraestrutura no server), N2 (interruptor, boleta e ordem de teste), N3 (envio de ordens) e N4 (ordens abertas e cancelamento, com o endurecimento de segurança). Ordens **reais** ainda não são possíveis: só a **testnet** (`TRADING_ENV=testnet`) é aceita até a fase N6.
+> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API), N1 (infraestrutura no server), N2 (interruptor, boleta e ordem de teste), N3 (envio de ordens), N4 (ordens abertas e cancelamento, com o endurecimento de segurança) e N5 (tempo real da conta de negociação). Ordens **reais** ainda não são possíveis: só a **testnet** (`TRADING_ENV=testnet`) é aceita até a fase N6.
 
 ## O que faz
 
@@ -20,7 +20,8 @@ storage: []
   - dados da boleta: filtros do par, último preço, melhores ofertas do livro, saldos da conta de negociação e limite por ordem;
   - **ordem de teste** (`POST /api/v3/order/test`), que valida sem mandar ao livro e devolve as taxas;
   - **envio de ordens** (`POST /api/v3/order`) depois de uma confirmação na boleta;
-  - **ordens abertas** do par na conta de negociação, com **cancelar** uma ou todas (dois cliques).
+  - **ordens abertas** do par na conta de negociação, com **cancelar** uma ou todas (dois cliques);
+  - **tempo real da conta de negociação** (*user data stream*): ordens e saldos se atualizam sozinhos, inclusive ordens feitas fora do app ou executadas depois.
 - **Princípio:** se algo sair do padrão (dado estranho da Binance, resposta que não confere, valor fora do passo, operação simultânea, resultado desconhecido), o app **dá erro e para**, nunca segue em silêncio.
 
 ## Página
@@ -75,6 +76,20 @@ storage: []
 - **Ordem com resultado desconhecido:** um aviso vermelho (`#ot-unresolved`) mostra o identificador e o motivo. Enquanto ele existir, o server **recusa novas ordens** (409). O ↻ da lista consulta a ordem de novo e libera quando ela for esclarecida.
 - As mensagens usam `textContent`, porque o texto pode vir da Binance.
 
+### Tempo real da conta de negociação (N5)
+
+- Com o modo ligado, o server se inscreve no ***user data stream*** da conta de negociação pela **WebSocket API** (`userDataStream.subscribe.signature`). O *listenKey* foi retirado pela Binance.
+- O server repassa à página pelo canal SSE `GET /trading/events`. A página abre o canal só com o modo ligado; o token vai em `?token=`, porque o `EventSource` não manda cabeçalhos.
+- **Os eventos só disparam releituras.** A lista de ordens e os saldos continuam vindo das consultas REST, já validadas. Um evento só faz a boleta recarregar (agrupado em 400 ms), nunca é usado como número.
+  - Ordem do par aberto vira uma **linha de atividade** (`#ot-activity`, últimas 5, `describeExecution`). Exemplos: "Ordem 123 aberta…", "Ordem 123 executada: compra de 0,00031 BTC a 46.967,25 (total … a preço médio …)", "cancelada", "expirou", "rejeitada: saldo insuficiente".
+  - Isso mostra também execuções que acontecem depois (uma ordem limite que executa com a página aberta) e ordens feitas fora do app.
+- **Indicador** no cabeçalho da boleta (`#ot-stream`, `describeStreamStatus`):
+  - "conta ao vivo" (verde);
+  - "conectando a conta…" (âmbar);
+  - "sem tempo real da conta" (vermelho, com o motivo no `title`): nesse caso, use o ↻.
+- **Reconexão sem perder nada:** a cada (re)inscrição o server manda `resync`, e a página recarrega tudo (eventos do intervalo não chegam). Evento com formato inesperado vira `invalid`: recarrega e mostra um aviso na atividade.
+- A **conta principal** (Acumulação) continua com o *polling* do [tempo real](tempo-real.md): a chave dela é só leitura, por decisão.
+
 ## Configuração (`.env`)
 
 | Variável | Uso |
@@ -127,7 +142,18 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
   - Dados estranhos da Binance (preço inválido, saldos ilegíveis, `exchangeInfo` de outro par, ordens de outro par na lista) = erro.
 - `trading/middleware.js`: `createTradingGuards({ port, token })` e `handleTrading`. Um erro inesperado sai como 500 com `kind: "unknown"`, e nunca parece sucesso.
 - `trading/state.js`: `isTradingEnabled` (em memória, começa `false`) e `SESSION_TOKEN` (aleatório a cada vez que o server sobe).
-- `services/trading.js`: instância do serviço com as dependências reais (`cached` para o `exchangeInfo`, 10 min).
+- `trading/userEvents.js` (puro): `buildSubscribeParams` assina a inscrição (payload em ordem alfabética: `apiKey`, `recvWindow`, `timestamp`). `parseUserEvent` lê `executionReport` (no cancelamento, o id da ordem vem de `C`), `outboundAccountPosition`, `balanceUpdate`, `listStatus`, `eventStreamTerminated` e `serverShutdown`; campo faltando ou inválido = erro. `isFatalSubscribeError` identifica os erros de chave, assinatura e permissão.
+- `trading/userStream.js` (`createUserStream`): a conexão.
+  - Só fica "live" quando a Binance confirma a inscrição (`subscriptionId`).
+  - *Heartbeat* com `session.status` a cada 60 s: sem resposta em 15 s, ou se a sessão perdeu a inscrição, a conexão é refeita.
+  - Renova antes das 24 h. Reconecta em queda, `eventStreamTerminated` e `serverShutdown`, com espera crescente (`reconnectDelay` do `streamClient`).
+  - Erro de chave **para** as tentativas (status `error`).
+  - Emite `resync` a cada inscrição. Mensagem ilegível ou evento estranho = `invalid`.
+- `trading/eventHub.js` (`createEventHub`): o canal SSE das páginas, com *keep-alive*. `closeAll` ao desligar o modo.
+- `services/trading.js`: instâncias com as dependências reais.
+  - `cached` para o `exchangeInfo` (10 min).
+  - O *user data stream* liga e desliga junto com o modo.
+  - O status inclui `userStream`.
 
 ### Proteções das rotas (`server/trading/middleware.js`, usadas em `server/routes.js`)
 
@@ -154,7 +180,10 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   | `test/server/tradingService.test.js` | Serviço contra uma Binance falsa, conferindo **o que sairia**: nada com o modo desligado; uma escrita por pedido; recusas **antes** de escrever (saldo, limite por ordem, passo, mínimo, par, status, `canTrade`, dados estranhos, só-maker); resposta que não confere trava; reconciliação e trava após resultado desconhecido; duas ordens simultâneas; cancelamentos conferidos |
   | `test/server/tradingMiddleware.test.js` | Proteções das rotas e `handleTrading` |
   | `test/public/orderFilters.test.js` | Passos, filtros, saldo, livro, limite por ordem e avisos da boleta |
-  | `test/public/ticketText.test.js` | Gerador de `clientOrderId` e textos de resultado e de ordens abertas |
+  | `test/server/tradingUserEvents.test.js` | Assinatura da inscrição e leitura dos eventos (exemplos reais da testnet); formato inesperado = erro |
+  | `test/server/tradingUserStream.test.js` | Conexão com WebSocket falso e timers simulados: "live" só após a confirmação, eventos antes dela ignorados, `resync`, reconexão com espera crescente, `eventStreamTerminated`/`serverShutdown`, *heartbeat*, renovação de 24 h, erro de chave para tudo, `stop` |
+  | `test/server/tradingEventHub.test.js` | Canal SSE: cabeçalhos, *broadcast*, conexão quebrada, *keep-alive*, `closeAll` |
+  | `test/public/ticketText.test.js` | Gerador de `clientOrderId`, textos de resultado, de ordens abertas, da atividade e do indicador |
 
 - Sem chave de negociação: `GET /trading/status` mostra `configured: false, enabled: false`. Rotas de escrita sem token, com `Host` falso ou com `Origin` de outro site → 403. O resto do app funciona como antes.
 - Página **sem** chave de negociação: o interruptor mostra "Somente leitura" desabilitado, com o motivo no `title`. A boleta não aparece.
@@ -167,4 +196,5 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   4. Teste valor abaixo do mínimo, saldo insuficiente, acima do limite por ordem e só-maker cruzando o livro.
   5. Na lista, clique em **Cancelar** uma vez (vira "Confirmar?" e volta sozinho em 4 s) e depois duas vezes (cancela). **Cancelar todas** pede o segundo clique com a contagem.
   6. Troque a moeda no gráfico (a boleta e a lista acompanham), role a página (a boleta continua no fundo) e desligue (ela some).
+  7. Tempo real da conta: o indicador mostra "conta ao vivo". Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
 - Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Somente leitura.

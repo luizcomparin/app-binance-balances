@@ -313,3 +313,28 @@
 .ot-side-sell {
   color: #ff5d73;
 }
+
+/* indicador do tempo real da conta de negociação */
+.ot-stream {
+  font-size: 12px;
+}
+
+.ot-stream::before {
+  content: "● ";
+}
+
+.ot-stream.is-ok {
+  color: #52ffa8;
+}
+
+.ot-stream.is-warning {
+  color: #f0b90b;
+}
+
+.ot-stream.is-error {
+  color: #ff5d73;
+}
+
+.ot-activity {
+  font-size: 12px;
+}

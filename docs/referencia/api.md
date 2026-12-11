@@ -49,6 +49,7 @@ Todas as rotas estão em `server/routes.js`. Do lado da página, as funções co
 | `DELETE /trading/order` | `cancelOrder` | `cancelTradingOrder` | OrderTicket | — |
 | `GET /trading/open-orders/:asset` | `listOpenOrders` | `fetchTradingOpenOrders` | OrderTicket | — |
 | `DELETE /trading/open-orders/:asset` | `cancelAllOrders` | `cancelAllTradingOrders` | OrderTicket | — |
+| `GET /trading/events` (SSE) | `openTradingEvents` | — (`EventSource` em `core/trading.js`) | core/trading.js → `TRADING_STREAM_CHANGED`, `TRADING_ACCOUNT_EVENT` | — |
 
 ## Detalhes
 
@@ -88,7 +89,8 @@ Ver [negociacao.md](../funcionalidades/negociacao.md). Todas passam por `localDa
 - `GET /trading/open-orders/:asset` (modo ligado) → `{ env, symbol, orders: [{ orderId, clientOrderId, fromApp, symbol, side, type, status, price, stopPrice, origQty, executedQty, time }], unresolved }`. Também tenta esclarecer a ordem travada.
 - `DELETE /trading/order` (modo ligado) corpo `{ symbol, orderId }` → `{ ok, env, order, reconciled }`. Confere par, `orderId` e status `CANCELED`.
 - `DELETE /trading/open-orders/:asset` (modo ligado) corpo `{}` → `{ ok, env, canceled, reconciled }`. Confere cada item. Sem ordens → 409.
-- `GET /trading/status` também traz `maxOrderUsdt` e `unresolved` (`{ symbol, clientOrderId, reason }` ou `null`). `GET /trading/ticket/:asset` também traz `maxOrderUsdt`.
+- `GET /trading/events?token=…` (SSE, modo ligado, senão 403): eventos `stream` (`{ status, error }` do *user data stream*) e `account` (evento lido: `execution` | `balances` | `balanceUpdate` | `listStatus` | `resync` | `invalid`). O token vai na URL porque o `EventSource` não manda cabeçalhos (`tradingTokenFromQuery`). Desligar o modo encerra o canal.
+- `GET /trading/status` também traz `userStream` (`{ status, error }`), `maxOrderUsdt` e `unresolved` (`{ symbol, clientOrderId, reason }` ou `null`). `GET /trading/ticket/:asset` também traz `maxOrderUsdt`.
 - A resposta de `GET /trading/ticket/:asset` também traz `bestBid` e `bestAsk` (`bookTicker`).
 
 ### `GET /raw`

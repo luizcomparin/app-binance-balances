@@ -18,6 +18,13 @@ export function createTradingGuards({ port, token }) {
 			if (!tokensMatch(token, req.get("x-app-token"))) return forbidden(res, "Sessão de negociação inválida: recarregue a página.");
 			next();
 		},
+		// Canal SSE (GET /trading/events): o EventSource não manda cabeçalhos, então o token vem em ?token=
+		tradingTokenFromQuery(req, res, next) {
+			if (!tokensMatch(token, typeof req.query?.token === "string" ? req.query.token : "")) {
+				return forbidden(res, "Sessão de negociação inválida: recarregue a página.");
+			}
+			next();
+		},
 		// Escrita: corpo JSON (força a pré-checagem de CORS no navegador)
 		jsonBody(req, res, next) {
 			if (!req.is("application/json")) return forbidden(res, "Requisição não permitida");

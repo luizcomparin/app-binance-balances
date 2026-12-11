@@ -77,3 +77,57 @@ export function describeUnresolved(u) {
   if (!u) return "";
   return `Ordem ${u.clientOrderId} (${u.symbol}) com resultado desconhecido: ${u.reason}. Novas ordens ficam travadas até ela ser esclarecida. Use ↻ para conferir.`;
 }
+
+const REJECT_REASONS = {
+  INSUFFICIENT_BALANCES: "saldo insuficiente",
+  STOP_PRICE_WOULD_TRIGGER_IMMEDIATELY: "o disparo seria atingido na hora",
+  WOULD_MATCH_IMMEDIATELY: "executaria na hora (só maker)",
+  OCO_BAD_PRICES: "preços inválidos para OCO",
+};
+
+/** Linha de atividade para um evento de ordem (executionReport) do tempo real da conta. */
+export function describeExecution(ev, base) {
+  const id = `Ordem ${ev.orderId}`;
+  const side = ev.side === "SELL" ? "venda" : "compra";
+  const what = `${side} de ${formatQty(ev.quantity)} ${base}`;
+  switch (ev.execType) {
+    case "NEW":
+      return { kind: "info", text: `${id} aberta: ${what}${ev.price > 0 ? ` a ${formatPrice(ev.price)}` : ""}.` };
+    case "TRADE": {
+      const done = ev.status === "FILLED";
+      const avg = ev.filledQty > 0 ? ev.filledQuote / ev.filledQty : null;
+      return {
+        kind: "ok",
+        text: `${id} ${done ? "executada" : "parcialmente executada"}: ${side} de ${formatQty(ev.lastQty)} ${base} a ${formatPrice(ev.lastPrice)}${
+          done ? ` (total ${formatQty(ev.filledQty)} ${base} a preço médio ${formatPrice(avg)})` : ` (${formatQty(ev.filledQty)} de ${formatQty(ev.quantity)})`
+        }.`,
+      };
+    }
+    case "CANCELED":
+      return { kind: "info", text: `${id} cancelada (${what}).` };
+    case "EXPIRED":
+    case "TRADE_PREVENTION":
+      return { kind: "warning", text: `${id} expirou sem executar (${what}).` };
+    case "REJECTED":
+      return { kind: "error", text: `${id} rejeitada: ${REJECT_REASONS[ev.rejectReason] || ev.rejectReason || "motivo não informado"}.` };
+    case "REPLACED":
+      return { kind: "info", text: `${id} alterada.` };
+    default:
+      return { kind: "info", text: `${id}: ${STATUS_LABELS[ev.status] || ev.status}.` };
+  }
+}
+
+/** Texto do indicador do tempo real da conta. */
+export function describeStreamStatus(s) {
+  switch (s?.status) {
+    case "live":
+      return { kind: "ok", text: "conta ao vivo", title: "Ordens e saldos da conta de negociação chegam na hora (user data stream)." };
+    case "connecting":
+    case "reconnecting":
+      return { kind: "warning", text: "conectando a conta…", title: "Conectando o tempo real da conta. Enquanto isso, use ↻ para atualizar." };
+    case "error":
+      return { kind: "error", text: "sem tempo real da conta", title: `Tempo real da conta indisponível: ${s.error || "erro"}. Use ↻ para atualizar.` };
+    default:
+      return { kind: "warning", text: "sem tempo real da conta", title: "Tempo real da conta desligado. Use ↻ para atualizar." };
+  }
+}

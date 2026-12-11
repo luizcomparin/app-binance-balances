@@ -5,7 +5,7 @@
 // Segurança: um clientOrderId novo a cada confirmação, botões travados durante o envio, nada de reenvio
 // automático; com resultado desconhecido, o server consulta a ordem antes de responder (e trava novas ordens
 // até ela ser esclarecida). Também lista as ordens abertas da conta de negociação no par e cancela (dois cliques).
-import { on, CHART_ASSET_CHANGED, TRADING_MODE_CHANGED } from "../../core/events.js";
+import { on, CHART_ASSET_CHANGED, TRADING_ACCOUNT_EVENT, TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED } from "../../core/events.js";
 import { isTradingEnabled, refreshTradingStatus, tradingStatus, tradingToken } from "../../core/trading.js";
 import {
   cancelAllTradingOrders,
@@ -18,7 +18,16 @@ import {
 import { formatPrice, formatQty } from "../../core/format.js";
 import { getChartAsset } from "../price-chart/PriceChartPanel.js";
 import { floorToStep, parseFilters, validateOrder } from "./orderFilters.js";
-import { describeOpenOrder, describeOrderResult, describeUnresolved, fmtUsdt, newClientOrderId, TYPE_LABELS } from "./ticketText.js";
+import {
+  describeExecution,
+  describeOpenOrder,
+  describeOrderResult,
+  describeStreamStatus,
+  describeUnresolved,
+  fmtUsdt,
+  newClientOrderId,
+  TYPE_LABELS,
+} from "./ticketText.js";
 
 const DEFAULT_ASSET = "BTC";
 const ENV_BADGES = { testnet: "TESTNET", real: "CONTA REAL" };
@@ -41,6 +50,10 @@ const ticket = {
 };
 
 const ARM_MS = 4000; // botão de cancelar fica "armado" (pede o segundo clique) por este tempo
+const REFRESH_DEBOUNCE_MS = 400; // eventos da conta em rajada (ordem + saldos) viram UMA releitura
+const ACTIVITY_MAX = 5; // linhas de atividade da conta mostradas
+let refreshTimer = null;
+const activity = []; // [{ kind, text, time }] mais recente primeiro
 
 // aceita vírgula decimal ("0,5") e ignora espaços
 const readNumber = (id) => {
@@ -54,6 +67,8 @@ export function initOrderTicket() {
   if (!root) return;
 
   on(TRADING_MODE_CHANGED, onStatus);
+  on(TRADING_STREAM_CHANGED, renderStream);
+  on(TRADING_ACCOUNT_EVENT, onAccountEvent);
   on(CHART_ASSET_CHANGED, (asset) => {
     if (asset === ticket.asset) return;
     ticket.asset = asset;
@@ -94,6 +109,48 @@ export function initOrderTicket() {
 
   renderTypeFields();
   onStatus(tradingStatus());
+  renderStream(tradingStatus().userStream);
+}
+
+// ---- Tempo real da conta de negociação (user data stream via server) ----
+// Os eventos só disparam releituras (lista e saldos vêm das consultas REST, já validadas); ordens do par aberto
+// também viram uma linha de atividade (ex.: uma ordem limite executada enquanto a página estava aberta).
+
+function onAccountEvent(ev) {
+  if (!isTradingEnabled()) return;
+  if (ev.kind === "execution" && ev.symbol === (ticket.ctx?.symbol || `${ticket.asset || DEFAULT_ASSET}USDT`)) {
+    addActivity(describeExecution(ev, ticket.ctx?.baseAsset || ticket.asset || ""));
+  } else if (ev.kind === "invalid") {
+    addActivity({ kind: "warning", text: "Evento da conta com formato inesperado: dados recarregados da Binance." });
+  }
+  scheduleRefresh();
+}
+
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null;
+    if (!isTradingEnabled() || ticket.sending || ticket.cancelling) return; // a própria ação já recarrega ao terminar
+    loadOpenOrders();
+    loadTicket({ silent: true });
+  }, REFRESH_DEBOUNCE_MS);
+}
+
+function addActivity(item) {
+  activity.unshift({ ...item, time: Date.now() });
+  activity.length = Math.min(activity.length, ACTIVITY_MAX);
+  $("ot-activity")?.replaceChildren(
+    ...activity.map(({ kind, text, time }) => li(kind, `${new Date(time).toLocaleTimeString("pt-BR")} · ${text}`))
+  );
+}
+
+function renderStream(s) {
+  const el = $("ot-stream");
+  if (!el) return;
+  const d = describeStreamStatus(s);
+  el.textContent = d.text;
+  el.title = d.title;
+  el.className = `ot-stream is-${d.kind}`;
 }
 
 function onStatus(status) {

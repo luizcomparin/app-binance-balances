@@ -7,6 +7,7 @@
     <span class="ot-price" id="ot-price" title="Último preço no ambiente de negociação">--</span>
     <span class="ot-book" id="ot-book" title="Melhores ofertas do livro: compra (bid) e venda (ask)"></span>
     <span class="ot-balances" id="ot-balances"></span>
+    <span class="ot-stream" id="ot-stream"></span>
     <span class="ot-spacer"></span>
     <button type="button" class="ghost ot-icon-btn" id="ot-refresh" title="Buscar de novo preço, saldos e filtros do par" aria-label="Atualizar boleta">↻</button>
     <button type="button" class="ghost ot-icon-btn" id="ot-collapse" title="Recolher a boleta" aria-label="Recolher a boleta" aria-expanded="true">▾</button>
@@ -92,5 +93,7 @@
       </table>
     </div>
     <ul class="ot-messages" id="ot-orders-result" aria-live="polite"></ul>
+    <!-- atividade da conta em tempo real (ordens do par: aberta, executada, cancelada...) -->
+    <ul class="ot-messages ot-activity" id="ot-activity" aria-live="polite"></ul>
   </div>
 </section>

@@ -21,6 +21,7 @@ import {
 	cancelAllOrders,
 	cancelOrder,
 	listOpenOrders,
+	openTradingEvents,
 	placeOrder,
 	setTradingMode,
 	testOrder,
@@ -63,7 +64,7 @@ function sameOriginJson(req, res, next) {
 }
 
 // ---- Negociação: proteções das rotas (server/trading/middleware.js; ver docs/funcionalidades/negociacao.md) ----
-const { localDashboardOnly, tradingToken, jsonBody } = createTradingGuards({ port: PORT, token: SESSION_TOKEN });
+const { localDashboardOnly, tradingToken, tradingTokenFromQuery, jsonBody } = createTradingGuards({ port: PORT, token: SESSION_TOKEN });
 const tradingWrite = (limit) => [localDashboardOnly, tradingToken, jsonBody, express.json({ limit })];
 
 export function registerRoutes(app) {
@@ -77,6 +78,14 @@ export function registerRoutes(app) {
 	app.delete("/trading/order", ...tradingWrite("1kb"), handleTrading((req) => cancelOrder(req.body)));
 	app.get("/trading/open-orders/:asset", localDashboardOnly, tradingToken, validAsset, handleTrading((req) => listOpenOrders(req.asset)));
 	app.delete("/trading/open-orders/:asset", ...tradingWrite("1kb"), validAsset, handleTrading((req) => cancelAllOrders(req.asset)));
+	// tempo real da conta de negociação (SSE): status do user data stream e eventos (só disparam releituras)
+	app.get("/trading/events", localDashboardOnly, tradingTokenFromQuery, (req, res) => {
+		try {
+			openTradingEvents(res);
+		} catch (e) {
+			res.status(e.status || 500).json({ error: e.message, kind: e.kind || "unknown" });
+		}
+	});
 
 	// Chave da API da Binance (painel Configurações): status e troca (o secret nunca é devolvido)
 	app.get("/settings/api-key", (req, res) => res.json(apiKeyStatus()));
