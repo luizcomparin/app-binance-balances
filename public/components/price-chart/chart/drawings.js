@@ -7,7 +7,7 @@
 //   - o olho da barra exibe/oculta todos (salvo no navegador; escolher uma ferramenta volta a exibir);
 //   - a engrenagem da barra (ou duplo clique no desenho) abre as configurações dos desenhos configuráveis
 //     (drawingStyles.js); as de cada desenho ficam em d.style, salvas com ele;
-//   - linha de tendência: com Shift segurado depois do 1º ponto, a linha fica travada no eixo x, no eixo y ou
+//   - linha de tendência e raio: com Shift segurado depois do 1º ponto, a linha fica travada no eixo x, no eixo y ou
 //     na diagonal de 45° mais próxima da direção do mouse (snapAngle, em trendLine.js);
 //   - Del/Backspace apaga o selecionado; Esc cancela o desenho em andamento ou tira a seleção;
 //   - Ctrl+Z desfaz e Ctrl+Y (ou Ctrl+Shift+Z) refaz criar, apagar, mover e editar (histórico por moeda,
@@ -688,10 +688,11 @@ export function createDrawings(chart, handlers) {
     return price === null ? null : { ms: idxToMs(Math.round(param.logical)), price };
   }
 
-  // Shift segurado traçando a linha de tendência: o 2º ponto vai para a direção travada mais próxima (eixo x,
+  // Shift segurado traçando a linha de tendência ou o raio: o 2º ponto vai para a direção travada mais próxima (eixo x,
   // eixo y ou diagonal de 45° na tela). Horizontal mantém o preço do 1º ponto; vertical, a vela dele; na diagonal
   // a vela é arredondada e o preço recalculado para o ângulo continuar exato
-  const snapping = (param) => draft?.type === "trend" && draft.points.length === 1 && (param.sourceEvent?.shiftKey ?? shiftHeld);
+  const snappable = () => (draft?.type === "trend" || draft?.type === "ray") && draft.points.length === 1;
+  const snapping = (param) => snappable() && (param.sourceEvent?.shiftKey ?? shiftHeld);
   function snapTrend(anchor, param) {
     const first = draft.points[0];
     const a = toXY(first.ms, first.price);
@@ -751,7 +752,7 @@ export function createDrawings(chart, handlers) {
   // cliques: marcar pontos (com ferramenta) ou tirar a seleção (clique fora dos desenhos)
   chart.subscribeClick((param) => {
     const snap = snapping(param);
-    // Shift + clique é da régua de medição (menos traçando a linha de tendência, em que o Shift trava o ângulo)
+    // Shift + clique é da régua de medição (menos traçando a linha de tendência ou o raio, em que o Shift trava o ângulo)
     if ((param.sourceEvent?.shiftKey && !snap) || isBusy?.()) return;
     if (tool) {
       let anchor = anchorFrom(param);
@@ -896,13 +897,13 @@ export function createDrawings(chart, handlers) {
     }
   });
 
-  // Shift apertado ou solto sem mexer o mouse: a prévia da linha de tendência trava/destrava na hora
+  // Shift apertado ou solto sem mexer o mouse: a prévia da linha de tendência (ou do raio) trava/destrava na hora
   let shiftHeld = false;
   let lastMove = null; // última posição da mira com uma ferramenta ativa
   const shiftChanged = (held) => {
     if (shiftHeld === held) return;
     shiftHeld = held;
-    if (draft?.type === "trend" && draft.points.length === 1 && lastMove) {
+    if (snappable() && lastMove) {
       const anchor = anchorFrom(lastMove);
       if (anchor) {
         draft.cursor = held ? snapTrend(anchor, lastMove) : anchor;
@@ -963,8 +964,8 @@ export function createDrawings(chart, handlers) {
     setTool,
     setVisible,
     isVisible: () => visible,
-    /** linha de tendência em andamento: o Shift + clique dela trava o ângulo (a régua de medição não começa) */
-    isSnapping: () => draft?.type === "trend" && draft.points.length === 1,
+    /** linha de tendência ou raio em andamento: o Shift + clique dele trava o ângulo (a régua de medição não começa) */
+    isSnapping: snappable,
     undo,
     redo,
     editStyle,

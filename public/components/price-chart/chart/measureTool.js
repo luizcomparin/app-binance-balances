@@ -164,7 +164,7 @@ function paintArrows(ctx, c, { ax1, ax2, ay1, ay2, w, h, midX, midY, hr }) {
 /**
  * chart: instância do Lightweight Charts
  * getSeries/getPoints/getInterval: estado atual do gráfico (série principal, velas, tamanho da vela)
- * isBlocked(): Shift + clique ocupado por outra ferramenta (linha de tendência em andamento: o Shift trava o ângulo)
+ * isBlocked(): Shift + clique ocupado por outra ferramenta (linha de tendência ou raio em andamento: o Shift trava o ângulo)
  * Devolve { primitive, move(param), clear() }; o primitive deve ser anexado à série principal.
  */
 export function createMeasureTool(chart, { getSeries, getPoints, getInterval, isBlocked }) {

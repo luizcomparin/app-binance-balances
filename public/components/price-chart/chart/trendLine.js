@@ -1,7 +1,7 @@
 // Linha de tendência e raio (ferramentas "trend" e "ray" da barra de desenhos, em drawings.js): configurações e pintura.
 // As extensões da linha prolongam a reta além do ponto da esquerda e/ou da direita, até bem além da borda (o canvas
 // corta). O raio já sai do 1º ponto e passa pelo 2º até a borda, então só tem cor, espessura e traço.
-// snapAngle: o Shift ao traçar a linha trava a direção no eixo x, no eixo y ou numa diagonal de 45°.
+// snapAngle: o Shift ao traçar a linha ou o raio trava a direção no eixo x, no eixo y ou numa diagonal de 45°.
 
 /** Estilo Padrão (o visual de antes das configurações: azul, 2 px, contínua, sem extensões) */
 export const TREND_DEFAULT = {
