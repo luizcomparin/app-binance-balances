@@ -266,6 +266,7 @@ export function createTradingService({
 		if (!ORDER_ID.test(String(o.orderId ?? ""))) problems.push("orderId");
 		if (params.quantity != null && Number(o.origQty) !== Number(params.quantity)) problems.push("quantidade");
 		if (params.price != null && Number(o.price) !== Number(params.price)) problems.push("preço");
+		if (params.stopPrice != null && Number(o.stopPrice) !== Number(params.stopPrice)) problems.push("disparo");
 		return problems;
 	}
 

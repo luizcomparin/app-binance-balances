@@ -40,10 +40,11 @@ storage: []
 - **Barra fixa na margem inferior** (`position: sticky; bottom: 0`).
   - É o último slot de `.app` em `AppShell.html`, então gruda no fundo da janela durante a rolagem e não cobre o fim da página.
   - Só aparece com o modo ligado. Pode ser recolhida (▾/▴), o que esconde também a lista de ordens.
+- **Ao trocar de moeda, a boleta do par anterior é descartada na hora** (`clearTicketContext`): sem validação, sem confirmação e com Comprar/Vender desabilitados até a boleta do par novo carregar. Nunca há uma ordem do par antigo com o cabeçalho já no novo. A mensagem de resultado usa o par da ordem enviada.
 - **Acompanha a moeda do gráfico de preço:** `openPriceChart` emite `CHART_ASSET_CHANGED`, e `getChartAsset()` dá a moeda inicial. Busca `GET /trading/ticket/<MOEDA>` (par `MOEDA/USDT` no ambiente de negociação). Mostra o selo do ambiente (**TESTNET**), o último preço, o livro (melhor compra / melhor venda) e o saldo disponível da conta de negociação.
 - **Campos:**
   - Comprar/Vender;
-  - tipo: Limite, Mercado, Stop-limite e Limite (só maker);
+  - tipo: Limite, Mercado, Stop-limite e Limite (só maker). **Compra a mercado é sempre pelo Total em USDT**: por quantidade, o gasto real depende da execução (livro raso, deslize) e poderia passar do limite por ordem. Boleta, validação e server recusam compra a mercado por quantidade. Venda a mercado pode ser por quantidade;
   - disparo (só no stop-limite) e preço (escondido a mercado);
   - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro;
   - atalhos 25/50/75/100% do saldo (compra: do USDT; venda: da moeda);
@@ -169,7 +170,8 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
 - `trading/requester.js` (`createTradingClient`): o cliente HTTP.
   - Só a lista fechada sai. Parâmetros só texto, número finito ou booleano. Escrita sem assinatura é recusada.
   - Peso por minuto lido dos cabeçalhos. Perto do limite, ou depois de um 429/418, **recusa** em vez de esperar: ordem não fica em fila.
-  - Guarda os cabeçalhos `X-MBX-ORDER-COUNT-*` (`lastOrderCounts`). Timeout de 15 s e relógio próprio.
+  - Guarda os cabeçalhos `X-MBX-ORDER-COUNT-*` (`lastOrderCounts`). Timeout de 15 s, que vale para a requisição **e para a leitura do corpo da resposta**: cabeçalhos que chegam com o corpo travado também estouram o prazo, senão a operação travaria todas as seguintes.
+  - Relógio próprio. `serverNow`/`resyncTime` dão a hora da Binance e medem de novo a diferença para o *user data stream*.
   - **Só repete** depois de `-1021` (relógio), quando a Binance com certeza recusou, e uma vez só.
   - Numa escrita, 5xx, `-1007`, timeout, falta de resposta ou **resposta 200 ilegível** = `kind: "unknown"`.
 - `trading/client.js`: instância do cliente (`tradingRequest`), a **única porta de escrita** do app na Binance. `binance/client.js` continua só com GET.
@@ -177,9 +179,10 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
   - **Uma operação de escrita por vez** (`exclusive`). Outra simultânea = 409.
   - **Revalidação no server** antes de enviar (`validateOnServer`), com os mesmos `parseFilters`/`validateOrder` da boleta (importados de `public/components/order-ticket/orderFilters.js`) e dados buscados na hora: filtros, preço, livro, saldo, `canTrade`, status do par, tipo aceito pelo par e limite por ordem.
   - **Valor fora do passo do par é recusado**, não arredondado. Par fora de USDT é recusado.
-  - **Resposta conferida:** par, `clientOrderId`, lado, tipo, `orderId`, quantidade e preço têm de bater com o enviado. Se não baterem, erro `unknown` e trava.
+  - **Resposta conferida:** par, `clientOrderId`, lado, tipo, `orderId`, quantidade, preço e preço de disparo têm de bater com o enviado. Se não baterem, erro `unknown` e trava.
   - **Nunca reenvia.** Resultado desconhecido → consulta por `origClientOrderId` (3× com 1 s). Se encontrar: `reconciled: true`. Se não: erro e **trava** (`unresolved`).
   - Com trava, novas ordens dão 409.
+  - A conclusão de uma consulta só vale para a trava que ela consultou: se a trava mudou durante a consulta ("Já conferi", ou outra ordem travou), o resultado é descartado.
   - Trava **sem confirmação** (`needsAck: false`): sai quando uma consulta posterior encontra a ordem **igual à enviada** (`orderMismatches`), ou confirma (`-2013`) que ela não existe depois de 10 s. Se a ordem encontrada for diferente, a trava passa a exigir confirmação. A consulta é feita ao listar as ordens abertas e antes de cada nova ordem.
   - Trava de **resposta que não confere** (`needsAck: true`): nunca sai sozinha. Só sai com `acknowledgeUnresolved` (`POST /trading/unresolved/ack` com o `clientOrderId` da ordem travada; outro id = 409).
   - **Cancelamento** confere par, `orderId` e status `CANCELED`. A ordem devolvida usa o `origClientOrderId`, porque o `clientOrderId` da resposta é o do pedido de cancelamento.
@@ -190,6 +193,7 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
 - `trading/userEvents.js` (puro): `buildSubscribeParams` assina a inscrição (payload em ordem alfabética: `apiKey`, `recvWindow`, `timestamp`). `parseUserEvent` lê `executionReport` (no cancelamento, o id da ordem vem de `C`), `outboundAccountPosition`, `balanceUpdate`, `listStatus`, `eventStreamTerminated` e `serverShutdown`; campo faltando ou inválido = erro. `isFatalSubscribeError` identifica os erros de chave, assinatura e permissão.
 - `trading/userStream.js` (`createUserStream`): a conexão.
   - Só fica "live" quando a Binance confirma a inscrição (`subscriptionId`).
+  - A inscrição é assinada com a **hora da Binance** (`tradingServerNow`), como as requisições. Em `-1021` (relógio fora da janela), mede de novo a diferença (`resyncTradingTime`) e tenta outra vez. Depois de 3 `-1021` seguidos, para, pedindo para acertar o relógio do Windows.
   - *Heartbeat* com `session.status` a cada 60 s: sem resposta em 15 s, ou se a sessão perdeu a inscrição, a conexão é refeita.
   - Renova antes das 24 h. Reconecta em queda, `eventStreamTerminated` e `serverShutdown`, com espera crescente (`reconnectDelay` do `streamClient`).
   - Erro de chave **para** as tentativas (status `error`).

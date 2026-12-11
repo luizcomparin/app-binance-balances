@@ -114,3 +114,10 @@ test("validateOrder: limite por ordem do app (maxNotional) vale para limite e me
 	assert.match(validateOrder({ side: "SELL", type: "MARKET", quantity: "0.003" }, FILTERS, ctx).errors.join(), /limite por ordem/);
 	assert.deepEqual(validateOrder({ side: "BUY", type: "LIMIT", price: "50000", quantity: "0.001" }, FILTERS, ctx).errors, []);
 });
+
+test("validateOrder: compra a mercado por QUANTIDADE é erro (só pelo valor em USDT); venda por quantidade segue valendo", () => {
+	assert.match(validateOrder({ side: "BUY", type: "MARKET", quantity: "0.001" }, FILTERS, CTX).errors.join(), /Compra a mercado: informe o valor em USDT/);
+	assert.equal(validateOrder({ side: "BUY", type: "MARKET", quantity: "0.001" }, FILTERS, CTX).order, null);
+	assert.deepEqual(validateOrder({ side: "BUY", type: "MARKET", quoteQty: "25" }, FILTERS, CTX).errors, []);
+	assert.deepEqual(validateOrder({ side: "SELL", type: "MARKET", quantity: "0.001" }, FILTERS, CTX).errors, []);
+});

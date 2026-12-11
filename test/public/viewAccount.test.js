@@ -10,13 +10,15 @@ const fakeStorage = (value) => {
 
 test("readViewAccount: ausente = main; main/trade; valor desconhecido é descartado", (t) => {
   t.mock.method(console, "warn", () => {});
-  assert.equal(readViewAccount(fakeStorage(undefined)), "main");
-  assert.equal(readViewAccount(fakeStorage("trade")), "trade");
-  assert.equal(readViewAccount(fakeStorage("main")), "main");
+  assert.equal(readViewAccount(() => fakeStorage(undefined)), "main");
+  assert.equal(readViewAccount(() => fakeStorage("trade")), "trade");
+  assert.equal(readViewAccount(() => fakeStorage("main")), "main");
   const bad = fakeStorage("Trade");
-  assert.equal(readViewAccount(bad), "main");
+  assert.equal(readViewAccount(() => bad), "main");
   assert.equal("accountView" in bad.store, false);
-  assert.equal(readViewAccount({ getItem: () => { throw new Error("bloqueado"); } }), "main");
+  assert.equal(readViewAccount(() => ({ getItem: () => { throw new Error("bloqueado"); } })), "main");
+  // navegador bloqueando o armazenamento: o próprio acesso ao localStorage lança SecurityError
+  assert.equal(readViewAccount(() => { throw new Error("SecurityError"); }), "main");
 });
 
 test("withAccountParam: acrescenta a conta; conta desconhecida ou parâmetro repetido = erro", () => {

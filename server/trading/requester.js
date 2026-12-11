@@ -157,5 +157,16 @@ export function createTradingClient({
 		return send(ctx, method, pathname, params, signed);
 	}
 
-	return { request, lastOrderCounts: () => ({ ...orderCounts }) };
+	return {
+		request,
+		lastOrderCounts: () => ({ ...orderCounts }),
+		// hora da Binance (relógio local + diferença medida): para assinar fora do request (ex.: user data stream)
+		serverNow: () => now() + timeOffset,
+		// mede de novo a diferença de relógio (ex.: a Binance respondeu -1021 numa assinatura feita fora do request)
+		resyncTime: async () => {
+			const ctx = getContext();
+			if (ctx.error) throw new TradingError(ctx.error, { status: 409 });
+			await syncTime(ctx);
+		},
+	};
 }

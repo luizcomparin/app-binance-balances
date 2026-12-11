@@ -171,3 +171,21 @@ test("corpo da resposta que nunca termina (cabeçalhos chegam, corpo trava): est
 	await assert.rejects(c.request("POST", "/api/v3/order", ORDER), (e) => e.kind === "unknown" && e.status === 504);
 	await assert.rejects(c.request("GET", "/api/v3/account"), (e) => e.kind === "rejected" && e.status === 504);
 });
+
+test("serverNow: hora da Binance (relógio local + diferença medida); resyncTime mede de novo", async () => {
+	let binanceAhead = 5000;
+	const fetchImpl = async (url) => {
+		const u = new URL(url);
+		if (u.pathname === "/api/v3/time") return json({ serverTime: 1_700_000_000_000 + binanceAhead });
+		return json({});
+	};
+	const c = createTradingClient({ fetchImpl, getContext: () => CTX, now: () => 1_700_000_000_000 });
+	assert.equal(c.serverNow(), 1_700_000_000_000); // ainda sem medir
+	await c.request("GET", "/api/v3/account");
+	assert.equal(c.serverNow(), 1_700_000_005_000);
+	binanceAhead = -2000;
+	await c.resyncTime();
+	assert.equal(c.serverNow(), 1_699_999_998_000);
+	const broken = createTradingClient({ fetchImpl, getContext: () => ({ ...CTX, error: "TRADING_ENV inválido" }) });
+	await assert.rejects(broken.resyncTime(), /TRADING_ENV/);
+});

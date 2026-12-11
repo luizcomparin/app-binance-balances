@@ -7,10 +7,16 @@ const STORAGE_KEY = "accountView";
 
 let view = null;
 
-/** Lê a escolha guardada. Ausente = "main". Valor desconhecido é descartado (com aviso) e vale "main". */
-export function readViewAccount(storage) {
+/**
+ * Lê a escolha guardada. getStorage() devolve o localStorage (acessá-lo pode lançar erro se o navegador bloquear o
+ * armazenamento: por isso vai dentro do try). Ausente/sem armazenamento = "main". Valor desconhecido é descartado
+ * (com aviso) e vale "main".
+ */
+export function readViewAccount(getStorage) {
+  let storage;
   let value = null;
   try {
+    storage = getStorage();
     value = storage.getItem(STORAGE_KEY);
   } catch {
     return "main";
@@ -26,7 +32,7 @@ export function readViewAccount(storage) {
   return "main";
 }
 
-export const viewAccount = () => (view ??= readViewAccount(localStorage));
+export const viewAccount = () => (view ??= readViewAccount(() => localStorage));
 
 /** Troca a conta exibida e recarrega a página. */
 export function setViewAccount(account) {

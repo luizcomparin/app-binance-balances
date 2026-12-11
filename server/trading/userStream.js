@@ -17,7 +17,9 @@ export function createUserStream({
 	getContext,
 	onEvent = () => {},
 	onStatus = () => {},
-	now = () => Date.now(),
+	now = () => Date.now(), // hora usada na ASSINATURA: a da Binance (relógio local corrigido), não a do PC cru
+	resyncClock = async () => {}, // mede de novo a diferença de relógio (chamado quando a Binance responde -1021)
+	maxClockFailures = 3, // -1021 seguidos mesmo depois de ressincronizar: para com erro (não insiste para sempre)
 	heartbeatMs = 60_000,
 	heartbeatTimeoutMs = 15_000,
 	lifetimeMs = 23 * 60 * 60 * 1000, // a Binance encerra a conexão com 24 h
@@ -27,6 +29,7 @@ export function createUserStream({
 	let ws = null;
 	let subscribed = false;
 	let attempt = 0;
+	let clockFailures = 0;
 	let nextId = 1;
 	let subscribeId = null;
 	let pendingBeat = null; // id do session.status aguardando resposta
@@ -116,6 +119,7 @@ export function createUserStream({
 			if (msg.status === 200 && Number.isInteger(msg.result?.subscriptionId)) {
 				subscribed = true;
 				attempt = 0;
+				clockFailures = 0;
 				setStatus("live");
 				onEvent({ kind: "resync" }); // o que aconteceu antes/entre conexões não chegou como evento
 				timers.life = setTimeout(() => drop(socket), lifetimeMs);
@@ -124,6 +128,16 @@ export function createUserStream({
 			}
 			const error = msg.error || { msg: `resposta inesperada (status ${msg.status})` };
 			if (isFatalSubscribeError(error)) return stopWithError(`A Binance recusou a inscrição: ${error.msg} (${error.code})`);
+			if (Number(error.code) === -1021) {
+				// relógio fora da janela: mede de novo a diferença antes de tentar outra vez
+				if (++clockFailures >= maxClockFailures) {
+					return stopWithError(`O relógio do computador está fora de sincronia com a Binance (${error.msg}). Acerte o relógio do Windows e ligue o modo de novo.`);
+				}
+				log(`relógio fora da janela (-1021): ressincronizando e tentando de novo`);
+				drop(socket);
+				resyncClock().catch((err) => log(`não foi possível ressincronizar o relógio: ${err.message}`));
+				return;
+			}
 			log(`inscrição recusada: ${error.msg}; tentando de novo`);
 			drop(socket);
 			return;
@@ -211,6 +225,7 @@ export function createUserStream({
 			if (running) return;
 			running = true;
 			attempt = 0;
+			clockFailures = 0;
 			connect();
 		},
 		stop() {

@@ -231,3 +231,9 @@ test("canTradeSymbol: dado ausente ou malformado = erro (nunca supõe que pode)"
 	assert.throws(() => canTradeSymbol(["SPOT"], [[]]), /permissionSets/);
 	assert.throws(() => canTradeSymbol(["SPOT"], [["SPOT", 3]]), /permissionSets/);
 });
+
+test("normalizeOrderInput: compra a mercado por quantidade é recusada (segunda barreira no server)", () => {
+	assert.match(normalizeOrderInput({ symbol: "BTCUSDT", side: "BUY", type: "MARKET", quantity: "0.001" }).error, /valor em USDT/);
+	assert.equal(normalizeOrderInput({ symbol: "BTCUSDT", side: "SELL", type: "MARKET", quantity: "0.001" }).params.quantity, "0.001");
+	assert.equal(normalizeOrderInput({ symbol: "BTCUSDT", side: "BUY", type: "MARKET", quoteOrderQty: "25" }).params.quoteOrderQty, "25");
+});

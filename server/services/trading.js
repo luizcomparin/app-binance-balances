@@ -3,7 +3,7 @@
 import { getRawBinanceAccount } from "../binance/account.js";
 import { withAccount } from "../lib/accountScope.js";
 import { cached } from "../lib/cache.js";
-import { lastOrderCounts, tradingRequest } from "../trading/client.js";
+import { lastOrderCounts, resyncTradingTime, tradingRequest, tradingServerNow } from "../trading/client.js";
 import { createEventHub } from "../trading/eventHub.js";
 import { createTradingService } from "../trading/service.js";
 import { getTradingContext } from "../trading/settings.js";
@@ -14,6 +14,8 @@ import { createUserStream } from "../trading/userStream.js";
 const hub = createEventHub();
 const userStream = createUserStream({
 	getContext: getTradingContext,
+	now: tradingServerNow, // a inscrição é assinada com a hora da Binance (como as requisições)
+	resyncClock: resyncTradingTime,
 	onEvent: (event) => hub.broadcast("account", event),
 	onStatus: (status) => hub.broadcast("stream", status),
 });

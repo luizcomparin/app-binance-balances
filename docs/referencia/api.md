@@ -46,9 +46,9 @@ Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**)
 | `GET /price-chart/:asset` | `buildPriceChart` | `fetchKlines` | `chartData.getKlines` | 60 s |
 | `GET /live` (SSE) | `openLiveStream` (`services/live.js`) | — (`EventSource` em `core/live.js`) | core/live.js → `PRICES_UPDATED`, `CANDLE_UPDATED`, `LIVE_STATUS` | streams da Binance (`marketStore`, em memória) |
 | `GET /site`, `/site/:page` | `server.js` | — | navegador | — |
-| `GET /trading/status` | `tradingStatus` (`services/trading.js`) | — | — | — |
-| `POST /trading/mode` | `setTradingMode` | — | — | — |
-| `GET /trading/ticket/:asset` | `buildTicketContext` | — | — | `exchangeInfo` 10 min |
+| `GET /trading/status` | `tradingStatus` (`services/trading.js`) | `fetchTradingStatus` | core/trading.js (boot, 403 de sessão, canal SSE fechado) | — |
+| `POST /trading/mode` | `setTradingMode` | `postTradingMode` | Topbar (interruptor) via core/trading.js | — |
+| `GET /trading/ticket/:asset` | `buildTicketContext` | `fetchTradingTicket` | OrderTicket | `exchangeInfo` 10 min |
 | `POST /trading/order/test` | `testOrder` | `postTestOrder` | OrderTicket | — |
 | `POST /trading/order` | `placeOrder` | `postOrder` | OrderTicket | — |
 | `DELETE /trading/order` | `cancelOrder` | `cancelTradingOrder` | OrderTicket | — |
@@ -83,9 +83,9 @@ Resposta: `{ configured: boolean, keyHint: "…abcd" | null }`. O secret **nunca
 
 ### Negociação: `/trading/*`
 Ver [negociacao.md](../funcionalidades/negociacao.md). Todas passam por `localDashboardOnly` (`Host` e `Origin` do próprio dashboard). As de negociação também exigem o token da sessão em `X-App-Token`, e as de escrita exigem corpo JSON. Erros: `{ error, kind: "local"|"rejected"|"unknown", code, clientOrderId }`.
-- `GET /trading/status` → `{ env, configured, keyType, keyHint, enabled, error, token }`. `enabled` começa sempre `false`.
-- `POST /trading/mode` corpo `{ enabled: boolean }`. Ligar testa a chave (`GET /api/v3/account`, exige `canTrade`). Resposta: o status.
-- `GET /trading/ticket/:asset` (modo ligado) → `{ env, symbol, status, baseAsset, quoteAsset, orderTypes, filters, price, canTrade, balances }`, com os dados do ambiente de negociação (testnet).
+- `GET /trading/status` → `{ env, configured, keyType, keyHint, enabled, error, token, userStream, maxOrderUsdt, unresolved }`. `enabled` começa sempre `false`.
+- `POST /trading/mode` corpo `{ enabled: boolean }`. Ligar testa a chave (`GET /api/v3/account`, exige `canTrade`). Na conta real, também confere as permissões da chave e que a conta não é a principal. Resposta: o status.
+- `GET /trading/ticket/:asset` (modo ligado) → `{ env, symbol, status, baseAsset, quoteAsset, orderTypes, filters, price, canTrade, balances }`, com os dados do ambiente de negociação (testnet ou conta real, conforme `TRADING_ENV`), mais `symbolAllowed` (a conta pode negociar o par).
 - `POST /trading/order/test` (modo ligado) corpo `{ symbol, side, type, quantity?, quoteOrderQty?, price?, stopPrice?, clientOrderId? }` (formato validado por `normalizeOrderInput`) → `{ ok, env, order, commission, orderCounts }`. Não cria ordem.
 - `POST /trading/order` (modo ligado): mesmo corpo, com `clientOrderId` **obrigatório** (`app-…`).
   - **Cria a ordem.** Antes, o server **revalida** com filtros, preço, livro, saldo, status do par e `TRADING_MAX_ORDER_USDT`. Valor fora do passo é recusado.
@@ -94,10 +94,10 @@ Ver [negociacao.md](../funcionalidades/negociacao.md). Todas passam por `localDa
   - Nunca reenvia: em resultado desconhecido, consulta por `origClientOrderId` (`reconciled: true` se achar). Senão, responde `502` com `kind: "unknown"` e trava novas ordens.
 - `GET /trading/open-orders/:asset` (modo ligado) → `{ env, symbol, orders: [{ orderId, clientOrderId, fromApp, symbol, side, type, status, price, stopPrice, origQty, executedQty, time }], unresolved }`. Também tenta esclarecer a ordem travada.
 - `DELETE /trading/order` (modo ligado) corpo `{ symbol, orderId }` → `{ ok, env, order, reconciled }`. Confere par, `orderId` e status `CANCELED`.
-- `DELETE /trading/open-orders/:asset` (modo ligado) corpo `{}` → `{ ok, env, canceled, reconciled }`. Confere cada item. Sem ordens → 409.
+- `DELETE /trading/open-orders/:asset` (modo ligado) corpo `{ expectedOrderIds: ["123", ...] }`, as ordens vistas na lista. O server confere que são exatamente as abertas (lista mudou = 409, nada cancelado). Resposta `{ ok, env, canceled, reconciled }`, conferindo cada item. Sem ordens → 409.
 - `GET /trading/events?token=…` (SSE, modo ligado, senão 403): eventos `stream` (`{ status, error }` do *user data stream*) e `account` (evento lido: `execution` | `balances` | `balanceUpdate` | `listStatus` | `resync` | `invalid`). O token vai na URL porque o `EventSource` não manda cabeçalhos (`tradingTokenFromQuery`). Desligar o modo encerra o canal.
 - `POST /trading/unresolved/ack` (modo ligado) corpo `{ clientOrderId }` da ordem travada → status. Sem trava ou com outro id = 409. Ver [negociacao](../funcionalidades/negociacao.md#ordens-abertas-e-cancelamento-ot-orders-na-boleta).
-- `GET /trading/status` também traz `userStream` (`{ status, error }`), `maxOrderUsdt` e `unresolved` (`{ symbol, clientOrderId, reason }` ou `null`). `GET /trading/ticket/:asset` também traz `maxOrderUsdt`.
+- `GET /trading/status` também traz `userStream` (`{ status, error }`), `maxOrderUsdt` e `unresolved` (`{ symbol, clientOrderId, reason, needsAck }` ou `null`). `GET /trading/ticket/:asset` também traz `maxOrderUsdt`.
 - A resposta de `GET /trading/ticket/:asset` também traz `bestBid` e `bestAsk` (`bookTicker`).
 
 ### `GET /raw`

@@ -78,8 +78,10 @@ export function initOrderTicket() {
     if (asset === ticket.asset) return;
     ticket.asset = asset;
     if (!isTradingEnabled()) return;
-    // a lista do par anterior sai da tela NA HORA (nada de "Cancelar todas" sobre um par que não se vê) e a do
-    // novo par é buscada independente da boleta (que pode falhar)
+    // tudo do par anterior sai NA HORA: a boleta (nada de Comprar/Vender com o cabeçalho já no par novo e a ordem
+    // ainda no antigo) e a lista (nada de "Cancelar todas" sobre um par que não se vê); a lista do par novo é
+    // buscada independente da boleta (que pode falhar)
+    clearTicketContext();
     clearOrdersList();
     loadTicket({ resetPrice: true });
     loadOpenOrders();
@@ -233,6 +235,20 @@ async function loadTicket({ resetPrice = false, silent = false } = {}) {
   }
 }
 
+// Descarta a boleta do par atual (troca de par): sem contexto, sem validação, sem confirmação, botões desabilitados
+function clearTicketContext() {
+  ticket.reqId++; // respostas do par anterior são ignoradas
+  ticket.ctx = null;
+  ticket.filters = null;
+  ticket.result = null;
+  closeConfirm();
+  renderHead();
+  renderSendButton(); // rótulo já com o par novo (desabilitado até a boleta dele carregar)
+  renderButtons();
+  $("ot-summary").textContent = "";
+  showMessages([]);
+}
+
 function renderHead() {
   const ctx = ticket.ctx;
   $("ot-price").textContent = ctx ? `${formatPrice(ctx.price)} USDT` : "--";
@@ -314,7 +330,8 @@ function applyPct(pct) {
 
 function currentInput() {
   const type = $("ot-type").value;
-  const byTotal = type === "MARKET" && ticket.lastEdited === "total";
+  // compra a mercado: SEMPRE pelo Total em USDT (o server recusa por quantidade); venda a mercado: pelo último editado
+  const byTotal = type === "MARKET" && (ticket.side === "BUY" || ticket.lastEdited === "total");
   return {
     side: ticket.side,
     type,
@@ -444,7 +461,7 @@ async function sendOrder() {
     showResult([{ kind: "info", text: "Enviando a ordem à Binance..." }]);
     const res = await postOrder({ ...order, clientOrderId }, tradingToken());
     closeConfirm();
-    const messages = describeOrderResult(res, ticket.ctx?.baseAsset || "");
+    const messages = describeOrderResult(res, order.symbol.slice(0, -"USDT".length)); // o par da ORDEM, não o da boleta agora
     showResult(messages);
     if (messages[0].kind === "error") return; // resposta estranha: não limpa nada, a pessoa confere
     // a ordem foi feita: limpa quantidade/total (evita reenviar a mesma sem querer) e atualiza saldos

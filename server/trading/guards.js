@@ -240,6 +240,8 @@ export function normalizeOrderInput(body) {
 
 	if (type === "MARKET") {
 		if (!quantity === !quoteOrderQty) return { error: "Ordem a mercado: informe a quantidade OU o valor em USDT." };
+		// compra a mercado só pelo valor: com quantidade, o gasto real depende da execução e pode passar do limite por ordem
+		if (side === "BUY" && quantity) return { error: "Compra a mercado: informe o valor em USDT (o gasto fica limitado exatamente)." };
 		if (quantity) params.quantity = quantity;
 		else params.quoteOrderQty = quoteOrderQty;
 	} else {

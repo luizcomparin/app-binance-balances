@@ -675,3 +675,19 @@ test("acknowledgeUnresolved: sem trava ou com o modo desligado = erro", async ()
 	assert.throws(() => makeService(b).service.acknowledgeUnresolved({ clientOrderId: "app-x1y2z3" }), /Não há ordem travada/);
 	assert.throws(() => makeService(b, { enabled: false }).service.acknowledgeUnresolved({ clientOrderId: "app-x1y2z3" }), /Somente leitura/);
 });
+
+test("compra a mercado por quantidade: recusada antes de qualquer escrita", async () => {
+	const b = fakeBinance();
+	await assert.rejects(makeService(b).service.placeOrder({ symbol: "BTCUSDT", side: "BUY", type: "MARKET", quantity: "0.00100", clientOrderId: "app-test0070" }), /valor em USDT/);
+	assert.equal(b.writes().length, 0);
+});
+
+test("stop-limite: resposta com outro preço de disparo não confere (trava)", async () => {
+	const b = fakeBinance();
+	const original = b.handlers["POST /api/v3/order"];
+	b.handlers["POST /api/v3/order"] = (p) => ({ ...original(p), stopPrice: "4500.00" });
+	const { service } = makeService(b);
+	const stop = { symbol: "BTCUSDT", side: "SELL", type: "STOP_LOSS_LIMIT", price: "44900.00", stopPrice: "45000.00", quantity: "0.00100", clientOrderId: "app-test0080" };
+	await assert.rejects(service.placeOrder(stop), (e) => e.kind === "unknown" && /não confere com a ordem enviada \(disparo\)/.test(e.message));
+	assert.equal(service.status().unresolved.needsAck, true);
+});

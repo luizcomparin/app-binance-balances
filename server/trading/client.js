@@ -11,3 +11,5 @@ const client = createTradingClient({ fetchImpl: fetch, getContext: getTradingCon
 
 export const tradingRequest = client.request;
 export const lastOrderCounts = client.lastOrderCounts;
+export const tradingServerNow = client.serverNow;
+export const resyncTradingTime = client.resyncTime;

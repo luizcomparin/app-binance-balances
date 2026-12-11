@@ -105,6 +105,11 @@ export function validateOrder(input, f, ctx) {
 	// quantidade (ou valor em USDT, só a mercado)
 	let qty = 0;
 	let notional = 0;
+	// compra a mercado só pelo valor em USDT: por quantidade, o gasto real depende da execução (livro raso, deslize) e
+	// poderia passar do limite por ordem conferido com o preço de referência
+	if (isMarket && side === "BUY" && Number(input.quantity) > 0) {
+		errors.push("Compra a mercado: informe o valor em USDT (Total); assim o gasto fica limitado exatamente.");
+	}
 	const useQuote = isMarket && Number(input.quoteQty) > 0 && !(Number(input.quantity) > 0);
 	if (useQuote) {
 		const q = Number(Number(input.quoteQty).toFixed(8));
