@@ -3,13 +3,14 @@ import { allPricesFetchedAt, getPriceInUSDT, resolveSymbol } from "../binance/ma
 import { loadTradeHistory, rateToUSDTAt } from "./tradeHistory.js";
 import { computePosition } from "./positionMath.js";
 import { overlayLivePrices } from "../stream/marketStore.js";
+import { currentAccount } from "../lib/accountScope.js";
 
-// Última posição calculada (sem a parte que depende do preço): o tempo real reprecifica a cada preço novo
-let lastBase = null; // { base: { ASSET: {...} }, errors }
+// Última posição calculada POR CONTA (sem a parte que depende do preço): o tempo real reprecifica a cada preço novo
+const lastBase = new Map(); // conta -> { base: { ASSET: {...} }, errors }
 
-// a chave da Binance mudou: as posições guardadas eram da outra conta
+// a chave da conta atual mudou: as posições guardadas dela eram de outra conta
 export function clearPositionsSnapshot() {
-	lastBase = null;
+	lastBase.delete(currentAccount());
 }
 
 export async function buildPositions() {
@@ -43,13 +44,14 @@ export async function buildPositions() {
 		};
 	}
 
-	lastBase = { base, errors };
+	lastBase.set(currentAccount(), { base, errors });
 	return pricePositions(base, overlayLivePrices(prices, {}, allPricesFetchedAt()).prices, errors);
 }
 
 // Posições da última carga reprecificadas com `prices` (tempo real); null se nunca foram calculadas
 export function livePositions(prices) {
-	return lastBase ? pricePositions(lastBase.base, prices, lastBase.errors) : null;
+	const last = lastBase.get(currentAccount());
+	return last ? pricePositions(last.base, prices, last.errors) : null;
 }
 
 // Resposta de /positions: cada posição de `base` com preço atual, custo, valor e P&L não realizado, e os totais

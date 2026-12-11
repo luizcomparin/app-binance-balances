@@ -77,6 +77,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [funcionalidades/configuracoes.md](funcionalidades/configuracoes.md): modal Configurações (chaves Binance e Coinalyze).
 - [funcionalidades/abas-e-navegacao.md](funcionalidades/abas-e-navegacao.md): abas, URL `/site/<slug>`, Voltar/Avançar.
 - [funcionalidades/tempo-real.md](funcionalidades/tempo-real.md): tempo real (SSE `/live` + streams da Binance), interruptor "Ao vivo".
+- [funcionalidades/contas.md](funcionalidades/contas.md): conta exibida (Acumulação | Trade), escopo de conta por requisição.
 - [funcionalidades/negociacao.md](funcionalidades/negociacao.md): negociação Spot (desligada por padrão; chave separada, testnet), modo Negociável e boleta.
 
 **Gráfico de preço**
@@ -156,4 +157,5 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `public/components/simulation/*` | [simulacao-de-valorizacao](funcionalidades/simulacao-de-valorizacao.md) |
 | `public/components/settings/*` | [configuracoes](funcionalidades/configuracoes.md) |
 | `public/core/trading.js`, `public/components/order-ticket/*` | [negociacao](funcionalidades/negociacao.md) |
+| `server/lib/accountScope.js`, `server/lib/accountCredentials.js`, `public/core/viewAccount.js` | [contas](funcionalidades/contas.md) |
 | `public/components/price-chart/**` | [grafico-de-preco/README](funcionalidades/grafico-de-preco/README.md) (com o mapa arquivo → subdoc) |

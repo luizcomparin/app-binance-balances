@@ -125,3 +125,54 @@
   background: #ff5d73;
   box-shadow: 0 0 6px rgba(255, 93, 115, 0.8);
 }
+
+/* conta exibida: Acumulação | Trade */
+.account-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.account-switch button {
+  border: none;
+  border-radius: 0;
+  padding: 10px 14px;
+  color: var(--muted);
+}
+
+.account-switch button:hover {
+  transform: none;
+}
+
+.account-switch button.is-active {
+  color: var(--text);
+  background: rgba(77, 212, 255, 0.16);
+}
+
+/* vendo a subconta de Trade: destaque para não confundir com a conta principal */
+.view-trade .account-switch button.is-active {
+  color: #0a0e1d;
+  background: #f0b90b;
+}
+
+.account-switch button.is-error {
+  color: #ff5d73;
+  background: rgba(255, 93, 115, 0.14);
+}
+
+.account-switch button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* com o seletor de conta, os botões do topo não cabem numa linha em telas menores: quebram a LINHA (alinhados à
+   direita), nunca o texto de um botão */
+.actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.actions button {
+  white-space: nowrap;
+}

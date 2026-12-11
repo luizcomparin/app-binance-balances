@@ -1,9 +1,13 @@
 ﻿// Requisições à API local. Se o servidor estiver fora do ar por um instante (o nodemon reiniciando
 // depois de salvar um arquivo do servidor), tenta de novo por alguns segundos em vez de falhar na hora.
+import { viewAccount, withAccountParam } from "../core/viewAccount.js";
+
 const RETRY_FOR_MS = 15000;
 const RETRY_EVERY_MS = 500;
 
+// GET da API local com a conta exibida (?account=main|trade): os dados de conta vêm da conta escolhida no topo
 async function apiFetch(url) {
+  url = withAccountParam(url, viewAccount());
   const start = Date.now();
   for (;;) {
     try {
@@ -103,6 +107,11 @@ export async function clearServerCache() {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || res.statusText);
   return json;
+}
+
+// contas que o dashboard pode mostrar: [{ id, label, available, reason }] (seletor do topo)
+export async function fetchAccounts() {
+  return getJson("/accounts");
 }
 
 // erro da API (sem chave, falha na Binance) vira exceção com a mensagem do servidor, como nas demais

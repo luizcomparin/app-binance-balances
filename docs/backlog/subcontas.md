@@ -1,6 +1,6 @@
 # Plano: subcontas de Acumulação e Trade
 
-> **Situação (dezembro de 2026):** só planejado. Nada foi implementado. Será retomado **depois** do [plano de negociação](negociacao-spot.md), exceto o mínimo que a fase N6 dele exige (ver [Ordem](#ordem-em-relação-ao-plano-de-negociação)). Os fatos abaixo foram levantados em 10/12/2026 e **exigem uma nova investigação** antes da implementação: regras de subconta, limites e endpoints mudam.
+> **Situação (dezembro de 2026):** a negociação real na subconta de Trade está em uso (N6 da negociação), e a **visão da Trade no dashboard** foi implementada em 11/12/2026: [funcionalidades/contas.md](../funcionalidades/contas.md). Antes: só planejado. Nada foi implementado. Será retomado **depois** do [plano de negociação](negociacao-spot.md), exceto o mínimo que a fase N6 dele exige (ver [Ordem](#ordem-em-relação-ao-plano-de-negociação)). Os fatos abaixo foram levantados em 10/12/2026 e **exigem uma nova investigação** antes da implementação: regras de subconta, limites e endpoints mudam.
 
 Plano de separar o dinheiro em duas carteiras Spot independentes, cada uma com sua interface e seus próprios valores no app, do jeito que a Binance separa Spot e Futuros.
 
@@ -38,6 +38,8 @@ Fonte: FAQ oficial de subcontas, atualizada em 20/11/2026.
 ## Como ficaria no app
 
 ### Perfis de chave (a peça central)
+
+> **Como ficou (11/12/2026):** em vez de uma lista de perfis no `.env`, a Trade é lida com a **chave de negociação** (que tem leitura), e cada requisição roda num **escopo de conta** (`?account=main|trade`, `AsyncLocalStorage`). Caches, trades, fotos de saldos/posições e o tempo real são separados por conta. Ver [contas.md](../funcionalidades/contas.md). O texto abaixo é o plano original.
 
 - Hoje `server/config.js` guarda **uma** chave (`credentials`). Vira uma **lista de perfis**, por exemplo `acumulacao` e `trade`, cada um com nome, chave e secret no `.env` (nomes de variáveis a definir; `.env.example` atualizado).
 - **Configurações** (`SettingsModal`, `apiKeySettings.js`): cadastrar e testar a chave de cada perfil, com os mesmos avisos de permissão.

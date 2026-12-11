@@ -2,36 +2,39 @@
 import { getAccountBalances } from "../binance/account.js";
 import { getPriceInUSDT, getTickers24h } from "../binance/market.js";
 import { overlayLivePrices } from "../stream/marketStore.js";
+import { currentAccount } from "../lib/accountScope.js";
 
 function sortByPercentage(rows) {
 	return rows.sort((a, b) => b.pct - a.pct);
 }
 
-// últimos saldos (não zerados) recebidos: o tempo real recalcula a carteira com eles a cada preço novo
-let lastBalances = null;
+// últimos saldos (não zerados) recebidos, POR CONTA (escopo atual): o tempo real recalcula a carteira com eles a
+// cada preço novo
+const lastBalances = new Map(); // conta -> saldos
 const balanceListeners = new Set();
 
-// fn(balances, prices) a cada saldo novo (o tempo real ajusta os pares que acompanha)
+// fn(account, balances, prices) a cada saldo novo de uma conta (o tempo real ajusta os pares que acompanha)
 export function onWalletBalances(fn) {
 	balanceListeners.add(fn);
 }
 
-export const walletBalancesKnown = () => lastBalances !== null;
+export const walletBalancesKnown = () => lastBalances.has(currentAccount());
 
-// a chave da Binance mudou: os saldos guardados eram da outra conta
+// a chave da conta atual mudou: os saldos guardados dela eram de outra conta
 export function clearWalletSnapshot() {
-	lastBalances = null;
+	lastBalances.delete(currentAccount());
 }
 
-export const walletBalances = () => lastBalances;
+export const walletBalances = () => lastBalances.get(currentAccount()) ?? null;
 
 // Saldos não zerados de uma resposta de /api/v3/account
 export const nonZeroBalances = (balances) => balances.filter((b) => Number(b.free) > 0 || Number(b.locked) > 0);
 
 // Guarda os saldos (não zerados) e avisa quem acompanha; prices = cotações (para saber os pares de cada moeda)
 export function setWalletBalances(nonZero, prices) {
-	lastBalances = nonZero;
-	for (const fn of balanceListeners) fn(lastBalances, prices);
+	const account = currentAccount();
+	lastBalances.set(account, nonZero);
+	for (const fn of balanceListeners) fn(account, nonZero, prices);
 }
 
 export async function buildWalletData() {
@@ -40,12 +43,13 @@ export async function buildWalletData() {
 	setWalletBalances(nonZeroBalances(balances), tickers.prices);
 
 	const { prices, openPrices } = overlayLivePrices(tickers.prices, tickers.openPrices, tickers.at);
-	return computeWallet(lastBalances, prices, openPrices);
+	return computeWallet(walletBalances(), prices, openPrices);
 }
 
 // Carteira com os últimos saldos e os preços dados (tempo real); null se os saldos nunca chegaram
 export function liveWallet(prices, openPrices) {
-	return lastBalances ? computeWallet(lastBalances, prices, openPrices) : null;
+	const balances = walletBalances();
+	return balances ? computeWallet(balances, prices, openPrices) : null;
 }
 
 // Carteira (resposta de /balances) a partir dos saldos não zerados e dos mapas de cotação (SYMBOL -> preço)

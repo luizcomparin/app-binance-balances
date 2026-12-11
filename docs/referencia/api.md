@@ -15,10 +15,15 @@ Todas as rotas estão em `server/routes.js`. Do lado da página, as funções co
 
 **Sem chave da Binance:** as rotas que chamam `signedGet` respondem `401 { code: "API_KEY_MISSING" }`. São elas `/raw`, `/balances`, `/positions`, `/avg-buy-prices`, `/orders*`, `/order-history`, `/trade-history` e `/executed-orders`. As rotas de mercado (`/price-chart`, `/liquidation-map`, `/futures-data`, `/fear-greed`, `/mining-cost`) funcionam sem chave.
 
+## Conta exibida (`?account=`)
+
+Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**). O *middleware* `accountScope` roda a requisição no escopo dessa conta: as rotas de dados de conta (`/balances`, `/positions`, `/orders`, `/executed-orders`, `/order-history`, `/trade-history`, `/raw`, `/avg-buy-prices`, `/live`) mostram a conta escolhida. A página manda a conta em toda chamada GET (`apiFetch`). Trade indisponível = **409** `{ error, code: "ACCOUNT_UNAVAILABLE" }` com o motivo. Ver [contas](../funcionalidades/contas.md).
+
 ## Resumo
 
 | Método e rota | Serviço | Função no front | Quem usa na página | Cache no server |
 |---|---|---|---|---|
+| `GET /accounts` | `accountsStatus` | `fetchAccounts` | Topbar (seletor de conta) | — |
 | `GET /settings/api-key` | `apiKeyStatus` | `fetchApiKeyStatus` | SettingsModal (boot) | — |
 | `POST /settings/api-key` | `changeApiKey` | `saveApiKey` | SettingsModal | — |
 | `GET /settings/coinalyze-key` | `coinalyzeKeyStatus` | `fetchCoinalyzeKeyStatus` | SettingsModal | — |

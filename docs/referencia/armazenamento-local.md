@@ -16,6 +16,7 @@ O padrão de nomes é **inconsistente**: há chaves em `camelCase` (`priceChartX
 | Chave | Formato | Padrão | Dono | Para quê |
 |---|---|---|---|---|
 | `liveMode` | `"1"`/`"0"` | ligado | `core/live.js` | Interruptor "Ao vivo" do topo (tempo real) |
+| `accountView` | `main`·`trade` | `main` | `core/viewAccount.js` | Conta exibida pelo dashboard (seletor Acumulação \| Trade do topo). Valor desconhecido é descartado. Ver [contas](../funcionalidades/contas.md) |
 | `balances-simple-view` | `"1"`/`"0"` | desligada | `balances/BalancesPanel.js` | "Visão simplificada" da tabela de saldos |
 | `ordersOpenPairs` | JSON `string[]` | `[]` | `orders/OrdersPanel.js` | Pares expandidos em Ordens Abertas |
 | `walletBarSort` | `usdt·pctDesc·pctAsc` | `usdt` | `charts/ChartsPanel.js` | Ordem do gráfico "Valores (USDT)" (valor em USDT ou % de valorização) |

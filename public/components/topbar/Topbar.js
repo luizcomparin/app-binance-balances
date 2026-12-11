@@ -8,7 +8,8 @@ import { loadBalances } from "../balances/BalancesPanel.js";
 import { loadOrders } from "../orders/OrdersPanel.js";
 import { refreshExecutedOrders } from "../executed/ExecutedOrdersPanel.js";
 import { refreshPriceChart } from "../price-chart/PriceChartPanel.js";
-import { clearServerCache } from "../../api/binance.js";
+import { clearServerCache, fetchAccounts } from "../../api/binance.js";
+import { setViewAccount, viewAccount } from "../../core/viewAccount.js";
 
 const TICK_MS = 30 * 1000; // de quanto em quanto tempo o texto "há X min" é refeito
 
@@ -36,6 +37,46 @@ export function initTopbar() {
   document.getElementById("trading-toggle")?.addEventListener("click", toggleTrading);
   on(TRADING_MODE_CHANGED, renderTradingToggle);
   renderTradingToggle(tradingStatus());
+
+  initAccountSwitch();
+}
+
+// ---- Conta exibida: Acumulação (principal) | Trade (subconta) ----
+// A disponibilidade vem do server (GET /accounts). Conta indisponível fica desabilitada com o motivo; se a conta
+// exibida estiver indisponível, o botão dela fica em erro (os painéis mostram o erro do server).
+async function initAccountSwitch() {
+  const box = document.getElementById("account-switch");
+  if (!box) return;
+  const current = viewAccount();
+  document.body.classList.toggle("view-trade", current === "trade");
+  const buttons = [...box.querySelectorAll("button[data-account]")];
+  for (const btn of buttons) {
+    const active = btn.dataset.account === current;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+    btn.addEventListener("click", () => {
+      if (btn.dataset.account !== viewAccount()) setViewAccount(btn.dataset.account);
+    });
+  }
+  let accounts;
+  try {
+    accounts = await fetchAccounts();
+  } catch (err) {
+    box.title = `Não foi possível ler as contas: ${err.message}`;
+    return;
+  }
+  for (const btn of buttons) {
+    const info = accounts.find((a) => a.id === btn.dataset.account);
+    if (!info) throw new Error(`Conta ${btn.dataset.account} ausente na resposta de /accounts`);
+    const active = info.id === current;
+    btn.disabled = !info.available && !active;
+    btn.classList.toggle("is-error", active && !info.available);
+    btn.title = info.available
+      ? active
+        ? `Mostrando a conta ${info.label}.`
+        : `Mostrar a conta ${info.label} (recarrega a página).`
+      : `Conta ${info.label} indisponível: ${info.reason}`;
+  }
 }
 
 const ENV_LABELS = { testnet: "testnet", real: "conta real" };

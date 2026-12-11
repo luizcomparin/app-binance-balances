@@ -15,6 +15,8 @@ O app tem **duas camadas de cache**: memória do server, que se perde ao reinici
 
 `cached(key, ttl, fn)` (`server/lib/cache.js`) memoiza a **promise**. Chamadas simultâneas com a mesma chave compartilham a mesma requisição, e erros saem do cache na hora. `clearCache()` apaga tudo e é chamado quando a chave da Binance ou da Coinalyze muda.
 
+**Por conta:** as chaves de dados de conta (`account`, `openOrders`, `allOrders:*`, `assetTrades:*`, `tradeHistory`) levam o prefixo da conta exibida (`main:` / `trade:`, `accountKey`), assim como o cache incremental de trades (`"conta:SÍMBOLO"`) e as fotos de saldos e posições. Os dados de mercado são compartilhados. Ver [contas](../funcionalidades/contas.md).
+
 | Dado | Chave `cached` / estrutura | TTL | Onde |
 |---|---|---|---|
 | Conta (`/api/v3/account`) | `account` | 15 s | `binance/account.js` |

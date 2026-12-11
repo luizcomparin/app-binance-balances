@@ -28,20 +28,37 @@ import {
 	tradingStatus,
 } from "./services/trading.js";
 import { createTradingGuards, handleTrading } from "./trading/middleware.js";
+import { ACCOUNT_LABELS, currentAccount, parseAccount, withAccount } from "./lib/accountScope.js";
+import { accountsStatus } from "./lib/accountCredentials.js";
+import { getTradingContext } from "./trading/settings.js";
 import { SESSION_TOKEN } from "./trading/state.js";
-import { PORT } from "./config.js";
+import { hasCredentials, PORT } from "./config.js";
 import express from "express";
 
 // Envolve o handler: responde o JSON retornado ou { error } com status 500;
-// sem chave da API: 401 com code "API_KEY_MISSING" (o dashboard abre as Configurações)
+// sem chave da API: 401 com code "API_KEY_MISSING" (o dashboard abre as Configurações);
+// conta de Trade indisponível: 409 com code "ACCOUNT_UNAVAILABLE" (e o motivo)
+const ERROR_STATUS = { API_KEY_MISSING: 401, ACCOUNT_UNAVAILABLE: 409 };
 const handle = (fn) => async (req, res) => {
 	try {
 		res.json(await fn(req, res));
 	} catch (e) {
 		// e.message (sem o prefixo "Error: " do toString), como nas rotas de Configurações
-		res.status(e.code === "API_KEY_MISSING" ? 401 : 500).json({ error: e.message || String(e), code: e.code });
+		res.status(ERROR_STATUS[e.code] ?? 500).json({ error: e.message || String(e), code: e.code });
 	}
 };
+
+// Conta vista pela página (?account=main|trade; ausente = main): a requisição inteira roda no escopo dela
+// (server/lib/accountScope.js). Valor desconhecido = 400.
+function accountScope(req, res, next) {
+	let account;
+	try {
+		account = parseAccount(req.query.account);
+	} catch (e) {
+		return res.status(400).json({ error: e.message });
+	}
+	withAccount(account, () => next());
+}
 
 // Moeda da URL (:asset): maiúsculas, só letras e números, até 20 caracteres; vai para req.asset.
 // Impede injetar parâmetros nas URLs da Binance.
@@ -68,6 +85,11 @@ const { localDashboardOnly, tradingToken, tradingTokenFromQuery, jsonBody } = cr
 const tradingWrite = (limit) => [localDashboardOnly, tradingToken, jsonBody, express.json({ limit })];
 
 export function registerRoutes(app) {
+	app.use(accountScope);
+
+	// Contas que o dashboard pode mostrar (seletor Acumulação | Trade do topo), com o motivo quando indisponível
+	app.get("/accounts", (req, res) => res.json(accountsStatus({ mainConfigured: hasCredentials(), trading: getTradingContext(), labels: ACCOUNT_LABELS })));
+
 	// Negociação: status (com o token da sessão), liga/desliga o modo, boleta, ordem de teste, ordem,
 	// ordens abertas e cancelamento. Escrita: Host/Origin do dashboard + token + corpo JSON.
 	app.get("/trading/status", localDashboardOnly, (req, res) => res.json({ ...tradingStatus(), token: SESSION_TOKEN }));
@@ -198,7 +220,7 @@ export function registerRoutes(app) {
 		const asset = req.query.chart ? String(req.query.chart).toUpperCase() : null;
 		const interval = String(req.query.interval || "");
 		const chart = asset && /^[A-Z0-9]{1,20}$/.test(asset) && CHART_INTERVALS.has(interval) ? { asset, interval } : null;
-		openLiveStream(res, chart);
+		openLiveStream(res, chart, currentAccount());
 	});
 
 	// Ordens executadas (agrupadas a partir dos trades)

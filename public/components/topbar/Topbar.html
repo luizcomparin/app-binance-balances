@@ -7,6 +7,11 @@
     </p>
   </div>
   <div class="actions">
+    <!-- conta exibida pelo dashboard: Acumulação (principal) | Trade (subconta); trocar recarrega a página (Topbar.js) -->
+    <div class="account-switch" id="account-switch" role="group" aria-label="Conta exibida">
+      <button type="button" class="ghost" data-account="main">Acumulação</button>
+      <button type="button" class="ghost" data-account="trade">Trade</button>
+    </div>
     <!-- quando a carteira chegou pela última vez (preenchido por Topbar.js) -->
     <span class="last-update" id="last-update" hidden></span>
     <!-- interruptor da negociação: Somente leitura (padrão, sempre ao abrir) ⇄ Negociável (core/trading.js) -->
