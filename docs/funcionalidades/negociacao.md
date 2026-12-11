@@ -2,21 +2,24 @@
 titulo: Negociação Spot (modo Negociável, boleta e ordens)
 resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Somente leitura"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas e de proteções nas rotas locais.
 arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/client.js, server/trading/state.js, server/services/trading.js, public/core/trading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js]
-rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test]
+rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order]
 eventos: [TRADING_MODE_CHANGED, CHART_ASSET_CHANGED]
 storage: []
 ---
 
 # Negociação Spot
 
-> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API), N1 (infraestrutura no server) e N2 (interruptor, boleta e ordem de teste). Ordens **reais** ainda não são possíveis: só a **testnet** (`TRADING_ENV=testnet`) é aceita até a fase N6.
+> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API), N1 (infraestrutura no server), N2 (interruptor, boleta e ordem de teste) e N3 (envio de ordens, na testnet). Ordens **reais** ainda não são possíveis: só a **testnet** (`TRADING_ENV=testnet`) é aceita até a fase N6.
 
 ## O que faz
 
 - O app **sempre sobe em "Somente leitura"**. A chave de leitura da conta principal (`BINANCE_API_KEY`) continua só leitura e nunca é usada para negociar.
 - A negociação usa uma **chave separada** (`TRADING_*` no `.env`), hoje só da **testnet** da Binance (dinheiro fictício).
 - Ligar o modo "Negociável" testa a chave na Binance e exige que ela possa negociar (`canTrade`). O estado fica só em memória: reiniciar o server volta para "Somente leitura".
-- Com o modo ligado: dados da boleta (filtros do par, preço e saldos da conta de negociação) e **ordem de teste** (`POST /api/v3/order/test`, que valida sem mandar ao livro e devolve as taxas).
+- Com o modo ligado:
+  - dados da boleta: filtros do par, último preço, melhores ofertas do livro e saldos da conta de negociação;
+  - **ordem de teste** (`POST /api/v3/order/test`), que valida sem mandar ao livro e devolve as taxas;
+  - **envio de ordens** (`POST /api/v3/order`) depois de uma confirmação na boleta.
 
 ## Página
 
@@ -44,7 +47,20 @@ storage: []
   - `floorToStep` arredonda para baixo ao passo do par (preço ao `tickSize`, quantidade ao `stepSize`);
   - `validateOrder` aponta **erros** (mínimos e máximos de preço, quantidade e valor, saldo, só-maker que executaria na hora, disparo faltando) e **avisos** (compra acima ou venda abaixo do preço atual, preço a mais de 10% do atual, fora da faixa da média recente do `PERCENT_PRICE_BY_SIDE`, stop que dispara na hora).
 - **Resumo** ao vivo: "Comprar 0,00123 BTC a 49.000,12 USDT (limite) ≈ 60,27 USDT (6,0% do saldo em USDT)".
-- **Validar (ordem de teste):** só habilitado sem erros, e desabilitado durante o envio (clique duplo). Manda `POST /trading/order/test` e mostra a aceitação e a taxa padrão (maker/taker), ou o erro da Binance traduzido. **Nada vai para o livro.** O envio real é a fase N3.
+- **"Executa na hora":** a validação compara com as **melhores ofertas do livro** (`bestBid`/`bestAsk`; sem elas, com o último preço).
+  - Compra no preço da melhor oferta de venda ou acima, ou venda no da melhor de compra ou abaixo → aviso "executa na hora, como taker". Numa ordem só-maker, isso é erro.
+  - Comprar exatamente no último preço normalmente **não** cruza o livro.
+  - O cabeçalho mostra "livro <bid> / <ask>".
+- **Ordem grande:** aviso quando a ordem usa mais de 50% do saldo disponível (`LARGE_SHARE`).
+- **Validar:** ordem de teste (`POST /trading/order/test`). Mostra a aceitação e a taxa padrão (maker/taker), ou o erro traduzido. **Nada vai para o livro.**
+- **Comprar/Vender <MOEDA>** (verde/vermelho; Enter no formulário também) abre a **confirmação** dentro da boleta.
+  - A confirmação mostra o ambiente, o resumo exato e os avisos, com "Confirmar compra/venda" e "Voltar".
+  - **Qualquer mudança nos campos fecha a confirmação**, que vale só para a ordem que mostrava (`ticket.pending`).
+- **Confirmar:**
+  1. Gera um `clientOrderId` novo (`app-` + 16 caracteres aleatórios) e chama `POST /trading/order`, com os botões travados até a resposta.
+  2. Em sucesso, mostra o status ("Compra aberta no livro: 0,002 BTC. ID …" ou "Venda executada: … a preço médio … USDT"), limpa quantidade e total (evita reenviar sem querer) e recarrega os saldos.
+  3. Em resultado desconhecido, mostra o identificador e pede para conferir antes de tentar de novo.
+- As ordens da testnet **não** aparecem nas tabelas do app, que mostram a conta principal (chave de leitura). A lista e o cancelamento delas ficam na N4.
 - As mensagens usam `textContent`, porque o texto pode vir da Binance.
 
 ## Configuração (`.env`)
@@ -80,7 +96,11 @@ A configuração é lida uma vez (`getTradingContext`, `server/trading/settings.
   - **Só repete** uma chamada depois de `-1021` (relógio), quando a Binance com certeza recusou.
   - Em 5xx, `-1007` ou falta de resposta numa escrita, o erro sai com `kind: "unknown"`: não dá para saber se a ordem foi aceita, e ela tem de ser consultada antes de tentar de novo.
 - `trading/state.js`: `isTradingEnabled` (em memória, começa `false`) e `SESSION_TOKEN` (aleatório a cada vez que o server sobe).
-- `services/trading.js`: `tradingStatus`, `setTradingMode`, `requireTradingEnabled`, `buildTicketContext` (`exchangeInfo` do par em cache por 10 min, preço e saldos) e `testOrder`.
+- `services/trading.js`:
+  - `tradingStatus`, `setTradingMode` e `requireTradingEnabled`;
+  - `buildTicketContext`: `exchangeInfo` do par em cache por 10 min, último preço, `bookTicker` (melhores ofertas) e saldos;
+  - `testOrder`;
+  - `placeOrder`: exige o `clientOrderId` vindo da página. **Nunca reenvia.** Se o resultado for desconhecido (`kind: "unknown"`), consulta a ordem por `origClientOrderId` (até 3 vezes, com 1 s entre elas). Se encontrar, responde `reconciled: true`. Se não, devolve erro "provavelmente não foi criada; confira antes de tentar de novo".
 
 ### Proteções das rotas (`server/routes.js`)
 
@@ -91,7 +111,7 @@ A configuração é lida uma vez (`getTradingContext`, `server/trading/settings.
 | `jsonBody` | Corpo que não seja JSON, o que força a pré-checagem de CORS no navegador |
 | `requireTradingEnabled` (no serviço) | Qualquer operação de negociação com o modo desligado (403) |
 
-Os erros saem como `{ error, kind, code, clientOrderId }`, com `kind` = `local` | `rejected` | `unknown`.
+Os erros saem como `{ error, kind, code, clientOrderId }`, com `kind` = `local` | `rejected` | `unknown`. O `-2010` (ordem rejeitada) é traduzido pelo motivo que a Binance informa: saldo insuficiente, só-maker que executaria, ordem duplicada (mesmo `clientOrderId` de uma ordem aberta), mercado fechado ou disparo imediato.
 
 **Limite honesto:** um programa malicioso rodando no próprio computador consegue pedir o token, assim como consegue ler o `.env`. Contra isso, a defesa é a chave: sem permissão de saque e, de preferência, com IP restrito.
 
@@ -105,6 +125,7 @@ Os erros saem como `{ error, kind, code, clientOrderId }`, com `kind` = `local` 
   1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET, o par do gráfico, o preço e os saldos da testnet.
   2. Preencha uma compra limite e confira o arredondamento, o total e o resumo.
   3. Clique em **Validar** e espere "A Binance aceitou a ordem de teste".
+  3b. Clique em **Comprar BTC**, confira a confirmação, mude a quantidade (a confirmação fecha), envie de novo e confirme: "Compra aberta no livro" para um limite abaixo do livro, e saldo em USDT reduzido. Uma venda a mercado pequena deve mostrar "Venda executada … a preço médio".
   4. Teste valor abaixo do mínimo, saldo insuficiente e só-maker cruzando o preço.
   5. Troque a moeda no gráfico (a boleta acompanha), role a página (a boleta continua no fundo) e desligue (ela some).
 - Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Somente leitura.

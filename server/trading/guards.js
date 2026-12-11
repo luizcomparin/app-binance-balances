@@ -23,6 +23,7 @@ const ALLOWED_CALLS = new Set([
 	"GET /api/v3/time",
 	"GET /api/v3/exchangeInfo",
 	"GET /api/v3/ticker/price",
+	"GET /api/v3/ticker/bookTicker",
 	"GET /api/v3/avgPrice",
 	"GET /api/v3/account",
 	"GET /api/v3/order",
@@ -79,12 +80,21 @@ const BINANCE_ERRORS = {
 	"-1102": "Faltou um parâmetro obrigatório.",
 	"-1111": "Casas decimais demais no preço ou na quantidade.",
 	"-1121": "Par inválido.",
-	"-2010": "A Binance rejeitou a ordem (saldo insuficiente, ou uma ordem limite-maker que executaria na hora).",
+	"-2010": "A Binance rejeitou a ordem.",
 	"-2011": "Ordem não encontrada para cancelar (talvez já tenha sido executada ou cancelada).",
 	"-2013": "Ordem não encontrada.",
 	"-2014": "Formato da API Key inválido.",
 	"-2015": "A Binance recusou a chave: confira a API Key, a permissão de trading e, se houver, a restrição de IP.",
 };
+
+// O -2010 (ordem rejeitada) cobre vários motivos: a mensagem da Binance diz qual
+const REJECTION_REASONS = [
+	[/insufficient balance/i, "Saldo insuficiente para esta ordem."],
+	[/immediately match/i, "Ordem só-maker que executaria na hora: a Binance recusou."],
+	[/duplicate order/i, "Ordem duplicada: já existe uma ordem aberta com o mesmo identificador (nada foi criado de novo)."],
+	[/market is closed/i, "O mercado deste par está fechado."],
+	[/stop price would trigger immediately/i, "O preço de disparo seria atingido na hora."],
+];
 
 /** Traduz a resposta de erro da Binance ({"code":-2010,"msg":"..."}) para uma mensagem em PT-BR. */
 export function binanceErrorMessage(bodyText) {
@@ -98,7 +108,8 @@ export function binanceErrorMessage(bodyText) {
 		const m = /"code"\s*:\s*(-\d+)/.exec(msg);
 		if (m) code = m[1];
 	}
-	const known = code && BINANCE_ERRORS[code];
+	const reason = code === "-2010" && REJECTION_REASONS.find(([re]) => re.test(msg));
+	const known = reason ? reason[1] : code && BINANCE_ERRORS[code];
 	return { code, message: known ? `${known} (Binance ${code}: ${msg})` : `Binance${code ? ` ${code}` : ""}: ${msg}` };
 }
 

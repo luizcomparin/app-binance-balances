@@ -56,7 +56,7 @@ test("validateOrder: valor mínimo, quantidade mínima e saldo", () => {
 
 test("validateOrder: avisos de preço que executa na hora, distância e faixa da média", () => {
 	const buyAbove = validateOrder({ side: "BUY", type: "LIMIT", price: "51000", quantity: "0.001" }, FILTERS, CTX);
-	assert.match(buyAbove.warnings.join(), /executa na hora/);
+	assert.match(buyAbove.warnings.join(), /preço atual \(50000\) ou acima: executa na hora/);
 	assert.ok(buyAbove.order);
 	const far = validateOrder({ side: "SELL", type: "LIMIT", price: "60000", quantity: "0.001" }, FILTERS, CTX);
 	assert.match(far.warnings.join(), /20,0% distante/);
@@ -86,4 +86,23 @@ test("validateOrder: stop-limite exige disparo e avisa disparo imediato", () => 
 	assert.deepEqual(ok.order, { side: "SELL", type: "STOP_LOSS_LIMIT", price: "44900.00", stopPrice: "45000.00", quantity: "0.00100" });
 	const now = validateOrder({ side: "SELL", type: "STOP_LOSS_LIMIT", price: "50900", stopPrice: "51000", quantity: "0.001" }, FILTERS, CTX);
 	assert.match(now.warnings.join(), /dispara na hora/);
+});
+
+test("validateOrder: com o livro, 'executa na hora' só quando cruza a melhor oferta", () => {
+	const book = { ...CTX, bestBid: 49999, bestAsk: 50001 };
+	const atLast = validateOrder({ side: "BUY", type: "LIMIT", price: "50000", quantity: "0.001" }, FILTERS, book);
+	assert.ok(!atLast.warnings.join().includes("executa na hora")); // fica no livro como maker
+	const atAsk = validateOrder({ side: "BUY", type: "LIMIT", price: "50001", quantity: "0.001" }, FILTERS, book);
+	assert.match(atAsk.warnings.join(), /melhor oferta de venda \(50001\) ou acima/);
+	const sellAtBid = validateOrder({ side: "SELL", type: "LIMIT", price: "49999", quantity: "0.001" }, FILTERS, book);
+	assert.match(sellAtBid.warnings.join(), /melhor oferta de compra \(49999\) ou abaixo/);
+	const maker = validateOrder({ side: "BUY", type: "LIMIT_MAKER", price: "50000", quantity: "0.001" }, FILTERS, book);
+	assert.deepEqual(maker.errors, []);
+	assert.match(validateOrder({ side: "BUY", type: "LIMIT_MAKER", price: "50001", quantity: "0.001" }, FILTERS, book).errors.join(), /só-maker/);
+});
+
+test("validateOrder: avisa ordem que usa mais da metade do saldo", () => {
+	assert.match(validateOrder({ side: "BUY", type: "LIMIT", price: "50000", quantity: "0.012" }, FILTERS, CTX).warnings.join(), /usa 60,0% do saldo em USDT/);
+	assert.match(validateOrder({ side: "SELL", type: "LIMIT", price: "50000", quantity: "0.08" }, FILTERS, CTX).warnings.join(), /usa 80,0% do saldo da moeda/);
+	assert.ok(!validateOrder({ side: "SELL", type: "LIMIT", price: "50000", quantity: "0.05" }, FILTERS, CTX).warnings.join().includes("do saldo"));
 });

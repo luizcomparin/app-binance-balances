@@ -55,13 +55,16 @@ export function floorToStep(value, step) {
 	return (units / scale).toFixed(d);
 }
 
+const LARGE_SHARE = 0.5; // acima disso do saldo disponível, a boleta avisa
+
 const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
 
 /**
  * Valida a ordem da boleta.
  *   input: { side: "BUY"|"SELL", type: "LIMIT"|"MARKET"|"STOP_LOSS_LIMIT"|"LIMIT_MAKER",
  *            price?, stopPrice?, quantity?, quoteQty? } (números ou textos)
- *   f: parseFilters(...); ctx: { refPrice, baseFree, quoteFree }
+ *   f: parseFilters(...); ctx: { refPrice, bestBid?, bestAsk?, baseFree, quoteFree }
+ *   (bestBid/bestAsk: melhores ofertas do livro; sem elas, o "executa na hora" usa o último preço)
  * Devolve { order, notional, errors, warnings }. order vem no formato da rota /trading/order/test
  * (preço e quantidade já arredondados para os passos), ou null se houver erro.
  */
@@ -131,20 +134,30 @@ export function validateOrder(input, f, ctx) {
 		if (maxApplies && f.maxNotional && notional > f.maxNotional) errors.push(`Valor da ordem acima do máximo do par (${f.maxNotional} USDT).`);
 	}
 
-	// saldo disponível
-	if (side === "BUY" && notional > 0 && ctx.quoteFree != null && notional > Number(ctx.quoteFree) * 1.000001) {
-		errors.push("Saldo em USDT insuficiente para esta compra.");
-	}
-	if (side === "SELL" && qty > 0 && ctx.baseFree != null && qty > Number(ctx.baseFree) * 1.000001) {
-		errors.push("Saldo da moeda insuficiente para esta venda.");
+	// saldo disponível (e aviso de ordem grande: mais da metade do saldo)
+	const available = side === "BUY" ? Number(ctx.quoteFree) : Number(ctx.baseFree);
+	const used = side === "BUY" ? notional : qty;
+	if (ctx[side === "BUY" ? "quoteFree" : "baseFree"] != null && used > 0) {
+		if (used > available * 1.000001) {
+			errors.push(side === "BUY" ? "Saldo em USDT insuficiente para esta compra." : "Saldo da moeda insuficiente para esta venda.");
+		} else if (available > 0 && used / available > LARGE_SHARE) {
+			warnings.push(`Esta ordem usa ${pct(used / available)} do saldo ${side === "BUY" ? "em USDT" : "da moeda"}.`);
+		}
 	}
 
 	// preço em relação ao preço atual
 	if (!isMarket && price > 0 && ref > 0) {
-		const crosses = (side === "BUY" && price >= ref) || (side === "SELL" && price <= ref);
-		if (type === "LIMIT_MAKER" && crosses) errors.push("Ordem só-maker com preço que executaria na hora: a Binance recusaria.");
+		// cruza o livro: compra no preço da melhor oferta de venda ou acima (venda: da melhor de compra ou abaixo)
+		const opposite = side === "BUY" ? Number(ctx.bestAsk) || ref : Number(ctx.bestBid) || ref;
+		const crosses = (side === "BUY" && price >= opposite) || (side === "SELL" && price <= opposite);
+		const bookName = ctx.bestAsk || ctx.bestBid ? (side === "BUY" ? "a melhor oferta de venda" : "a melhor oferta de compra") : "o preço atual";
+		if (type === "LIMIT_MAKER" && crosses) errors.push(`Ordem só-maker que cruza ${bookName} (${opposite}): a Binance recusaria.`);
 		else if (type === "LIMIT" && crosses) {
-			warnings.push(side === "BUY" ? "Compra limite acima do preço atual: executa na hora (como taker)." : "Venda limite abaixo do preço atual: executa na hora (como taker).");
+			warnings.push(
+				side === "BUY"
+					? `Compra no preço d${bookName.slice(1)} (${opposite}) ou acima: executa na hora, como taker.`
+					: `Venda no preço d${bookName.slice(1)} (${opposite}) ou abaixo: executa na hora, como taker.`
+			);
 		}
 		const dist = Math.abs(price / ref - 1);
 		if (dist > 0.1) warnings.push(`Preço ${pct(dist)} distante do preço atual.`);

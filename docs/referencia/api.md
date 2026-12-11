@@ -44,7 +44,8 @@ Todas as rotas estão em `server/routes.js`. Do lado da página, as funções co
 | `GET /trading/status` | `tradingStatus` (`services/trading.js`) | — | — | — |
 | `POST /trading/mode` | `setTradingMode` | — | — | — |
 | `GET /trading/ticket/:asset` | `buildTicketContext` | — | — | `exchangeInfo` 10 min |
-| `POST /trading/order/test` | `testOrder` | — | — | — |
+| `POST /trading/order/test` | `testOrder` | `postTestOrder` | OrderTicket | — |
+| `POST /trading/order` | `placeOrder` | `postOrder` | OrderTicket | — |
 
 ## Detalhes
 
@@ -76,6 +77,8 @@ Ver [negociacao.md](../funcionalidades/negociacao.md). Todas passam por `localDa
 - `POST /trading/mode` corpo `{ enabled: boolean }`. Ligar testa a chave (`GET /api/v3/account`, exige `canTrade`). Resposta: o status.
 - `GET /trading/ticket/:asset` (modo ligado) → `{ env, symbol, status, baseAsset, quoteAsset, orderTypes, filters, price, canTrade, balances }`, com os dados do ambiente de negociação (testnet).
 - `POST /trading/order/test` (modo ligado) corpo `{ symbol, side, type, quantity?, quoteOrderQty?, price?, stopPrice?, clientOrderId? }` (formato validado por `normalizeOrderInput`) → `{ ok, env, order, commission, orderCounts }`. Não cria ordem.
+- `POST /trading/order` (modo ligado) mesmo corpo, com `clientOrderId` **obrigatório** (`app-…`) → `{ ok, env, order, reconciled, orderCounts }`, onde `order` é a resposta FULL da Binance (`status`, `orderId`, `executedQty`, `cummulativeQuoteQty`, `fills`). **Cria a ordem.** Nunca reenvia: em resultado desconhecido, consulta por `origClientOrderId` (`reconciled: true` se achar) ou responde `502` com `kind: "unknown"`.
+- A resposta de `GET /trading/ticket/:asset` também traz `bestBid` e `bestAsk` (`bookTicker`).
 
 ### `GET /raw`
 JSON cru de `/api/v3/account` (saldos, permissões…). Não é usada pela página.

@@ -5,6 +5,7 @@
     <span class="ot-env" id="ot-env">TESTNET</span>
     <strong class="ot-symbol" id="ot-symbol">--</strong>
     <span class="ot-price" id="ot-price" title="Último preço no ambiente de negociação">--</span>
+    <span class="ot-book" id="ot-book" title="Melhores ofertas do livro: compra (bid) e venda (ask)"></span>
     <span class="ot-balances" id="ot-balances"></span>
     <span class="ot-spacer"></span>
     <button type="button" class="ghost ot-icon-btn" id="ot-refresh" title="Buscar de novo preço, saldos e filtros do par" aria-label="Atualizar boleta">↻</button>
@@ -55,11 +56,24 @@
     </div>
 
     <div class="ot-actions">
-      <button type="submit" class="primary" id="ot-validate" disabled>Validar (ordem de teste)</button>
+      <button type="button" class="ghost" id="ot-validate" disabled title="Ordem de teste da Binance: valida sem mandar ao livro">Validar</button>
+      <button type="submit" class="ot-send buy" id="ot-send" disabled>Comprar</button>
     </div>
 
     <p class="ot-summary" id="ot-summary"></p>
+
+    <!-- confirmação antes de enviar: qualquer mudança nos campos fecha o painel -->
+    <div class="ot-confirm" id="ot-confirm" hidden>
+      <p class="ot-confirm-title" id="ot-confirm-title"></p>
+      <ul class="ot-messages" id="ot-confirm-warnings"></ul>
+      <div class="ot-confirm-actions">
+        <button type="button" class="ot-send buy" id="ot-confirm-yes">Confirmar</button>
+        <button type="button" class="ghost" id="ot-confirm-no">Voltar</button>
+      </div>
+    </div>
+
     <ul class="ot-messages" id="ot-messages"></ul>
-    <p class="ot-note">Validar usa a ordem de teste da Binance: nada vai para o livro. O envio de ordens chega na próxima fase.</p>
+    <ul class="ot-messages" id="ot-result" aria-live="polite"></ul>
+    <p class="ot-note">Enviar pede confirmação e cria a ordem de verdade no ambiente indicado no selo. "Validar" só testa (nada vai para o livro).</p>
   </form>
 </section>

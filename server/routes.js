@@ -16,7 +16,7 @@ import { buildFearGreed } from "./services/fearGreed.js";
 import { buildMiningCost } from "./services/miningCost.js";
 import { clearAllCaches } from "./services/cacheReset.js";
 import { openLiveStream } from "./services/live.js";
-import { buildTicketContext, setTradingMode, testOrder, tradingStatus } from "./services/trading.js";
+import { buildTicketContext, placeOrder, setTradingMode, testOrder, tradingStatus } from "./services/trading.js";
 import { isAllowedHost, isAllowedOrigin, tokensMatch } from "./trading/guards.js";
 import { SESSION_TOKEN } from "./trading/state.js";
 import { PORT } from "./config.js";
@@ -110,6 +110,14 @@ export function registerRoutes(app) {
 		jsonBody,
 		express.json({ limit: "2kb" }),
 		handleTrading((req) => testOrder(req.body))
+	);
+	app.post(
+		"/trading/order",
+		localDashboardOnly,
+		tradingToken,
+		jsonBody,
+		express.json({ limit: "2kb" }),
+		handleTrading((req) => placeOrder(req.body))
 	);
 
 	// Chave da API da Binance (painel Configurações): status e troca (o secret nunca é devolvido)

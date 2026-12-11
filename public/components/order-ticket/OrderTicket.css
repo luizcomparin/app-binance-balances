@@ -185,3 +185,56 @@
   font-size: 11px;
   color: var(--muted);
 }
+
+.ot-book {
+  color: var(--muted);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+.ot-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.ot-send {
+  min-width: 140px;
+  color: #0a0e1d;
+}
+
+.ot-send.buy {
+  background: #52ffa8;
+}
+
+.ot-send.sell {
+  background: #ff5d73;
+}
+
+.ot-send:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.ot-confirm {
+  flex-basis: 100%;
+  border: 1px solid rgba(240, 185, 11, 0.6);
+  background: rgba(240, 185, 11, 0.08);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.ot-confirm[hidden] {
+  display: none;
+}
+
+.ot-confirm-title {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+
+.ot-confirm-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}

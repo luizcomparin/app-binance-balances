@@ -1,10 +1,12 @@
 // Boleta de compra e venda (só no modo Negociável): barra fixa embaixo da tela.
 // Acompanha a moeda aberta no gráfico de preço, busca no server os filtros, o preço e os saldos do
-// ambiente de negociação (hoje a testnet), arredonda/valida com orderFilters.js e manda a ORDEM DE TESTE
-// (nada vai para o livro). O envio de ordens reais é a fase N3 do plano (docs/backlog/negociacao-spot.md).
+// ambiente de negociação (hoje a testnet), arredonda/valida com orderFilters.js, testa ("Validar", ordem de
+// teste: nada vai para o livro) e ENVIA a ordem depois de uma confirmação. Plano: docs/backlog/negociacao-spot.md.
+// Segurança: um clientOrderId novo a cada confirmação, botões travados durante o envio, nada de reenvio
+// automático; com resultado desconhecido, o server consulta a ordem antes de responder.
 import { on, CHART_ASSET_CHANGED, TRADING_MODE_CHANGED } from "../../core/events.js";
 import { isTradingEnabled, refreshTradingStatus, tradingStatus, tradingToken } from "../../core/trading.js";
-import { fetchTradingTicket, postTestOrder } from "../../api/binance.js";
+import { fetchTradingTicket, postOrder, postTestOrder } from "../../api/binance.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { getChartAsset } from "../price-chart/PriceChartPanel.js";
 import { floorToStep, parseFilters, validateOrder } from "./orderFilters.js";
@@ -25,7 +27,26 @@ const ticket = {
   lastEdited: "qty", // "qty" | "total": qual dos dois campos manda no outro
   reqId: 0,
   result: null, // último validateOrder
+  pending: null, // ordem mostrada na confirmação
+  sending: false, // ordem (ou teste) em andamento: trava os botões
 };
+
+const STATUS_LABELS = {
+  NEW: "aberta no livro",
+  PARTIALLY_FILLED: "parcialmente executada",
+  FILLED: "executada",
+  CANCELED: "cancelada",
+  PENDING_CANCEL: "cancelando",
+  REJECTED: "rejeitada",
+  EXPIRED: "expirou sem executar",
+  EXPIRED_IN_MATCH: "expirou (prevenção de autonegociação)",
+};
+
+// identificador da ordem: "app-" + 16 caracteres aleatórios (o server só aceita esse formato)
+function newClientOrderId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return `app-${btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
 
 // aceita vírgula decimal ("0,5") e ignora espaços
 const readNumber = (id) => {
@@ -63,10 +84,13 @@ export function initOrderTicket() {
   root.querySelectorAll("[data-pct]").forEach((btn) => btn.addEventListener("click", () => applyPct(Number(btn.dataset.pct))));
   $("ot-refresh").addEventListener("click", () => loadTicket());
   $("ot-collapse").addEventListener("click", toggleCollapsed);
+  $("ot-validate").addEventListener("click", sendTestOrder);
   $("ot-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    sendTestOrder();
+    openConfirm();
   });
+  $("ot-confirm-yes").addEventListener("click", sendOrder);
+  $("ot-confirm-no").addEventListener("click", closeConfirm);
 
   renderTypeFields();
   onStatus(tradingStatus());
@@ -79,6 +103,7 @@ function onStatus(status) {
   root.hidden = !enabled;
   $("ot-env").textContent = ENV_BADGES[status.env] || String(status.env || "").toUpperCase();
   if (!enabled) {
+    closeConfirm();
     ticket.ctx = null;
     ticket.reqId++; // descarta respostas em andamento
     return;
@@ -89,11 +114,14 @@ function onStatus(status) {
   }
 }
 
-async function loadTicket({ resetPrice = false } = {}) {
+async function loadTicket({ resetPrice = false, silent = false } = {}) {
   const id = ++ticket.reqId;
   const asset = ticket.asset || DEFAULT_ASSET;
   $("ot-symbol").textContent = `${asset} / USDT`;
-  showMessages([{ kind: "info", text: "Carregando o par no ambiente de negociação..." }]);
+  if (!silent) {
+    showMessages([{ kind: "info", text: "Carregando o par no ambiente de negociação..." }]);
+    showResult([]);
+  }
   try {
     const ctx = await fetchTradingTicket(asset, tradingToken());
     if (id !== ticket.reqId) return;
@@ -108,7 +136,9 @@ async function loadTicket({ resetPrice = false } = {}) {
     ticket.ctx = null;
     ticket.result = null;
     renderHead();
+    closeConfirm();
     $("ot-validate").disabled = true;
+    $("ot-send").disabled = true;
     $("ot-summary").textContent = "";
     showMessages([{ kind: "error", text: err.message }]);
     if (err.status === 403) refreshTradingStatus(); // server reiniciou (voltou a Somente leitura) ou sessão nova
@@ -120,8 +150,10 @@ function renderHead() {
   $("ot-price").textContent = ctx ? `${formatPrice(ctx.price)} USDT` : "--";
   if (!ctx) {
     $("ot-balances").textContent = "";
+    $("ot-book").textContent = "";
     return;
   }
+  $("ot-book").textContent = ctx.bestBid && ctx.bestAsk ? `livro ${formatPrice(ctx.bestBid)} / ${formatPrice(ctx.bestAsk)}` : "";
   const base = ctx.balances[ctx.baseAsset] || { free: 0 };
   const quote = ctx.balances[ctx.quoteAsset] || { free: 0 };
   $("ot-symbol").textContent = `${ctx.baseAsset} / ${ctx.quoteAsset}`;
@@ -204,21 +236,27 @@ function currentInput() {
   };
 }
 
+// recalcula a validação; qualquer mudança nos campos fecha a confirmação (ela vale para a ordem que mostrava)
 function recompute() {
+  closeConfirm();
   const ctx = ticket.ctx;
+  renderSendButton();
   if (!ctx || !ticket.filters) {
-    $("ot-validate").disabled = true;
+    ticket.result = null;
+    renderButtons();
     return;
   }
   const input = currentInput();
   const touched = input.quantity || input.quoteQty;
   const r = validateOrder(input, ticket.filters, {
     refPrice: ctx.price,
+    bestBid: ctx.bestBid,
+    bestAsk: ctx.bestAsk,
     baseFree: ctx.balances[ctx.baseAsset]?.free ?? 0,
     quoteFree: ctx.balances[ctx.quoteAsset]?.free ?? 0,
   });
   ticket.result = r;
-  $("ot-validate").disabled = !r.order;
+  renderButtons();
   $("ot-summary").textContent = touched ? summaryText(input, r) : "";
   showMessages(
     touched
@@ -242,27 +280,111 @@ function summaryText(input, r) {
   return `${verb} ${qty} ${at}${stop}${total}${share}`;
 }
 
+// botões Validar/Enviar: só com ordem válida e nada em andamento (evita clique duplo)
+function renderButtons() {
+  const ok = Boolean(ticket.result?.order) && !ticket.sending;
+  $("ot-validate").disabled = !ok;
+  $("ot-send").disabled = !ok;
+  $("ot-confirm-yes").disabled = ticket.sending;
+}
+
+function renderSendButton() {
+  const base = ticket.ctx?.baseAsset || ticket.asset || "";
+  const buy = ticket.side === "BUY";
+  for (const id of ["ot-send", "ot-confirm-yes"]) {
+    const btn = $(id);
+    btn.classList.toggle("buy", buy);
+    btn.classList.toggle("sell", !buy);
+  }
+  $("ot-send").textContent = `${buy ? "Comprar" : "Vender"} ${base}`.trim();
+}
+
 async function sendTestOrder() {
   const r = ticket.result;
-  if (!r?.order || !ticket.ctx) return;
-  const btn = $("ot-validate");
-  btn.disabled = true; // evita clique duplo
-  showMessages([{ kind: "info", text: "Enviando a ordem de teste à Binance..." }]);
+  if (!r?.order || !ticket.ctx || ticket.sending) return;
+  ticket.sending = true;
+  renderButtons();
+  showResult([{ kind: "info", text: "Enviando a ordem de teste à Binance..." }]);
   try {
     const res = await postTestOrder({ symbol: ticket.ctx.symbol, ...r.order }, tradingToken());
     const c = res.commission?.standardCommissionForOrder;
     const feePct = (x) => `${(Number(x) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%`;
     const fee = c ? ` Taxa padrão: maker ${feePct(c.maker)}, taker ${feePct(c.taker)}.` : "";
-    showMessages([
-      { kind: "ok", text: `A Binance aceitou a ordem de teste (nada foi enviado ao livro).${fee}` },
-      ...r.warnings.map((text) => ({ kind: "warning", text })),
-    ]);
+    showResult([{ kind: "ok", text: `A Binance aceitou a ordem de teste (nada foi enviado ao livro).${fee}` }]);
   } catch (err) {
-    showMessages([{ kind: "error", text: err.message }]);
+    showResult([{ kind: "error", text: err.message }]);
     if (err.status === 403) refreshTradingStatus();
   } finally {
-    btn.disabled = !ticket.result?.order;
+    ticket.sending = false;
+    renderButtons();
   }
+}
+
+// ---- Envio de verdade: confirmação → POST /trading/order ----
+
+function openConfirm() {
+  const r = ticket.result;
+  if (!r?.order || !ticket.ctx || ticket.sending) return;
+  const env = ENV_BADGES[tradingStatus().env] || tradingStatus().env;
+  $("ot-confirm-title").textContent = `Confirmar no ambiente ${env}: ${summaryText(currentInput(), r)}?`;
+  const ul = $("ot-confirm-warnings");
+  ul.replaceChildren(...r.warnings.map((text) => li("warning", text)));
+  $("ot-confirm-yes").textContent = ticket.side === "BUY" ? "Confirmar compra" : "Confirmar venda";
+  ticket.pending = { symbol: ticket.ctx.symbol, ...r.order }; // a ordem exatamente como foi mostrada
+  $("ot-confirm").hidden = false;
+  $("ot-confirm-yes").focus();
+}
+
+function closeConfirm() {
+  const box = $("ot-confirm");
+  if (box) box.hidden = true;
+  ticket.pending = null;
+}
+
+async function sendOrder() {
+  const order = ticket.pending;
+  if (!order || ticket.sending) return;
+  ticket.sending = true;
+  renderButtons();
+  const clientOrderId = newClientOrderId(); // novo a cada confirmação
+  showResult([{ kind: "info", text: "Enviando a ordem à Binance..." }]);
+  try {
+    const res = await postOrder({ ...order, clientOrderId }, tradingToken());
+    closeConfirm();
+    showResult(orderResultMessages(res));
+    // a ordem foi feita: limpa quantidade/total (evita reenviar a mesma sem querer) e atualiza saldos
+    $("ot-qty").value = "";
+    $("ot-total").value = "";
+    ticket.sending = false;
+    await loadTicket({ silent: true });
+  } catch (err) {
+    closeConfirm();
+    const items = [{ kind: "error", text: err.message }];
+    if (err.kind === "unknown") {
+      items.push({ kind: "warning", text: `Identificador da ordem: ${clientOrderId}. Não envie de novo antes de conferir as ordens abertas.` });
+    }
+    showResult(items);
+    if (err.status === 403) refreshTradingStatus();
+  } finally {
+    ticket.sending = false;
+    renderButtons();
+  }
+}
+
+function orderResultMessages(res) {
+  const o = res.order || {};
+  const base = ticket.ctx?.baseAsset || "";
+  const status = STATUS_LABELS[o.status] || o.status;
+  const executed = Number(o.executedQty) || 0;
+  const avg = executed > 0 ? Number(o.cummulativeQuoteQty) / executed : null;
+  const verb = o.side === "SELL" ? "Venda" : "Compra";
+  // ex.: "Compra aberta no livro: 0,002 BTC. ID 123." · "Venda executada: 0,0003 BTC a preço médio 46.579,51 USDT (13,97 USDT). ID 124."
+  let text = `${verb} ${status}: ${formatQty(o.origQty)} ${base}`;
+  if (executed > 0 && o.status !== "FILLED") text += `; executado ${formatQty(executed)} ${base}`;
+  if (executed > 0) text += ` a preço médio ${formatPrice(avg)} USDT (${fmtUsdt(o.cummulativeQuoteQty)} USDT)`;
+  const items = [{ kind: "ok", text: `${text}. ID ${o.orderId}.` }];
+  if (res.reconciled) items.push({ kind: "warning", text: "A Binance não respondeu de primeira; a ordem foi encontrada na consulta seguinte." });
+  return items;
 }
 
 function toggleCollapsed() {
@@ -275,15 +397,19 @@ function toggleCollapsed() {
 }
 
 // mensagens com textContent (o texto pode vir da Binance)
+function li(kind, text) {
+  const el = document.createElement("li");
+  el.className = `is-${kind}`;
+  el.textContent = text;
+  return el;
+}
+
+// validação dos campos (refeita a cada digitação)
 function showMessages(items) {
-  const ul = $("ot-messages");
-  if (!ul) return;
-  ul.replaceChildren(
-    ...items.map(({ kind, text }) => {
-      const li = document.createElement("li");
-      li.className = `is-${kind}`;
-      li.textContent = text;
-      return li;
-    })
-  );
+  $("ot-messages")?.replaceChildren(...items.map(({ kind, text }) => li(kind, text)));
+}
+
+// resultado do último teste/envio (fica até a próxima ação)
+function showResult(items) {
+  $("ot-result")?.replaceChildren(...items.map(({ kind, text }) => li(kind, text)));
 }

@@ -68,8 +68,11 @@ test("classifyFailure: 4xx recusada; 5xx, -1007 e sem resposta = resultado desco
 test("binanceErrorMessage: traduz códigos conhecidos e mantém a mensagem original", () => {
 	const r = binanceErrorMessage('{"code":-2010,"msg":"Account has insufficient balance for requested action."}');
 	assert.equal(r.code, "-2010");
-	assert.match(r.message, /saldo insuficiente/);
+	assert.match(r.message, /^Saldo insuficiente/);
 	assert.match(r.message, /insufficient balance/);
+	assert.match(binanceErrorMessage('{"code":-2010,"msg":"Duplicate order sent."}').message, /^Ordem duplicada/);
+	assert.match(binanceErrorMessage('{"code":-2010,"msg":"Order would immediately match and take."}').message, /^Ordem só-maker/);
+	assert.match(binanceErrorMessage('{"code":-2010,"msg":"Something new"}').message, /^A Binance rejeitou a ordem\. \(Binance -2010: Something new\)/);
 	const unknown = binanceErrorMessage('{"code":-9999,"msg":"x"}');
 	assert.equal(unknown.message, "Binance -9999: x");
 	assert.equal(binanceErrorMessage("texto qualquer").code, null);

@@ -82,6 +82,9 @@ export const fetchTradingTicket = (asset, token) => tradingFetch(`/trading/ticke
 
 export const postTestOrder = (order, token) => tradingFetch("/trading/order/test", token, { method: "POST", body: order });
 
+// cria a ordem de verdade (order inclui clientOrderId, gerado pela boleta a cada confirmação)
+export const postOrder = (order, token) => tradingFetch("/trading/order", token, { method: "POST", body: order });
+
 // ---- "Limpar cache" do topo: apaga o cache do server (a página recarrega em seguida) ----
 export async function clearServerCache() {
   const res = await fetch("/cache/clear", {
