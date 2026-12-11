@@ -452,7 +452,7 @@ export function createTradingService({
 		requireEnabled();
 		const symbol = symbolOf(asset);
 		const expected = body?.expectedOrderIds;
-		if (!Array.isArray(expected) || !expected.length || !expected.every((id) => ORDER_ID.test(String(id)))) {
+		if (!Array.isArray(expected) || !expected.length || expected.length > 1000 || !expected.every((id) => ORDER_ID.test(String(id)))) {
 			throw new TradingError("Informe as ordens vistas na lista (expectedOrderIds).");
 		}
 		return exclusive(async () => {

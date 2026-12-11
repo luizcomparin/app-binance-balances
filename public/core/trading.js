@@ -58,7 +58,8 @@ export async function setTradingEnabled(enabled) {
 // Canal SSE aberto exatamente enquanto o modo está ligado
 function syncEvents() {
   if (!status.enabled) {
-    if (source || reopenTimer) closeEvents();
+    // modo desligado: zera tudo, inclusive o contador de falhas (ligar de novo tenta o canal do zero)
+    if (source || reopenTimer || eventsFailures) closeEvents();
     return;
   }
   if (!token || source || reopenTimer || eventsFailures >= EVENTS_MAX_FAILURES) return;

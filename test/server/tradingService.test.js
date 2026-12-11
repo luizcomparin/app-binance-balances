@@ -404,7 +404,8 @@ test("cancelAll: confere cada ordem cancelada; uma sem CANCELED = erro", async (
 test("cancelAll: sem a lista vista (expectedOrderIds) = erro, nada sai", async () => {
 	const b = fakeBinance({ "GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }] });
 	const { service } = makeService(b);
-	for (const body of [undefined, {}, { expectedOrderIds: [] }, { expectedOrderIds: ["1; DROP"] }, { expectedOrderIds: "1" }]) {
+	const tooMany = { expectedOrderIds: Array.from({ length: 1001 }, (_, i) => String(i + 1)) };
+	for (const body of [undefined, {}, { expectedOrderIds: [] }, { expectedOrderIds: ["1; DROP"] }, { expectedOrderIds: "1" }, tooMany]) {
 		await assert.rejects(service.cancelAll("BTC", body), /expectedOrderIds/, JSON.stringify(body));
 	}
 	assert.equal(b.writes().length, 0);

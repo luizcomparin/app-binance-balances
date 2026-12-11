@@ -31,6 +31,8 @@ import {
   newClientOrderId,
   TYPE_LABELS,
   ticketAssetFor,
+  pairNotices,
+  pairTradable,
 } from "./ticketText.js";
 
 const DEFAULT_ASSET = "BTC";
@@ -153,11 +155,23 @@ function onAccountEvent(ev) {
 // está lendo); (b) um botão de cancelar "armado" desarmar (redesenhar a lista o desarmaria entre os dois cliques).
 // A conferência que vale é a do server (revalida a ordem; "Cancelar todas" confere a lista vista).
 let refreshAfterConfirm = false;
+let refreshAfterAction = false;
+
+// fim de uma ação (validar, enviar, cancelar): faz a releitura que os eventos pediram durante ela
+function actionFinished() {
+  if (!refreshAfterAction) return;
+  refreshAfterAction = false;
+  scheduleRefresh();
+}
 function scheduleRefresh() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     refreshTimer = null;
-    if (!isTradingEnabled() || ticket.sending || ticket.cancelling) return; // a própria ação já recarrega ao terminar
+    if (!isTradingEnabled()) return;
+    if (ticket.sending || ticket.cancelling) {
+      refreshAfterAction = true; // recarrega quando a ação em andamento terminar (actionFinished)
+      return;
+    }
     if (ticket.pending) {
       refreshAfterConfirm = true;
       return;
@@ -225,6 +239,12 @@ async function loadTicket({ resetPrice = false, silent = false } = {}) {
     ticket.ctx = ctx;
     ticket.filters = parseFilters(ctx.filters);
     renderHead();
+    // recarga em segundo plano com a confirmação aberta: não recalcula (fecharia a confirmação que a pessoa está
+    // lendo); recalcula quando ela fechar
+    if (silent && ticket.pending) {
+      refreshAfterConfirm = true;
+      return;
+    }
     if (resetPrice || !readNumber("ot-price-input")) setPriceToMarket();
     showMessages([]);
     syncLinked();
@@ -256,12 +276,18 @@ function clearTicketContext() {
   showMessages([]);
 }
 
+// avisos do par: lista própria, que a validação dos campos não apaga
+function renderPairNotices() {
+  $("ot-pair-notices")?.replaceChildren(...pairNotices(ticket.ctx).map(({ kind, text }) => li(kind, text)));
+}
+
 function renderHead() {
   const ctx = ticket.ctx;
   $("ot-price").textContent = ctx ? `${formatPrice(ctx.price)} USDT` : "--";
   if (!ctx) {
     $("ot-balances").textContent = "";
     $("ot-book").textContent = "";
+    renderPairNotices();
     return;
   }
   $("ot-book").textContent = ctx.bestBid && ctx.bestAsk ? `livro ${formatPrice(ctx.bestBid)} / ${formatPrice(ctx.bestAsk)}` : "";
@@ -270,8 +296,7 @@ function renderHead() {
   $("ot-symbol").textContent = `${ctx.baseAsset} / ${ctx.quoteAsset}`;
   $("ot-balances").textContent = `Disponível: ${formatQty(base.free)} ${ctx.baseAsset} · ${fmtUsdt(quote.free)} ${ctx.quoteAsset}`;
   $("ot-qty-label").textContent = `Quantidade (${ctx.baseAsset})`;
-  if (ctx.symbolAllowed !== true) showMessages([{ kind: "error", text: `A conta de negociação não tem permissão para negociar ${ctx.symbol}: o server recusará as ordens.` }]);
-  else if (ctx.status !== "TRADING") showMessages([{ kind: "warning", text: `O par está com status ${ctx.status} no ambiente de negociação.` }]);
+  renderPairNotices();
 }
 
 function setPriceToMarket() {
@@ -397,7 +422,8 @@ function summaryText(input, r) {
 
 // botões Validar/Enviar: só com ordem válida e nada em andamento (evita clique duplo)
 function renderButtons() {
-  const ok = Boolean(ticket.result?.order) && !ticket.sending;
+  // par sem permissão ou fora de negociação: bloqueado já na boleta (o server também recusa)
+  const ok = Boolean(ticket.result?.order) && !ticket.sending && pairTradable(ticket.ctx);
   $("ot-validate").disabled = !ok;
   $("ot-send").disabled = !ok;
   $("ot-confirm-yes").disabled = ticket.sending;
@@ -432,6 +458,7 @@ async function sendTestOrder() {
   } finally {
     ticket.sending = false;
     renderButtons();
+    actionFinished();
   }
 }
 
@@ -493,10 +520,12 @@ async function sendOrder() {
     }
     showResult(items);
     if (err.status === 403) refreshTradingStatus();
+    refreshAfterAction = true; // saldos/boleta podem ter mudado (ex.: resultado desconhecido): relê ao terminar
   } finally {
     ticket.sending = false;
     renderButtons();
     loadOpenOrders(); // a lista (e o aviso de ordem travada) sempre reflete o que aconteceu
+    actionFinished();
   }
 }
 
@@ -643,6 +672,7 @@ function disarm(btn) {
 function setCancelling(on) {
   ticket.cancelling = on;
   document.querySelectorAll("#order-ticket .ot-cancel, #ot-cancel-all").forEach((b) => (b.disabled = on));
+  if (!on) actionFinished();
 }
 
 async function cancelOne(symbol, orderId) {

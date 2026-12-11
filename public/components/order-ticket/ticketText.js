@@ -160,3 +160,18 @@ export function ticketAssetFor(chartAsset) {
   if (!/^[A-Z0-9]{1,20}$/.test(a) || a === "USDT") return null;
   return a;
 }
+
+/**
+ * Avisos do PAR na boleta (ficam visíveis enquanto o par estiver aberto; a validação dos campos não os apaga):
+ * conta sem permissão para o par = erro; par fora de negociação = erro. Devolve [{ kind, text }].
+ */
+export function pairNotices(ctx) {
+  if (!ctx) return [];
+  const notices = [];
+  if (ctx.symbolAllowed !== true) notices.push({ kind: "error", text: `A conta de negociação não tem permissão para negociar ${ctx.symbol}: as ordens estão bloqueadas.` });
+  if (ctx.status !== "TRADING") notices.push({ kind: "error", text: `O par ${ctx.symbol} não está negociando agora (status ${ctx.status}): as ordens estão bloqueadas.` });
+  return notices;
+}
+
+/** A boleta pode mandar ordens para este par? (as mesmas condições de pairNotices; o server confere de novo) */
+export const pairTradable = (ctx) => Boolean(ctx) && ctx.symbolAllowed === true && ctx.status === "TRADING";

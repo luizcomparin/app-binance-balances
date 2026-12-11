@@ -92,3 +92,17 @@ test("ticketAssetFor: moedas do gráfico que formam par com USDT; USDT (USDT/BRL
   assert.equal(ticketAssetFor("eth"), "ETH");
   for (const bad of ["USDT", "", null, undefined, "BTC/USDT", "A".repeat(21)]) assert.equal(ticketAssetFor(bad), null, String(bad));
 });
+
+test("pairNotices / pairTradable: par sem permissão ou fora de negociação bloqueia a boleta, com aviso que fica", async () => {
+  const { pairNotices, pairTradable } = await import("../../public/components/order-ticket/ticketText.js");
+  const ok = { symbol: "BTCUSDT", symbolAllowed: true, status: "TRADING" };
+  assert.deepEqual(pairNotices(ok), []);
+  assert.equal(pairTradable(ok), true);
+  assert.match(pairNotices({ ...ok, symbolAllowed: false })[0].text, /não tem permissão para negociar BTCUSDT/);
+  assert.equal(pairTradable({ ...ok, symbolAllowed: false }), false);
+  assert.match(pairNotices({ ...ok, status: "BREAK" })[0].text, /status BREAK/);
+  assert.equal(pairTradable({ ...ok, status: "BREAK" }), false);
+  assert.equal(pairTradable({ ...ok, symbolAllowed: undefined }), false); // campo faltando não libera
+  assert.equal(pairTradable(null), false);
+  assert.deepEqual(pairNotices(null), []);
+});

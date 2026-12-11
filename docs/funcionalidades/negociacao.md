@@ -40,6 +40,9 @@ storage: []
 - **Barra fixa na margem inferior** (`position: sticky; bottom: 0`).
   - É o último slot de `.app` em `AppShell.html`, então gruda no fundo da janela durante a rolagem e não cobre o fim da página.
   - Só aparece com o modo ligado. Pode ser recolhida (▾/▴), o que esconde também a lista de ordens.
+- **Avisos do par** (`#ot-pair-notices`, `pairNotices`):
+  - a conta sem permissão para o par, ou o par fora de negociação, mostra um erro que **fica** enquanto o par estiver aberto, sem ser apagado pela validação dos campos;
+  - Validar e Enviar ficam bloqueados (`pairTradable`), e o server também recusa.
 - **Moeda do gráfico sem par em USDT** (o gráfico USDT/BRL, aberto também por BRL; `ticketAssetFor`): a boleta continua no par anterior e avisa.
 - **Ao trocar de moeda, a boleta do par anterior é descartada na hora** (`clearTicketContext`): sem validação, sem confirmação e com Comprar/Vender desabilitados até a boleta do par novo carregar. Nunca há uma ordem do par antigo com o cabeçalho já no novo. A mensagem de resultado usa o par da ordem enviada.
 - **Acompanha a moeda do gráfico de preço:** `openPriceChart` emite `CHART_ASSET_CHANGED`, e `getChartAsset()` dá a moeda inicial. Busca `GET /trading/ticket/<MOEDA>` (par `MOEDA/USDT` no ambiente de negociação). Mostra o selo do ambiente (**TESTNET**), o último preço, o livro (melhor compra / melhor venda) e o saldo disponível da conta de negociação.
@@ -78,6 +81,9 @@ storage: []
   - A página manda os IDs das ordens que você viu (`expectedOrderIds`). O server confere que são **exatamente** as abertas agora e, se a lista mudou (ordem nova, executada…), recusa com 409, **sem cancelar nada**.
 - A lista é buscada ao ligar o modo **mesmo que a boleta falhe**, para as ordens sempre aparecerem para cancelar. Ela distingue "carregando", "indisponível (erro)" e "nenhuma ordem".
 - **Eventos da conta não atrapalham uma ação em curso:** a releitura que eles disparam espera a confirmação de ordem ser fechada e um botão de cancelar "armado" desarmar.
+  - Durante Validar, Enviar ou Cancelar, a releitura fica para o fim da ação (`actionFinished`).
+  - Uma recarga que chega com a confirmação aberta não recalcula a boleta até ela fechar.
+- O corpo do "Cancelar todas" aceita até 16 kb, o que cobre as 200 ordens abertas por par permitidas pela Binance. A lista tem teto de 1.000 IDs. Erros ao ler o corpo nas rotas de negociação respondem em JSON, nunca com a página HTML do Express.
 - **Cancelar** (uma) e **Cancelar todas** (só aparece com ordens) pedem **dois cliques**.
   - O primeiro "arma" o botão ("Confirmar?" / "Confirmar: cancelar N?"), que desarma sozinho em 4 s.
   - Durante o cancelamento, todos os botões de cancelar ficam travados.
@@ -101,7 +107,7 @@ storage: []
 - **Reconexão sem perder nada:** a cada (re)inscrição o server manda `resync`, e a página recarrega tudo (eventos do intervalo não chegam). Evento com formato inesperado vira `invalid`: recarrega e mostra um aviso na atividade.
 - **Canal recusado pelo server** (`core/trading.js`):
   - a página relê o status e reabre o canal com espera crescente (2 s, 4 s…);
-  - depois de **3 falhas seguidas**, para e mostra "sem tempo real da conta" com o motivo. Nunca fica num laço reabrindo.
+  - depois de **3 falhas seguidas**, para e mostra "sem tempo real da conta" com o motivo. Nunca fica num laço reabrindo. Desligar e ligar o modo zera o contador e tenta de novo.
 - **Falha ao ler o status** não é tratada como "Somente leitura": o interruptor mantém o **último estado conhecido** com um contorno tracejado vermelho e o erro no `title`.
 - A **conta principal** (Acumulação) continua com o *polling* do [tempo real](tempo-real.md): a chave dela é só leitura, por decisão.
 

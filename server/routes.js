@@ -102,7 +102,15 @@ export function registerRoutes(app) {
 	// a pessoa conferiu a ordem travada (resultado desconhecido / resposta que não confere) e libera novas ordens
 	app.post("/trading/unresolved/ack", ...tradingWrite("1kb"), handleTrading((req) => acknowledgeUnresolved(req.body)));
 	app.get("/trading/open-orders/:asset", localDashboardOnly, tradingToken, validAsset, handleTrading((req) => listOpenOrders(req.asset)));
-	app.delete("/trading/open-orders/:asset", ...tradingWrite("1kb"), validAsset, handleTrading((req) => cancelAllOrders(req.asset, req.body)));
+	// corpo com os ids vistos: até 200 ordens abertas por par (MAX_NUM_ORDERS da Binance) × ~25 bytes cabem com folga
+	app.delete("/trading/open-orders/:asset", ...tradingWrite("16kb"), validAsset, handleTrading((req) => cancelAllOrders(req.asset, req.body)));
+	// erro ao ler o corpo (JSON inválido, grande demais...) nas rotas de negociação: resposta JSON com o motivo, nunca a
+	// página HTML padrão do Express
+	app.use("/trading", (err, req, res, next) => {
+		if (res.headersSent) return next(err);
+		const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+		res.status(status).json({ error: `Requisição inválida: ${err?.message || err}`, kind: "local" });
+	});
 	// tempo real da conta de negociação (SSE): status do user data stream e eventos (só disparam releituras)
 	app.get("/trading/events", localDashboardOnly, tradingTokenFromQuery, (req, res) => {
 		try {
