@@ -12,6 +12,9 @@ const ICONS = {
   channel: `<path d="M4 16 9.2 10.8M12.8 7.2 16 4M12 24l3.2-3.2M18.8 17.2 24 12"/>${dot(11, 9)}${dot(17, 19)}`,
   fib: `<path d="M4 6h20M4 12h20M4 17h20M4 23h13.5"/>${dot(20, 23)}`,
   measure: `<path d="M4.5 18.5 18.5 4.5l5 5-14 14zM9 14l2 2M12 11l3 3M15 8l2 2"/>`,
+  // posições: alvo, entrada e stop (com a letra L ou S entre eles)
+  long: `<path d="M4 5h20M4 23h20M4 14h5M19 14h5M12 10v8h4"/>${dot(4, 14)}`,
+  short: `<path d="M4 5h20M4 23h20M4 14h5M19 14h5M16.5 10.8c-.4-.6-1.2-.9-2.2-.9-1.4 0-2.3.6-2.3 1.6 0 2.4 4.7 1.4 4.7 3.9 0 1.1-1 1.8-2.5 1.8-1.1 0-2-.4-2.4-1.1"/>${dot(4, 14)}`,
 };
 
 const UNDO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';

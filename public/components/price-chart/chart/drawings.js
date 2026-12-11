@@ -1,6 +1,7 @@
 // Ferramentas de desenho no gráfico: linha de tendência, raio, linha horizontal, retângulo, canal paralelo,
-// retração de Fibonacci e medição de preço (a mesma régua do Shift + clique, mas durável: fica salva como os outros desenhos).
-//   - com uma ferramenta escolhida, cada clique marca um ponto (horizontal: 1, canal: 3, demais: 2);
+// retração de Fibonacci, medição de preço (a mesma régua do Shift + clique, mas durável: fica salva como os outros
+// desenhos) e posição comprada/vendida (long/short: entrada, alvo e stop, em position.js).
+//   - com uma ferramenta escolhida, cada clique marca um ponto (horizontal e posições: 1, canal: 3, demais: 2);
 //     terminado o desenho, a ferramenta volta ao cursor (igual ao TradingView);
 //   - clicar num desenho seleciona; arrastar move (pelo corpo) ou edita (pelas bolinhas);
 //   - o olho da barra exibe/oculta todos (salvo no navegador; escolher uma ferramenta volta a exibir);
@@ -23,6 +24,7 @@ import { hlineTextBox, paintHline } from "./horizontalLine.js";
 import { paintRect, rectShape } from "./rectangle.js";
 import { paintTrend, trendSegment } from "./trendLine.js"; // também pinta o raio
 import { measureLines, paintMeasure } from "./measureTool.js";
+import { clampPositionPrices, paintPosition, positionLabels, positionOutcome, positionShape, positionStats, validPositionPrices } from "./position.js";
 import { createUndoHistory } from "./undoHistory.js";
 
 const COLOR = "#2962ff";
@@ -35,8 +37,10 @@ const PASTE_NUDGE = 20; // ...então é afastada em passos deste tamanho
 const STORAGE_KEY = "price-chart-drawings";
 const VISIBLE_KEY = "price-chart-drawings-visible"; // olho da barra: "0" = desenhos ocultos
 
-// handles: [ponto do tempo, ponto do preço, deslocado pelo canal?]
+// handles: [ponto do tempo, ponto do preço, deslocado pelo canal?, eixo que a bolinha edita ("t" | "p"; sem = os dois)]
 // null no tempo ou no preço = bolinha no meio da aresta (entre os pontos 0 e 1), que só mexe no outro eixo
+// posições: pontos [entrada, alvo, stop]; bolinhas na entrada (tempo e preço), no alvo e no stop (só preço) e no fim (só tempo)
+const POSITION_HANDLES = [[0, 0], [0, 1, false, "p"], [0, 2, false, "p"], [1, 0, false, "t"]];
 export const TOOLS = {
   trend: { label: "Linha de tendência", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
   ray: { label: "Raio", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
@@ -50,7 +54,16 @@ export const TOOLS = {
   channel: { label: "Canal paralelo", clicks: 3, stored: 2, handles: [[0, 0], [1, 1], [0, 0, true], [1, 1, true]] },
   fib: { label: "Retração de Fibonacci", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
   measure: { label: "Medição de preço", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
+  long: { label: "Posição comprada (long)", clicks: 1, stored: 3, handles: POSITION_HANDLES },
+  short: { label: "Posição vendida (short)", clicks: 1, stored: 3, handles: POSITION_HANDLES },
 };
+
+const isPosition = (type) => type === "long" || type === "short";
+
+// o que cada bolinha edita: { t: ponto do tempo | null, p: ponto do preço | null }
+function handleEdits([t, p, , axis]) {
+  return { t: axis === "p" ? null : t, p: axis === "t" ? null : p };
+}
 
 // ---------------------------------------------------------------------------
 // geometria (px)
@@ -98,6 +111,7 @@ function validDrawing(d) {
   const tool = d && TOOLS[d.type];
   if (!tool || !Array.isArray(d.points) || d.points.length !== tool.stored) return false;
   if (!d.points.every((p) => Number.isFinite(p?.ms) && Number.isFinite(p?.price))) return false;
+  if (isPosition(d.type)) return d.points[1].ms > d.points[0].ms && validPositionPrices(...d.points.map((p) => p.price), d.type);
   return d.type !== "channel" || Number.isFinite(d.dp);
 }
 
@@ -311,6 +325,12 @@ export function createDrawings(chart, handlers) {
         const style = styleOf(d);
         return { ...rectShape(a, b, pane.width, style), style, width: pane.width };
       }
+      case "long":
+      case "short": {
+        const yStop = getSeries().priceToCoordinate(d.points[2].price);
+        if (yStop === null) return null;
+        return { ...positionShape(a.x, b.x, a.y, b.y, yStop), style: styleOf(d) };
+      }
       case "measure": {
         const poly = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
         return { segs: poly.map((p, i) => [p, poly[(i + 1) % 4]]), poly };
@@ -412,6 +432,15 @@ export function createDrawings(chart, handlers) {
           ctx.strokeStyle = COLOR; // bolinhas
         } else if (d.type === "hline") {
           paintHline(scope, g.y, g.width, g.style);
+          ctx.strokeStyle = COLOR; // bolinhas
+        } else if (isPosition(d.type)) {
+          const [entry, target, stop] = d.points.map((p) => p.price);
+          const stats = positionStats(entry, target, stop, g.style);
+          const outcome = positionOutcome(getPoints(), { startMs: d.points[0].ms, endMs: d.points[1].ms, entry, target, stop }, d.type);
+          const format = getSeries().priceFormatter();
+          const labels = positionLabels(stats, outcome, entry, d.type, g.style, (v) => format.format(v));
+          const active = d === preview || d.id === selected || d.id === hovered;
+          paintPosition(scope, g, g.style, labels, g.style.labels === "always" || active);
           ctx.strokeStyle = COLOR; // bolinhas
         }
         if (d === preview || d.id === selected || d.id === hovered) {
@@ -663,6 +692,9 @@ export function createDrawings(chart, handlers) {
     if (d.type === "channel") {
       d.points = pts.slice(0, 2);
       setOffset(d, channelOffset(pts[0], pts[1], pts[2]));
+    } else if (isPosition(d.type)) {
+      d.points = newPosition(pts[0], d.type);
+      if (!d.points) return setTool(null);
     } else {
       d.points = pts;
     }
@@ -672,6 +704,24 @@ export function createDrawings(chart, handlers) {
     select(d.id);
     save();
     setTool(null);
+  }
+
+  // posição nova a partir da entrada: alvo e stop a 1/10 da altura do gráfico e largura de 1/6 da largura (no mínimo
+  // 40 px e 10 velas), como o TradingView; sem coordenada (ou preço que daria zero), 5% acima e abaixo
+  function newPosition(entry, side) {
+    const pane = chart.paneSize(0);
+    const at = toXY(entry.ms, entry.price);
+    if (!pane || !at) return null;
+    const dy = Math.max(40, pane.height / 10);
+    const priceAt = (y) => getSeries().coordinateToPrice(y);
+    let [up, down] = [priceAt(at.y - dy), priceAt(at.y + dy)];
+    if (!(up > entry.price)) up = entry.price * 1.05;
+    if (!(down > 0 && down < entry.price)) down = entry.price * 0.95;
+    const logical = ts().coordinateToLogical(at.x + Math.max(40, pane.width / 6));
+    const startIdx = msToIdx(entry.ms);
+    const endIdx = Math.max(startIdx + 10, logical === null ? startIdx + 10 : Math.round(logical));
+    const [target, stop] = side === "long" ? [up, down] : [down, up];
+    return [{ ...entry }, { ms: idxToMs(endIdx), price: target }, { ms: entry.ms, price: stop }];
   }
 
   // cliques: marcar pontos (com ferramenta) ou tirar a seleção (clique fora dos desenhos)
@@ -755,13 +805,15 @@ export function createDrawings(chart, handlers) {
     const d = drag.d;
     drag.moved = true;
     if (drag.handle >= 0) {
-      const [t, p, isShifted] = TOOLS[d.type].handles[drag.handle];
-      if (isShifted) {
-        setOffset(d, channelOffset(d.points[0], d.points[1], { ms: d.points[t].ms, price }));
+      const handle = TOOLS[d.type].handles[drag.handle];
+      const { t, p } = handleEdits(handle);
+      if (handle[2]) {
+        setOffset(d, channelOffset(d.points[0], d.points[1], { ms: d.points[handle[0]].ms, price }));
       } else {
         if (t !== null) d.points[t].ms = idxToMs(Math.round(logical));
         if (p !== null) d.points[p].price = price;
       }
+      if (isPosition(d.type)) fixPosition(d, p);
     } else if (drag.startIdx !== null && drag.startPrice !== null) {
       // corpo: desloca todos os pontos em velas inteiras e no preço (na escala log, em proporção)
       const di = Math.round(logical - drag.startIdx);
@@ -770,6 +822,17 @@ export function createDrawings(chart, handlers) {
     }
     redraw();
   });
+
+  // posição depois de editar uma bolinha: preços na ordem do lado (edited = ponto cujo preço mudou), o stop no
+  // mesmo instante da entrada e o fim pelo menos 1 vela depois do início
+  function fixPosition(d, edited) {
+    const prices = clampPositionPrices({ entry: d.points[0].price, target: d.points[1].price, stop: d.points[2].price }, d.type, edited);
+    d.points[0].price = prices.entry;
+    d.points[1].price = prices.target;
+    d.points[2].price = prices.stop;
+    d.points[2].ms = d.points[0].ms;
+    if (msToIdx(d.points[1].ms) < msToIdx(d.points[0].ms) + 1) d.points[1].ms = idxToMs(msToIdx(d.points[0].ms) + 1);
+  }
 
   window.addEventListener("pointerup", () => {
     if (!drag) return;
@@ -789,7 +852,7 @@ export function createDrawings(chart, handlers) {
     const id = hit?.d.id ?? null;
     container.classList.toggle("is-draw-hover", id !== null);
     // bolinha do meio de uma aresta: seta de redimensionar no eixo que ela mexe
-    const [t, p] = hit && hit.handle >= 0 ? TOOLS[hit.d.type].handles[hit.handle] : [];
+    const { t, p } = hit && hit.handle >= 0 ? handleEdits(TOOLS[hit.d.type].handles[hit.handle]) : {};
     container.classList.toggle("is-draw-resize-ns", !!hit && hit.handle >= 0 && t === null);
     container.classList.toggle("is-draw-resize-ew", !!hit && hit.handle >= 0 && p === null);
     if (id !== hovered) {

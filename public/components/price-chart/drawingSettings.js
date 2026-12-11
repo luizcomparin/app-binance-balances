@@ -33,6 +33,8 @@ function fieldsHtml(fields, style) {
     color: (f) => row(f, build.color(f.k, f.title), " ds-color"),
     range: (f) => build.range(f.k, f.label),
     select: (f) => row(f, build.select(f.k, f.options, f.title)),
+    num: (f) =>
+      row(f, `<input type="number" data-k="${f.k}" min="${f.min}" max="${f.max}" step="${f.step}" value="${style[f.k]}" title="${f.title}" />`),
     text: (f) =>
       row(f, `<input type="text" data-k="${f.k}" data-live maxlength="${f.max}" value="${escapeHtml(style[f.k])}" title="${f.title}" placeholder="Sem texto" autocomplete="off" />`, " ds-text"),
   };

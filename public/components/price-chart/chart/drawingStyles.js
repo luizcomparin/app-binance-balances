@@ -8,15 +8,42 @@
 //     { kind: "check" | "color" | "range", k, label, title }
 //     { kind: "text", k, label, title, max }           texto livre (o desenho muda a cada tecla)
 //     { kind: "select", k, label, title, options: [[valor, texto]] }
+//     { kind: "num", k, label, title, min, max, step }  número (a normalização limita)
 import { CHANNEL_DEFAULT, CHANNEL_WIDTHS, normalizeChannelStyle } from "./channel.js";
 import { HLINE_DEFAULT, HLINE_FONT_SIZES, HLINE_TEXT_MAX, HLINE_WIDTHS, normalizeHlineStyle } from "./horizontalLine.js";
 import { MEASURE_DEFAULT, MEASURE_FONT_SIZES, normalizeMeasureStyle } from "./measureTool.js";
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
+import { POSITION_ACCOUNT_MAX, POSITION_DEFAULT, POSITION_FONT_SIZES, POSITION_QTY_DECIMALS, normalizePositionStyle } from "./position.js";
 import { RECT_DEFAULT, RECT_FONT_SIZES, RECT_TEXT_MAX, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
 import { RAY_DEFAULT, TREND_DEFAULT, TREND_WIDTHS, normalizeRayStyle, normalizeTrendStyle } from "./trendLine.js";
 
 const LINE_STYLES = [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted", "Pontilhado"]];
 const px = (w) => [w, `${String(w).replace(".", ",")} px`];
+
+// posição comprada e vendida: mesmos campos (cada uma tem os seus estilos salvos)
+const positionStyle = () => ({
+  defaults: POSITION_DEFAULT,
+  normalize: normalizePositionStyle,
+  fields: [
+    { kind: "section", label: "Conta e risco" },
+    { kind: "num", k: "accountSize", label: "Tamanho da conta", title: "Saldo da conta, na moeda de cotação do par (ex.: USDT)", min: 0, max: POSITION_ACCOUNT_MAX, step: "any" },
+    { kind: "select", k: "riskMode", label: "Risco em", title: "Risco em % da conta ou em valor", options: [["percent", "% da conta"], ["amount", "Valor"]] },
+    { kind: "num", k: "risk", label: "Risco", title: "Quanto se perde se o stop for atingido (% da conta ou valor, conforme \"Risco em\")", min: 0, max: POSITION_ACCOUNT_MAX, step: "any" },
+    { kind: "select", k: "qtyDecimals", label: "Casas da quantidade", title: "Casas decimais da quantidade (arredondada para baixo)", options: POSITION_QTY_DECIMALS.map((n) => [n, String(n)]) },
+    { kind: "section", label: "Cores" },
+    { kind: "color", k: "profitColor", label: "Alvo", title: "Cor da zona de lucro (alvo)" },
+    { kind: "color", k: "stopColor", label: "Stop", title: "Cor da zona de prejuízo (stop)" },
+    { kind: "range", k: "fillOpacity", label: "Opacidade do fundo" },
+    { kind: "color", k: "lineColor", label: "Linha de entrada", title: "Cor da linha do preço de entrada" },
+    { kind: "section", label: "Etiquetas" },
+    { kind: "select", k: "labels", label: "Mostrar", title: "Quando as etiquetas aparecem", options: [["always", "Sempre"], ["hover", "Com o mouse em cima ou selecionada"]] },
+    { kind: "check", k: "showTarget", label: "Alvo", title: "Variação até o alvo (valor e %) e o valor ganho" },
+    { kind: "check", k: "showCenter", label: "Resultado e risco/retorno", title: "Resultado do trade, quantidade e risco/retorno" },
+    { kind: "check", k: "showStop", label: "Stop", title: "Variação até o stop (valor e %) e o valor perdido" },
+    { kind: "color", k: "textColor", label: "Cor do texto", title: "Cor do texto das etiquetas" },
+    { kind: "select", k: "fontSize", label: "Tamanho", title: "Tamanho do texto das etiquetas", options: POSITION_FONT_SIZES.map(px) },
+  ],
+});
 
 export const DRAWING_STYLES = {
   measure: {
@@ -144,6 +171,8 @@ export const DRAWING_STYLES = {
       { kind: "select", k: "textVAlign", label: "Vertical", title: "Alinhamento vertical do texto dentro do retângulo", options: [["top", "Em cima"], ["middle", "No meio"], ["bottom", "Embaixo"]] },
     ],
   },
+  long: positionStyle(),
+  short: positionStyle(),
 };
 
 export const isConfigurable = (type) => Object.hasOwn(DRAWING_STYLES, type);
