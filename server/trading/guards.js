@@ -165,6 +165,7 @@ export function tokensMatch(expected, received) {
  */
 export function classifyFailure(status, bodyText = "") {
 	if (!status) return "unknown"; // sem resposta HTTP (rede, timeout local)
+	if (status === 408) return "unknown"; // timeout do backend da Binance: o resultado é desconhecido, com ou sem -1007
 	if (String(bodyText).includes("-1007")) return "unknown";
 	if (status >= 500) return "unknown";
 	return "rejected";

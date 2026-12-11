@@ -93,6 +93,11 @@ export function createTradingService({
 			if (getContext().env === "real") await checkRealAccount(account);
 		} catch (err) {
 			lastBlockingRequest = Math.max(lastBlockingRequest, mine);
+			// a conferência falhou: se o modo já estava ligado (outra aba), ele DESLIGA (a chave/conta não passou agora)
+			if (isEnabled()) {
+				setEnabled(false);
+				err.message = `${err.message} O modo Negociável foi desligado.`;
+			}
 			throw err;
 		}
 		if (lastBlockingRequest > mine) {
@@ -503,7 +508,12 @@ export function createTradingService({
 						{ status: 502, kind: "unknown" }
 					);
 				}
-				return { ok: true, env: getContext().env, canceled: null, reconciled: true };
+				// não sobrou nenhuma aberta, mas sem a resposta não dá para saber se foram SÓ as da tela (uma ordem criada no
+				// intervalo também teria sido cancelada): isso não passa como "ok"
+				throw new TradingError(
+					"A Binance não confirmou o cancelamento. Não há mais ordens abertas no par, mas não dá para saber se só as da tela foram canceladas: confira o histórico de ordens.",
+					{ status: 502, kind: "unknown" }
+				);
 			}
 			if (!Array.isArray(res)) throw new TradingError("Resposta inválida da Binance ao cancelamento.", { status: 502, kind: "unknown" });
 			// ordens simples voltam com status CANCELED; listas (OCO...) com listOrderStatus ALL_DONE
@@ -528,7 +538,7 @@ export function createTradingService({
 					{ status: 502, kind: "unknown" }
 				);
 			}
-			return { ok: true, env: getContext().env, canceled: res.length, reconciled: false };
+			return { ok: true, env: getContext().env, canceled: canceledIds.length, reconciled: false }; // pernas de OCO contam uma a uma
 		});
 	}
 

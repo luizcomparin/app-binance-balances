@@ -54,6 +54,7 @@ async function initAccountSwitch() {
     const active = btn.dataset.account === current;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", String(active));
+    btn.disabled = !active; // até /accounts dizer se a outra conta está disponível
     btn.addEventListener("click", () => {
       if (btn.dataset.account === viewAccount()) return;
       try {

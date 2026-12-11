@@ -121,16 +121,26 @@ test("resposta 200 ilegível numa escrita: desconhecido (nunca parece sucesso)",
 	await assert.rejects(c.request("GET", "/api/v3/account"), (e) => e.kind === "rejected");
 });
 
-test("-1021 (relógio): ressincroniza e repete UMA vez; na segunda, desiste", async () => {
+test("-1021 numa LEITURA: ressincroniza e repete UMA vez; na segunda, desiste", async () => {
 	const c = makeClient(() => json({ code: -1021, msg: "Timestamp outside recvWindow" }, 400));
-	await assert.rejects(c.request("POST", "/api/v3/order", ORDER), (e) => e.kind === "rejected" && e.binanceCode === "-1021");
+	await assert.rejects(c.request("GET", "/api/v3/account"), (e) => e.kind === "rejected" && e.binanceCode === "-1021");
 	assert.equal(c.fetchImpl.business().length, 2);
+	const ok = makeClient((u, o, n) => (n === 1 ? json({ code: -1021, msg: "x" }, 400) : json({ balances: [] })));
+	assert.deepEqual(await ok.request("GET", "/api/v3/account"), { balances: [] });
+	assert.equal(ok.fetchImpl.business().length, 2);
 });
 
-test("-1021 seguido de sucesso: a ordem sai uma vez só", async () => {
+test("-1021 numa ESCRITA: ressincroniza o relógio mas NÃO reenvia a ordem (recusada, a pessoa tenta de novo)", async () => {
 	const c = makeClient((u, o, n) => (n === 1 ? json({ code: -1021, msg: "x" }, 400) : json({ orderId: 7 })));
-	assert.deepEqual(await c.request("POST", "/api/v3/order", ORDER), { orderId: 7 });
-	assert.equal(c.fetchImpl.business().length, 2);
+	await assert.rejects(c.request("POST", "/api/v3/order", ORDER), (e) => e.kind === "rejected" && e.binanceCode === "-1021" && /nada foi feito/.test(e.message));
+	assert.equal(c.fetchImpl.business().length, 1, "a ordem saiu uma única vez");
+	assert.equal(c.fetchImpl.calls.filter((x) => x.url.pathname === "/api/v3/time").length, 2, "o relógio foi ressincronizado");
+});
+
+test("HTTP 408 (timeout do backend) numa escrita: desconhecido, mesmo sem -1007 no corpo", async () => {
+	const c = makeClient(() => new Response("<html>timeout</html>", { status: 408 }));
+	await assert.rejects(c.request("POST", "/api/v3/order", ORDER), (e) => e.kind === "unknown");
+	assert.equal(c.fetchImpl.business().length, 1);
 });
 
 test("recusa da Binance (4xx): rejected com código e mensagem em PT-BR, sem repetir", async () => {

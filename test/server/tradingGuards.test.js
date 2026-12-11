@@ -248,3 +248,8 @@ test("isAllowedHost / isAllowedOrigin na porta 80: aceita sem a porta (o navegad
 	assert.ok(!isAllowedOrigin("http://localhost", 3000));
 	assert.ok(!isAllowedOrigin("http://evil.com", 80));
 });
+
+test("classifyFailure: HTTP 408 é desconhecido, com ou sem -1007", () => {
+	assert.equal(classifyFailure(408, "<html>timeout</html>"), "unknown");
+	assert.equal(classifyFailure(408, ""), "unknown");
+});

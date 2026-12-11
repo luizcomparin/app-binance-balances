@@ -393,7 +393,7 @@ test("cancelAll: confere cada ordem cancelada; uma sem CANCELED = erro", async (
 			{ symbol: p.symbol, orderListId: 3, listOrderStatus: "ALL_DONE", orderReports: [{ orderId: 7 }, { orderId: 8 }] },
 		],
 	});
-	assert.equal((await makeService(b).service.cancelAll("BTC", { expectedOrderIds: ["1", "7", "8"] })).canceled, 2);
+	assert.equal((await makeService(b).service.cancelAll("BTC", { expectedOrderIds: ["1", "7", "8"] })).canceled, 3); // pernas da OCO contam uma a uma
 	const noReports = fakeBinance({
 		"GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 1 }],
 		"DELETE /api/v3/openOrders": (p) => [{ symbol: p.symbol, orderListId: 3, listOrderStatus: "ALL_DONE" }],
@@ -440,13 +440,13 @@ test("cancelAll sem ordens abertas (-2011): erro claro, nada mais sai", async ()
 	assert.equal(b.writes().length, 1);
 });
 
-test("cancelAll com resultado desconhecido: consulta; nenhuma aberta = ok; sobrou alguma = erro", async () => {
+test("cancelAll com resultado desconhecido: sem a resposta não há 'ok' (não dá para saber se foram só as da tela); sobrou alguma = erro", async () => {
 	const okList = openBefore([1], []);
 	const ok = fakeBinance({
 		"GET /api/v3/openOrders": okList.get,
 		"DELETE /api/v3/openOrders": () => (okList.markDeleted(), Promise.reject(unknownError())),
 	});
-	assert.equal((await makeService(ok).service.cancelAll("BTC", ALL)).reconciled, true);
+	await assert.rejects(makeService(ok).service.cancelAll("BTC", ALL), (e) => e.kind === "unknown" && /não dá para saber se só as da tela/.test(e.message));
 	const leftList = openBefore([1], [1]);
 	const left = fakeBinance({
 		"GET /api/v3/openOrders": leftList.get,
@@ -841,4 +841,12 @@ test("cancelOrder de ordem comum (orderListId -1): ok", async () => {
 	const b = fakeBinance({ "DELETE /api/v3/order": (p) => ({ symbol: p.symbol, orderId: Number(p.orderId), orderListId: -1, status: "CANCELED", origClientOrderId: "app-abc12345" }) });
 	const r = await makeService(b).service.cancelOrder({ symbol: "BTCUSDT", orderId: "5" });
 	assert.equal(r.order.orderId, "5");
+});
+
+test("'ligar' com a conferência falhando quando o modo JÁ estava ligado: desliga (e diz isso)", async () => {
+	const b = fakeBinance();
+	const { service, isOn } = makeService(b, { enabled: true, env: "real" });
+	b.state.restrictions.enableWithdrawals = true; // a chave ganhou permissão de saque no site
+	await assert.rejects(service.setMode({ enabled: true }), (e) => /saque/.test(e.message) && /foi desligado/.test(e.message));
+	assert.equal(isOn(), false);
 });

@@ -127,10 +127,12 @@ export function createTradingClient({
 			}
 		}
 
-		// -1021 (timestamp fora da janela): a Binance recusou com certeza, então ressincronizar e repetir UMA vez é seguro
+		// -1021 (timestamp fora da janela): a Binance recusou. Ressincroniza o relógio; LEITURA repete uma vez sozinha,
+		// ESCRITA nunca é reenviada automaticamente (regra: nada de reenviar ordem sem consultar) — a pessoa tenta de novo
 		if (signed && !retried && String(text).includes("-1021")) {
 			await syncTime(ctx);
-			return send(ctx, method, pathname, params, signed, true);
+			if (!writes) return send(ctx, method, pathname, params, signed, true);
+			throw new TradingError("O relógio estava fora de sincronia com a Binance e a operação foi recusada (nada foi feito). O relógio foi corrigido: tente de novo.", { status: 409, kind: "rejected", code: "-1021", clientOrderId });
 		}
 		const kind = classifyFailure(res.status, text ?? "");
 		const { code, message } = binanceErrorMessage(text ?? "");
