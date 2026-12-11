@@ -17,7 +17,7 @@ Todas as rotas estão em `server/routes.js`. Do lado da página, as funções co
 
 ## Conta exibida (`?account=`)
 
-Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**). O *middleware* `accountScope` roda a requisição no escopo dessa conta: as rotas de dados de conta (`/balances`, `/positions`, `/orders`, `/executed-orders`, `/order-history`, `/trade-history`, `/raw`, `/avg-buy-prices`, `/live`) mostram a conta escolhida. A página manda a conta em toda chamada GET (`apiFetch`). Trade indisponível = **409** `{ error, code: "ACCOUNT_UNAVAILABLE" }` com o motivo. Ver [contas](../funcionalidades/contas.md).
+Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**). O *middleware* `accountScope` roda a requisição no escopo dessa conta: as rotas de dados de conta (`/balances`, `/positions`, `/orders`, `/executed-orders`, `/order-history`, `/trade-history`, `/raw`, `/avg-buy-prices`, `/live`) mostram a conta escolhida. A página manda a conta em toda chamada GET (`apiFetch`). Trade indisponível = **409** `{ error, code: "ACCOUNT_UNAVAILABLE" }` com o motivo; conta desconhecida internamente = **400** `ACCOUNT_INVALID`. Ver [contas](../funcionalidades/contas.md).
 
 ## Resumo
 
@@ -54,6 +54,7 @@ Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**)
 | `DELETE /trading/order` | `cancelOrder` | `cancelTradingOrder` | OrderTicket | — |
 | `GET /trading/open-orders/:asset` | `listOpenOrders` | `fetchTradingOpenOrders` | OrderTicket | — |
 | `DELETE /trading/open-orders/:asset` | `cancelAllOrders` | `cancelAllTradingOrders` | OrderTicket | — |
+| `POST /trading/unresolved/ack` | `acknowledgeUnresolved` | `ackUnresolvedOrder` | OrderTicket ("Já conferi") | — |
 | `GET /trading/events` (SSE) | `openTradingEvents` | — (`EventSource` em `core/trading.js`) | core/trading.js → `TRADING_STREAM_CHANGED`, `TRADING_ACCOUNT_EVENT` | — |
 
 ## Detalhes
@@ -95,6 +96,7 @@ Ver [negociacao.md](../funcionalidades/negociacao.md). Todas passam por `localDa
 - `DELETE /trading/order` (modo ligado) corpo `{ symbol, orderId }` → `{ ok, env, order, reconciled }`. Confere par, `orderId` e status `CANCELED`.
 - `DELETE /trading/open-orders/:asset` (modo ligado) corpo `{}` → `{ ok, env, canceled, reconciled }`. Confere cada item. Sem ordens → 409.
 - `GET /trading/events?token=…` (SSE, modo ligado, senão 403): eventos `stream` (`{ status, error }` do *user data stream*) e `account` (evento lido: `execution` | `balances` | `balanceUpdate` | `listStatus` | `resync` | `invalid`). O token vai na URL porque o `EventSource` não manda cabeçalhos (`tradingTokenFromQuery`). Desligar o modo encerra o canal.
+- `POST /trading/unresolved/ack` (modo ligado) corpo `{ clientOrderId }` da ordem travada → status. Sem trava ou com outro id = 409. Ver [negociacao](../funcionalidades/negociacao.md#ordens-abertas-e-cancelamento-ot-orders-na-boleta).
 - `GET /trading/status` também traz `userStream` (`{ status, error }`), `maxOrderUsdt` e `unresolved` (`{ symbol, clientOrderId, reason }` ou `null`). `GET /trading/ticket/:asset` também traz `maxOrderUsdt`.
 - A resposta de `GET /trading/ticket/:asset` também traz `bestBid` e `bestAsk` (`bookTicker`).
 

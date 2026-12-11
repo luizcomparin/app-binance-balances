@@ -86,7 +86,11 @@
       <span class="ot-spacer"></span>
       <button type="button" class="ghost ot-cancel-all" id="ot-cancel-all" hidden title="Cancela TODAS as ordens abertas deste par na conta de negociação, inclusive as feitas fora do app (pede um segundo clique)">Cancelar todas</button>
     </div>
-    <p class="ot-unresolved" id="ot-unresolved" hidden></p>
+    <!-- ordem travada (resultado desconhecido / resposta que não confere): texto + "Já conferi" (dois cliques) -->
+    <div class="ot-unresolved" id="ot-unresolved" hidden>
+      <span id="ot-unresolved-text"></span>
+      <button type="button" class="ghost ot-cancel" id="ot-unresolved-ack" title="Libera novas ordens. Use só depois de conferir a ordem (pede um segundo clique).">Já conferi</button>
+    </div>
     <div class="ot-orders-scroll">
       <table class="ot-orders-table">
         <tbody id="ot-orders-body"></tbody>

@@ -136,7 +136,8 @@ async function onSubmit(e) {
 }
 
 /** Liga o painel e devolve se já há chave configurada (sem chave, já abre o painel) */
-export async function initSettings() {
+// openIfMissing: abre o modal sozinho quando a chave da conta principal falta (só faz sentido vendo a principal)
+export async function initSettings({ openIfMissing = true } = {}) {
   $("settings-btn")?.addEventListener("click", () => openSettings());
   $("settings-close")?.addEventListener("click", closeSettings);
   $("settings-form")?.addEventListener("submit", onSubmit);
@@ -165,6 +166,6 @@ export async function initSettings() {
   } catch {
     renderStatus(null);
   }
-  if (!configured) openSettings();
+  if (!configured && openIfMissing) openSettings();
   return configured;
 }

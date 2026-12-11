@@ -194,7 +194,7 @@ test("resposta que não confere (outro clientOrderId): erro 'unknown' e trava no
 	const { service } = makeService(b);
 	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.kind === "unknown" && /não confere com a ordem enviada \(identificador\)/.test(e.message));
 	assert.equal(service.status().unresolved.clientOrderId, "app-test0001");
-	await assert.rejects(service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0009" }), (e) => e.status === 409 && /resultado desconhecido/.test(e.message));
+	await assert.rejects(service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0009" }), (e) => e.status === 409 && /ordem travada.*Já conferi/.test(e.message));
 	assert.equal(b.writes().length, 1, "a segunda ordem não pode sair");
 });
 
@@ -494,4 +494,70 @@ test("par sem permissionSets (dado faltando): erro, sem escrita", async () => {
 	const { service } = makeService(b);
 	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.status === 502 && /permissionSets/.test(e.message));
 	assert.equal(b.writes().length, 0);
+});
+
+// ---------- trava: só sai com certeza ou com a confirmação da pessoa ----------
+
+test("resposta que não confere: a trava NÃO sai com a consulta (a ordem existe mas é outra); só com 'Já conferi'", async () => {
+	let stored = null;
+	const b = fakeBinance({
+		"POST /api/v3/order": (p) => {
+			stored = { symbol: p.symbol, orderId: 5, clientOrderId: p.newClientOrderId, side: p.side, type: p.type, origQty: "0.009", price: p.price, status: "NEW" };
+			return stored;
+		},
+		"GET /api/v3/order": () => stored,
+	});
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(LIMIT_BUY), /não confere com a ordem enviada \(quantidade\)/);
+	// a página recarrega a lista logo depois do erro: a consulta encontra a ordem (divergente) e a trava FICA
+	await service.openOrders("BTC");
+	assert.equal(service.status().unresolved.needsAck, true);
+	await assert.rejects(service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0030" }), (e) => e.status === 409 && /Já conferi/.test(e.message));
+	assert.equal(b.writes().length, 1);
+	// confirmação com outro id: recusada; com o id certo: libera
+	assert.throws(() => service.acknowledgeUnresolved({ clientOrderId: "app-outra01" }), /Identificador diferente/);
+	assert.ok(service.status().unresolved);
+	service.acknowledgeUnresolved({ clientOrderId: "app-test0001" });
+	assert.equal(service.status().unresolved, null);
+	b.handlers["POST /api/v3/order"] = fakeBinance().handlers["POST /api/v3/order"]; // agora a Binance responde certo
+	await service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0031" });
+	assert.equal(b.writes().length, 2);
+});
+
+test("resultado desconhecido: a consulta que acha a ordem IGUAL à enviada libera; achando outra, passa a exigir confirmação", async () => {
+	let stored = null;
+	let tweak = (o) => o;
+	const b = fakeBinance({
+		"POST /api/v3/order": (p) => {
+			stored = { symbol: p.symbol, orderId: 9, clientOrderId: p.newClientOrderId, side: p.side, type: p.type, origQty: p.quantity, price: p.price, status: "NEW" };
+			throw unknownError();
+		},
+		"GET /api/v3/order": () => {
+			throw binanceError(-1003, "Too many requests"); // a reconciliação imediata falha: trava sem confirmação
+		},
+	});
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.kind === "unknown");
+	assert.equal(service.status().unresolved.needsAck, false);
+	// depois, a consulta encontra a ordem exatamente como enviada: libera sozinha
+	b.handlers["GET /api/v3/order"] = () => tweak(stored);
+	await service.openOrders("BTC");
+	assert.equal(service.status().unresolved, null);
+
+	// de novo, mas a ordem encontrada tem outro preço: vira trava com confirmação
+	b.handlers["GET /api/v3/order"] = () => {
+		throw binanceError(-1003, "Too many requests");
+	};
+	await assert.rejects(service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0040" }), (e) => e.kind === "unknown");
+	tweak = (o) => ({ ...o, price: "1.00" });
+	b.handlers["GET /api/v3/order"] = () => tweak(stored);
+	await service.openOrders("BTC");
+	assert.equal(service.status().unresolved.needsAck, true);
+	assert.match(service.status().unresolved.reason, /existe, mas não confere \(preço\)/);
+});
+
+test("acknowledgeUnresolved: sem trava ou com o modo desligado = erro", async () => {
+	const b = fakeBinance();
+	assert.throws(() => makeService(b).service.acknowledgeUnresolved({ clientOrderId: "app-x1y2z3" }), /Não há ordem travada/);
+	assert.throws(() => makeService(b, { enabled: false }).service.acknowledgeUnresolved({ clientOrderId: "app-x1y2z3" }), /Somente leitura/);
 });

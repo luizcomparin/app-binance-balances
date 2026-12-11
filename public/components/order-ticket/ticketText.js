@@ -75,7 +75,7 @@ export function describeOpenOrder(o, base) {
 /** Texto do aviso de ordem com resultado desconhecido (status.unresolved / openOrders.unresolved). */
 export function describeUnresolved(u) {
   if (!u) return "";
-  return `Ordem ${u.clientOrderId} (${u.symbol}) com resultado desconhecido: ${u.reason}. Novas ordens ficam travadas até ela ser esclarecida. Use ↻ para conferir.`;
+  return `Ordem ${u.clientOrderId} (${u.symbol}) travada: ${u.reason}. Novas ordens ficam travadas até ela ser esclarecida.`;
 }
 
 const REJECT_REASONS = {
@@ -130,4 +130,23 @@ export function describeStreamStatus(s) {
     default:
       return { kind: "warning", text: "sem tempo real da conta", title: "Tempo real da conta desligado. Use ↻ para atualizar." };
   }
+}
+
+/**
+ * Moeda do "Cancelar todas": SEMPRE a do par da lista que está na tela (nunca a moeda nova do gráfico enquanto a
+ * lista dela não carregou). Lista vazia, par inválido ou ordem de outro par na lista = erro.
+ */
+export function cancelAllTarget({ symbol, orders }) {
+  if (typeof symbol !== "string" || !/^[A-Z0-9]{1,20}USDT$/.test(symbol)) throw new Error("A lista de ordens não está carregada: use ↻ e tente de novo.");
+  if (!Array.isArray(orders) || !orders.length) throw new Error("Não há ordens abertas na lista para cancelar.");
+  if (orders.some((o) => o?.symbol !== symbol)) throw new Error("A lista mistura ordens de pares diferentes: use ↻ e tente de novo.");
+  return symbol.slice(0, -"USDT".length);
+}
+
+/** Texto do aviso de ordem travada (status.unresolved / openOrders.unresolved). */
+export function describeUnresolvedAction(u) {
+  if (!u) return null;
+  return u.needsAck
+    ? "Confira a ordem nas ordens abertas/histórico (ou no site da Binance) e clique em \"Já conferi\" para liberar novas ordens."
+    : "O app ainda tenta confirmar sozinho (use ↻). Se você já conferiu, pode liberar com \"Já conferi\".";
 }

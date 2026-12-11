@@ -344,3 +344,9 @@
   background: #ff5d73;
   color: #fff;
 }
+
+.ot-unresolved:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

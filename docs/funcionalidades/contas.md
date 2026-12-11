@@ -23,6 +23,7 @@ Primeira parte do [plano de subcontas](../backlog/subcontas.md). A negociação 
   - a conta indisponível fica desabilitada, com o motivo no `title`;
   - se a conta escolhida estiver indisponível, o botão dela fica vermelho e os painéis mostram o erro do server (409 `ACCOUNT_UNAVAILABLE` com o motivo). Nada é trocado sozinho.
 - **Configurações** (chave da Binance) continuam sendo da **conta principal**, qualquer que seja a conta exibida.
+- **Boot:** vendo a principal sem a chave dela, as Configurações abrem e a carga para (como antes). Vendo a **Trade**, a carga não depende da chave da principal: o modal não abre sozinho, e os painéis mostram o que o server responder (409 com o motivo, se a Trade estiver indisponível).
 
 ## Como funciona
 

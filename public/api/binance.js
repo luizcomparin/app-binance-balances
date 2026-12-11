@@ -94,6 +94,9 @@ export const fetchTradingOpenOrders = (asset, token) => tradingFetch(`/trading/o
 
 // cancela UMA ordem ({ symbol, orderId }) / TODAS as ordens abertas do par
 export const cancelTradingOrder = (order, token) => tradingFetch("/trading/order", token, { method: "DELETE", body: order });
+// a pessoa conferiu a ordem travada (resultado desconhecido / resposta que não confere): libera novas ordens
+export const ackUnresolvedOrder = (clientOrderId, token) => tradingFetch("/trading/unresolved/ack", token, { method: "POST", body: { clientOrderId } });
+
 export const cancelAllTradingOrders = (asset, token) =>
   tradingFetch(`/trading/open-orders/${encodeURIComponent(asset)}`, token, { method: "DELETE", body: {} });
 

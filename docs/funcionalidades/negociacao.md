@@ -2,7 +2,7 @@
 titulo: Negociação Spot (modo Negociável, boleta, ordens e cancelamento)
 resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Somente leitura"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas, de proteções nas rotas locais e de uma revalidação no server; se algo sair do padrão, erro em vez de seguir.
 arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, public/core/trading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/ticketText.js]
-rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order, DELETE /trading/order, GET /trading/open-orders/:asset, DELETE /trading/open-orders/:asset, GET /trading/events]
+rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order, DELETE /trading/order, GET /trading/open-orders/:asset, DELETE /trading/open-orders/:asset, GET /trading/events, POST /trading/unresolved/ack]
 eventos: [TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED]
 storage: []
 ---
@@ -70,11 +70,15 @@ storage: []
 - Lista as ordens abertas **do par na conta de negociação** (`GET /trading/open-orders/<MOEDA>`), mais nova primeiro. Cada linha traz lado, tipo, preço (e disparo), quantidade (e executado), total e origem ("app" se o `clientOrderId` começa com `app-`, senão "fora do app").
 - As tabelas do resto do app mostram a **conta principal** (chave de leitura), não a de negociação.
 - Recarrega ao abrir a boleta, ao trocar de moeda, depois de enviar e de cancelar, e no ↻.
+- **Ao trocar de moeda, a lista do par anterior sai da tela na hora.** O título mostra "(carregando…)" até chegar a do par novo, que é buscada mesmo que a boleta falhe.
+- **"Cancelar todas" age só sobre o par da lista que está na tela** (`cancelAllTarget`). Lista não carregada, vazia ou com ordem de outro par = erro, sem cancelar nada.
 - **Cancelar** (uma) e **Cancelar todas** (só aparece com ordens) pedem **dois cliques**.
   - O primeiro "arma" o botão ("Confirmar?" / "Confirmar: cancelar N?"), que desarma sozinho em 4 s.
   - Durante o cancelamento, todos os botões de cancelar ficam travados.
   - "Cancelar todas" também cancela ordens feitas fora do app nesse par (o `title` avisa).
-- **Ordem com resultado desconhecido:** um aviso vermelho (`#ot-unresolved`) mostra o identificador e o motivo. Enquanto ele existir, o server **recusa novas ordens** (409). O ↻ da lista consulta a ordem de novo e libera quando ela for esclarecida.
+- **Ordem travada:** um aviso vermelho (`#ot-unresolved`) mostra o identificador, o motivo e o que fazer (`describeUnresolvedAction`), com o botão **"Já conferi"** (dois cliques, `POST /trading/unresolved/ack`). Enquanto o aviso existir, o server **recusa novas ordens** (409).
+  - **Resultado desconhecido** (sem confirmação): o ↻ da lista consulta de novo. Ela **só sai sozinha com certeza**: a ordem encontrada é **exatamente** a enviada, ou a Binance confirma, passados 10 s, que ela não existe.
+  - **Resposta que não confere** com o que foi enviado, ou ordem encontrada diferente da enviada: **só sai com "Já conferi"**, para a ordem do aviso.
 - As mensagens usam `textContent`, porque o texto pode vir da Binance.
 
 ### Tempo real da conta de negociação (N5)
@@ -168,7 +172,9 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
   - **Valor fora do passo do par é recusado**, não arredondado. Par fora de USDT é recusado.
   - **Resposta conferida:** par, `clientOrderId`, lado, tipo, `orderId`, quantidade e preço têm de bater com o enviado. Se não baterem, erro `unknown` e trava.
   - **Nunca reenvia.** Resultado desconhecido → consulta por `origClientOrderId` (3× com 1 s). Se encontrar: `reconciled: true`. Se não: erro e **trava** (`unresolved`).
-  - Com trava, novas ordens dão 409. Ela sai quando uma consulta posterior encontra a ordem, ou confirma (`-2013`) que ela não existe depois de 10 s. A consulta é feita ao listar as ordens abertas e antes de cada nova ordem.
+  - Com trava, novas ordens dão 409.
+  - Trava **sem confirmação** (`needsAck: false`): sai quando uma consulta posterior encontra a ordem **igual à enviada** (`orderMismatches`), ou confirma (`-2013`) que ela não existe depois de 10 s. Se a ordem encontrada for diferente, a trava passa a exigir confirmação. A consulta é feita ao listar as ordens abertas e antes de cada nova ordem.
+  - Trava de **resposta que não confere** (`needsAck: true`): nunca sai sozinha. Só sai com `acknowledgeUnresolved` (`POST /trading/unresolved/ack` com o `clientOrderId` da ordem travada; outro id = 409).
   - **Cancelamento** confere par, `orderId` e status `CANCELED`. A ordem devolvida usa o `origClientOrderId`, porque o `clientOrderId` da resposta é o do pedido de cancelamento.
   - **Cancelar todas** confere cada item (`CANCELED`, ou `ALL_DONE` em listas). Sem ordens (`-2011`) = erro claro. Resultado desconhecido → consulta as abertas: nenhuma = ok, alguma = erro.
   - Dados estranhos da Binance (preço inválido, saldos ilegíveis, `exchangeInfo` de outro par, ordens de outro par na lista) = erro.

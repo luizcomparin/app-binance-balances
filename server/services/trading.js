@@ -50,6 +50,7 @@ export const placeOrder = service.placeOrder;
 export const listOpenOrders = service.openOrders;
 export const cancelOrder = service.cancelOrder;
 export const cancelAllOrders = service.cancelAll;
+export const acknowledgeUnresolved = service.acknowledgeUnresolved;
 
 /** GET /trading/events: só com o modo ligado (senão 403, sem abrir o canal). */
 export function openTradingEvents(res) {

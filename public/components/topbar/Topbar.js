@@ -67,7 +67,13 @@ async function initAccountSwitch() {
   }
   for (const btn of buttons) {
     const info = accounts.find((a) => a.id === btn.dataset.account);
-    if (!info) throw new Error(`Conta ${btn.dataset.account} ausente na resposta de /accounts`);
+    if (!info) {
+      // resposta incompleta do server: o botão fica desabilitado com o motivo (nunca habilitado sem saber)
+      btn.disabled = btn.dataset.account !== current;
+      btn.classList.toggle("is-error", true);
+      btn.title = `Conta ${btn.dataset.account} ausente na resposta do server (/accounts).`;
+      continue;
+    }
     const active = info.id === current;
     btn.disabled = !info.available && !active;
     btn.classList.toggle("is-error", active && !info.available);

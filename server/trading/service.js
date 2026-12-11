@@ -42,7 +42,9 @@ export function createTradingService({
 	unresolvedGraceMs = 10000, // "não existe" só vale depois desse tempo (a Binance pode demorar a registrar)
 }) {
 	let busy = false;
-	let unresolved = null; // { symbol, clientOrderId, at, reason }
+	// ordem com resultado desconhecido: { symbol, clientOrderId, params (o que foi enviado), at, reason, needsAck }
+	// needsAck = só sai com a confirmação explícita da pessoa (acknowledgeUnresolved), nunca sozinha
+	let unresolved = null;
 
 	// ---- status e modo ----
 
@@ -55,7 +57,12 @@ export function createTradingService({
 			keyHint: hintOf(ctx.apiKey),
 			enabled: isEnabled(),
 			maxOrderUsdt: ctx.maxOrderUsdt ?? null,
-			unresolved: unresolved && { symbol: unresolved.symbol, clientOrderId: unresolved.clientOrderId, reason: unresolved.reason },
+			unresolved: unresolved && {
+				symbol: unresolved.symbol,
+				clientOrderId: unresolved.clientOrderId,
+				reason: unresolved.reason,
+				needsAck: unresolved.needsAck,
+			},
 			error: ctx.error,
 		};
 	}
@@ -262,8 +269,8 @@ export function createTradingService({
 		return problems;
 	}
 
-	function lock(symbol, clientOrderId, reason) {
-		unresolved = { symbol, clientOrderId, at: now(), reason };
+	function lock(params, reason, { needsAck }) {
+		unresolved = { symbol: params.symbol, clientOrderId: params.newClientOrderId, params, at: now(), reason, needsAck };
 	}
 
 	// Procura a ordem pelo clientOrderId: { found: ordem } | { missing: true } (-2013) | { failed: erro }
@@ -275,14 +282,33 @@ export function createTradingService({
 		}
 	}
 
-	/** Tenta esclarecer a ordem travada. Devolve true se não há mais trava. */
+	/**
+	 * Tenta esclarecer a ordem travada sozinho. Só libera quando há CERTEZA: a ordem encontrada é exatamente a
+	 * enviada, ou a Binance confirma (passado o prazo) que ela não existe. Ordem encontrada que não confere passa a
+	 * exigir a confirmação da pessoa. Devolve true se não há mais trava.
+	 */
 	async function resolveUnresolved() {
 		if (!unresolved) return true;
-		const { symbol, clientOrderId, at } = unresolved;
+		if (unresolved.needsAck) return false;
+		const { symbol, clientOrderId, params, at } = unresolved;
 		const r = await lookup(symbol, clientOrderId);
-		if (r.found && r.found.clientOrderId === clientOrderId) unresolved = null; // existe: aparece nas ordens/histórico
-		else if (r.missing && now() - at >= unresolvedGraceMs) unresolved = null; // confirmado que não existe
+		if (r.found) {
+			const problems = orderMismatches(r.found, params);
+			if (!problems.length) unresolved = null; // é a ordem enviada: aparece nas ordens/histórico
+			else unresolved = { ...unresolved, needsAck: true, reason: `a ordem existe, mas não confere (${problems.join(", ")})` };
+		} else if (r.missing && now() - at >= unresolvedGraceMs) unresolved = null; // confirmado que não existe
 		return !unresolved;
+	}
+
+	/** A pessoa conferiu a ordem travada (na Binance/na lista) e libera novas ordens. Só para a ordem travada atual. */
+	function acknowledgeUnresolved(body) {
+		requireEnabled();
+		if (!unresolved) throw new TradingError("Não há ordem travada para liberar.", { status: 409 });
+		if (String(body?.clientOrderId ?? "") !== unresolved.clientOrderId) {
+			throw new TradingError("Identificador diferente da ordem travada: recarregue a lista e confira de novo.", { status: 409 });
+		}
+		unresolved = null;
+		return status();
 	}
 
 	async function placeOrder(body) {
@@ -290,7 +316,9 @@ export function createTradingService({
 		return exclusive(async () => {
 			if (!(await resolveUnresolved())) {
 				throw new TradingError(
-					`Há uma ordem com resultado desconhecido (${unresolved.clientOrderId}). Confira as ordens abertas (↻ na lista) antes de enviar outra.`,
+					unresolved.needsAck
+						? `Há uma ordem travada (${unresolved.clientOrderId}: ${unresolved.reason}). Confira-a e clique em "Já conferi" no aviso da boleta antes de enviar outra.`
+						: `Há uma ordem com resultado desconhecido (${unresolved.clientOrderId}). Confira as ordens abertas (↻ na lista) antes de enviar outra.`,
 					{ status: 409, clientOrderId: unresolved.clientOrderId }
 				);
 			}
@@ -315,7 +343,7 @@ export function createTradingService({
 					else if (r.failed) break;
 				}
 				if (!order) {
-					lock(params.symbol, id, "sem confirmação da Binance");
+					lock(params, "sem confirmação da Binance", { needsAck: false });
 					throw new TradingError(
 						"A Binance não confirmou a ordem e ela não apareceu na consulta: talvez não tenha sido criada. Novas ordens ficam travadas até ela ser conferida (↻ na lista de ordens abertas).",
 						{ status: 502, kind: "unknown", clientOrderId: id }
@@ -325,9 +353,9 @@ export function createTradingService({
 			}
 			const problems = orderMismatches(order, params);
 			if (problems.length) {
-				lock(params.symbol, id, `resposta não confere (${problems.join(", ")})`);
+				lock(params, `resposta não confere (${problems.join(", ")})`, { needsAck: true });
 				throw new TradingError(
-					`A resposta da Binance não confere com a ordem enviada (${problems.join(", ")}). Novas ordens ficam travadas até você conferir as ordens abertas.`,
+					`A resposta da Binance não confere com a ordem enviada (${problems.join(", ")}). Novas ordens ficam travadas até você conferir a ordem e clicar em "Já conferi" no aviso da boleta.`,
 					{ status: 502, kind: "unknown", clientOrderId: id }
 				);
 			}
@@ -434,5 +462,5 @@ export function createTradingService({
 		});
 	}
 
-	return { status, setMode, requireEnabled, ticket, testOrder, placeOrder, openOrders, cancelOrder, cancelAll };
+	return { status, setMode, requireEnabled, ticket, testOrder, placeOrder, openOrders, cancelOrder, cancelAll, acknowledgeUnresolved };
 }

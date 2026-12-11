@@ -74,7 +74,7 @@ test("readCredentialsFor: Trade indisponível = 409 com o motivo (não usa a pri
 });
 
 test("readCredentialsFor: conta desconhecida = erro", () => {
-	assert.throws(() => readCredentialsFor("outra", { main: MAIN, trading: TRADING_REAL }), (e) => e.status === 400);
+	assert.throws(() => readCredentialsFor("outra", { main: MAIN, trading: TRADING_REAL }), (e) => e.status === 400 && e.code === "ACCOUNT_INVALID");
 });
 
 test("accountsStatus: disponibilidade e motivo de cada conta", async () => {

@@ -11,6 +11,7 @@ import {
   cancelAllTradingOrders,
   cancelTradingOrder,
   fetchTradingOpenOrders,
+  ackUnresolvedOrder,
   fetchTradingTicket,
   postOrder,
   postTestOrder,
@@ -24,6 +25,8 @@ import {
   describeOrderResult,
   describeStreamStatus,
   describeUnresolved,
+  describeUnresolvedAction,
+  cancelAllTarget,
   fmtUsdt,
   newClientOrderId,
   TYPE_LABELS,
@@ -46,6 +49,8 @@ const ticket = {
   sending: false, // ordem (ou teste) em andamento: trava os botões
   orders: [], // ordens abertas da conta de negociação no par
   ordersReq: 0,
+  ordersSymbol: null, // par da lista de ordens que está NA TELA (o "Cancelar todas" age só sobre ele)
+  ordersState: "idle", // "loading" | "loaded" | "error": a lista vazia só diz "nenhuma ordem" quando carregou
   cancelling: false, // cancelamento em andamento: trava os botões de cancelar
 };
 
@@ -72,7 +77,12 @@ export function initOrderTicket() {
   on(CHART_ASSET_CHANGED, (asset) => {
     if (asset === ticket.asset) return;
     ticket.asset = asset;
-    if (isTradingEnabled()) loadTicket({ resetPrice: true });
+    if (!isTradingEnabled()) return;
+    // a lista do par anterior sai da tela NA HORA (nada de "Cancelar todas" sobre um par que não se vê) e a do
+    // novo par é buscada independente da boleta (que pode falhar)
+    clearOrdersList();
+    loadTicket({ resetPrice: true });
+    loadOpenOrders();
   });
 
   root.querySelectorAll(".ot-side").forEach((btn) => btn.addEventListener("click", () => setSide(btn.dataset.side)));
@@ -102,6 +112,7 @@ export function initOrderTicket() {
   $("ot-confirm-no").addEventListener("click", closeConfirm);
   $("ot-orders-refresh").addEventListener("click", () => loadOpenOrders());
   $("ot-cancel-all").addEventListener("click", (e) => armThen(e.currentTarget, cancelAll));
+  $("ot-unresolved-ack").addEventListener("click", (e) => armThen(e.currentTarget, acknowledgeUnresolved));
   $("ot-orders-body").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-order-id]");
     if (btn) armThen(btn, () => cancelOne(btn.dataset.symbol, btn.dataset.orderId));
@@ -163,12 +174,9 @@ function onStatus(status) {
   if (!enabled) {
     closeConfirm();
     ticket.ctx = null;
-    ticket.orders = [];
     ticket.reqId++; // descarta respostas em andamento
-    ticket.ordersReq++;
-    renderOrders(); // nada de lista velha (nem botão de cancelar) se o modo voltar
+    clearOrdersList(); // nada de lista velha (nem botão de cancelar) se o modo voltar
     renderUnresolved(null);
-    showOrdersResult([]);
     return;
   }
   if (wasHidden) {
@@ -441,6 +449,16 @@ async function sendOrder() {
 
 // ---- Ordens abertas da conta de negociação no par e cancelamento ----
 
+// Tira a lista da tela (troca de par, modo desligado): descarta respostas em andamento
+function clearOrdersList() {
+  ticket.ordersReq++;
+  ticket.orders = [];
+  ticket.ordersSymbol = null;
+  ticket.ordersState = "loading";
+  renderOrders();
+  showOrdersResult([]);
+}
+
 async function loadOpenOrders() {
   if (!isTradingEnabled()) return;
   const id = ++ticket.ordersReq;
@@ -448,13 +466,17 @@ async function loadOpenOrders() {
   try {
     const r = await fetchTradingOpenOrders(asset, tradingToken());
     if (id !== ticket.ordersReq) return;
-    if (!Array.isArray(r?.orders)) throw new Error("Resposta do server sem a lista de ordens.");
+    if (!Array.isArray(r?.orders) || r.symbol !== `${asset}USDT`) throw new Error("Resposta do server sem a lista de ordens do par pedido.");
     ticket.orders = r.orders;
+    ticket.ordersSymbol = r.symbol;
+    ticket.ordersState = "loaded";
     renderOrders();
     renderUnresolved(r.unresolved);
   } catch (err) {
     if (id !== ticket.ordersReq) return;
     ticket.orders = [];
+    ticket.ordersSymbol = null;
+    ticket.ordersState = "error";
     renderOrders();
     showOrdersResult([{ kind: "error", text: `Não foi possível carregar as ordens abertas: ${err.message}` }]);
     if (err.status === 403) refreshTradingStatus();
@@ -462,10 +484,11 @@ async function loadOpenOrders() {
 }
 
 function renderOrders() {
-  const asset = ticket.asset || DEFAULT_ASSET;
+  const asset = ticket.ordersSymbol ? ticket.ordersSymbol.slice(0, -"USDT".length) : ticket.asset || DEFAULT_ASSET;
   const env = ENV_BADGES[tradingStatus().env] || tradingStatus().env || "";
   const n = ticket.orders.length;
-  $("ot-orders-title").textContent = `Ordens abertas · ${asset}/USDT · ${env}${n ? ` (${n})` : ""}`;
+  const loading = ticket.ordersState === "loading";
+  $("ot-orders-title").textContent = `Ordens abertas · ${asset}/USDT · ${env}${n ? ` (${n})` : ""}${loading ? " (carregando…)" : ""}`;
   $("ot-cancel-all").hidden = n === 0;
   disarm($("ot-cancel-all"));
   const body = $("ot-orders-body");
@@ -474,7 +497,12 @@ function renderOrders() {
     const td = document.createElement("td");
     td.colSpan = 7;
     td.className = "ot-orders-empty";
-    td.textContent = "Nenhuma ordem aberta neste par.";
+    td.textContent =
+      ticket.ordersState === "loaded"
+        ? "Nenhuma ordem aberta neste par."
+        : ticket.ordersState === "error"
+          ? "Lista indisponível (veja o erro abaixo). Use ↻."
+          : "Carregando as ordens abertas…";
     tr.append(td);
     body.replaceChildren(tr);
     return;
@@ -515,7 +543,25 @@ function renderOrders() {
 function renderUnresolved(u) {
   const el = $("ot-unresolved");
   el.hidden = !u;
-  el.textContent = describeUnresolved(u);
+  ticket.unresolvedId = u?.clientOrderId ?? null;
+  $("ot-unresolved-text").textContent = u ? `${describeUnresolved(u)} ${describeUnresolvedAction(u)}` : "";
+  disarm($("ot-unresolved-ack"));
+}
+
+// "Já conferi" (dois cliques): libera novas ordens para a ordem travada que está no aviso
+async function acknowledgeUnresolved() {
+  const id = ticket.unresolvedId;
+  if (!id) return;
+  try {
+    await ackUnresolvedOrder(id, tradingToken());
+    renderUnresolved(null);
+    showOrdersResult([{ kind: "ok", text: `Ordem ${id} conferida: novas ordens liberadas.` }]);
+  } catch (err) {
+    showOrdersResult([{ kind: "error", text: err.message }]);
+    if (err.status === 403) refreshTradingStatus();
+  } finally {
+    loadOpenOrders();
+  }
 }
 
 // Dois cliques: o primeiro "arma" o botão (texto de confirmação), o segundo executa; desarma sozinho depois de ARM_MS
@@ -569,7 +615,13 @@ async function cancelOne(symbol, orderId) {
 
 async function cancelAll() {
   if (ticket.cancelling) return;
-  const asset = ticket.asset || DEFAULT_ASSET;
+  let asset;
+  try {
+    asset = cancelAllTarget({ symbol: ticket.ordersSymbol, orders: ticket.orders }); // o par da lista NA TELA
+  } catch (err) {
+    showOrdersResult([{ kind: "error", text: err.message }]);
+    return;
+  }
   setCancelling(true);
   showOrdersResult([{ kind: "info", text: `Cancelando todas as ordens abertas de ${asset}/USDT...` }]);
   try {

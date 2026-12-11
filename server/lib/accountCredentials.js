@@ -3,7 +3,7 @@
 //   - "trade": a chave da subconta de Trade (TRADING_*), que tem leitura; só com TRADING_ENV=real (a carteira da
 //     testnet é fictícia e não faz sentido como visão do dashboard).
 // Sem chave ou com configuração inválida = erro com o motivo (nunca troca uma conta pela outra).
-// Testado em test/server/accountCredentials.test.js.
+// Testado em test/server/accountScope.test.js.
 
 export class AccountUnavailableError extends Error {
 	constructor(message, { status = 409, code = "ACCOUNT_UNAVAILABLE" } = {}) {
@@ -31,7 +31,7 @@ export function readCredentialsFor(account, { main, trading }) {
 		if (reason) throw new AccountUnavailableError(`Conta de Trade indisponível: ${reason}`);
 		return { key: trading.apiKey, sign: trading.signer.sign, baseUrl: trading.baseUrl };
 	}
-	throw new AccountUnavailableError(`Conta desconhecida: ${account}`, { status: 400 });
+	throw new AccountUnavailableError(`Conta desconhecida: ${account}`, { status: 400, code: "ACCOUNT_INVALID" });
 }
 
 /** Motivo de a conta de Trade não poder ser vista (null = pode). */

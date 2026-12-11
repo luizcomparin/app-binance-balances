@@ -68,3 +68,20 @@ test("describeStreamStatus: ao vivo, conectando, erro (com o motivo) e desligado
   assert.match(err.title, /chave recusada/);
   assert.equal(describeStreamStatus(undefined).text, "sem tempo real da conta");
 });
+
+test("cancelAllTarget: só o par da lista na tela; vazia, não carregada ou misturada = erro", async () => {
+  const { cancelAllTarget } = await import("../../public/components/order-ticket/ticketText.js");
+  const o = (symbol) => ({ symbol, orderId: "1" });
+  assert.equal(cancelAllTarget({ symbol: "BTCUSDT", orders: [o("BTCUSDT"), o("BTCUSDT")] }), "BTC");
+  assert.throws(() => cancelAllTarget({ symbol: null, orders: [o("BTCUSDT")] }), /não está carregada/);
+  assert.throws(() => cancelAllTarget({ symbol: "BTCBRL", orders: [o("BTCBRL")] }), /não está carregada/);
+  assert.throws(() => cancelAllTarget({ symbol: "BTCUSDT", orders: [] }), /Não há ordens/);
+  assert.throws(() => cancelAllTarget({ symbol: "BTCUSDT", orders: [o("BTCUSDT"), o("ETHUSDT")] }), /mistura/);
+});
+
+test("describeUnresolvedAction: com confirmação exigida x ainda tentando sozinho", async () => {
+  const { describeUnresolvedAction } = await import("../../public/components/order-ticket/ticketText.js");
+  assert.equal(describeUnresolvedAction(null), null);
+  assert.match(describeUnresolvedAction({ needsAck: true }), /clique em "Já conferi"/);
+  assert.match(describeUnresolvedAction({ needsAck: false }), /tenta confirmar sozinho/);
+});

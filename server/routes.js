@@ -17,6 +17,7 @@ import { buildMiningCost } from "./services/miningCost.js";
 import { clearAllCaches } from "./services/cacheReset.js";
 import { openLiveStream } from "./services/live.js";
 import {
+	acknowledgeUnresolved,
 	buildTicketContext,
 	cancelAllOrders,
 	cancelOrder,
@@ -38,7 +39,7 @@ import express from "express";
 // Envolve o handler: responde o JSON retornado ou { error } com status 500;
 // sem chave da API: 401 com code "API_KEY_MISSING" (o dashboard abre as Configurações);
 // conta de Trade indisponível: 409 com code "ACCOUNT_UNAVAILABLE" (e o motivo)
-const ERROR_STATUS = { API_KEY_MISSING: 401, ACCOUNT_UNAVAILABLE: 409 };
+const ERROR_STATUS = { API_KEY_MISSING: 401, ACCOUNT_UNAVAILABLE: 409, ACCOUNT_INVALID: 400 };
 const handle = (fn) => async (req, res) => {
 	try {
 		res.json(await fn(req, res));
@@ -98,6 +99,8 @@ export function registerRoutes(app) {
 	app.post("/trading/order/test", ...tradingWrite("2kb"), handleTrading((req) => testOrder(req.body)));
 	app.post("/trading/order", ...tradingWrite("2kb"), handleTrading((req) => placeOrder(req.body)));
 	app.delete("/trading/order", ...tradingWrite("1kb"), handleTrading((req) => cancelOrder(req.body)));
+	// a pessoa conferiu a ordem travada (resultado desconhecido / resposta que não confere) e libera novas ordens
+	app.post("/trading/unresolved/ack", ...tradingWrite("1kb"), handleTrading((req) => acknowledgeUnresolved(req.body)));
 	app.get("/trading/open-orders/:asset", localDashboardOnly, tradingToken, validAsset, handleTrading((req) => listOpenOrders(req.asset)));
 	app.delete("/trading/open-orders/:asset", ...tradingWrite("1kb"), validAsset, handleTrading((req) => cancelAllOrders(req.asset)));
 	// tempo real da conta de negociação (SSE): status do user data stream e eventos (só disparam releituras)
