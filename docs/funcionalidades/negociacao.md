@@ -40,13 +40,14 @@ storage: []
 - **Barra fixa na margem inferior** (`position: sticky; bottom: 0`).
   - É o último slot de `.app` em `AppShell.html`, então gruda no fundo da janela durante a rolagem e não cobre o fim da página.
   - Só aparece com o modo ligado. Pode ser recolhida (▾/▴), o que esconde também a lista de ordens.
+- **Moeda do gráfico sem par em USDT** (o gráfico USDT/BRL, aberto também por BRL; `ticketAssetFor`): a boleta continua no par anterior e avisa.
 - **Ao trocar de moeda, a boleta do par anterior é descartada na hora** (`clearTicketContext`): sem validação, sem confirmação e com Comprar/Vender desabilitados até a boleta do par novo carregar. Nunca há uma ordem do par antigo com o cabeçalho já no novo. A mensagem de resultado usa o par da ordem enviada.
 - **Acompanha a moeda do gráfico de preço:** `openPriceChart` emite `CHART_ASSET_CHANGED`, e `getChartAsset()` dá a moeda inicial. Busca `GET /trading/ticket/<MOEDA>` (par `MOEDA/USDT` no ambiente de negociação). Mostra o selo do ambiente (**TESTNET**), o último preço, o livro (melhor compra / melhor venda) e o saldo disponível da conta de negociação.
 - **Campos:**
   - Comprar/Vender;
   - tipo: Limite, Mercado, Stop-limite e Limite (só maker). **Compra a mercado é sempre pelo Total em USDT**: por quantidade, o gasto real depende da execução (livro raso, deslize) e poderia passar do limite por ordem. Boleta, validação e server recusam compra a mercado por quantidade. Venda a mercado pode ser por quantidade;
   - disparo (só no stop-limite) e preço (escondido a mercado);
-  - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro;
+  - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro. A ordem a mercado usa o passo de quantidade de mercado (`MARKET_LOT_SIZE`), como a validação e o server;
   - atalhos 25/50/75/100% do saldo (compra: do USDT; venda: da moeda);
   - aceita vírgula decimal. Um número ambíguo (ex.: "1,000.5") vira inválido, não é adivinhado.
 - **Validação local** (`orderFilters.js`, puro; a mesma função roda de novo no server):
@@ -60,6 +61,7 @@ storage: []
 - **Comprar/Vender <MOEDA>** (verde/vermelho; Enter no formulário também) abre a **confirmação** dentro da boleta.
   - Mostra o ambiente, o resumo exato e os avisos, com "Confirmar compra/venda" e "Voltar".
   - **Qualquer mudança nos campos fecha a confirmação**, que vale só para a ordem que mostrava (`ticket.pending`).
+  - A confirmação abre com o **foco em "Voltar"**, e cliques em "Confirmar" nos primeiros 0,5 s são ignorados (`CONFIRM_GUARD_MS`). Um Enter duplo ou segurado, o mesmo que abriu a confirmação, nunca envia a ordem.
 - **Confirmar:**
   1. Gera um `clientOrderId` novo (`newClientOrderId` em `ticketText.js`: `app-` + 16 caracteres aleatórios; se o gerador falhar, erro) e chama `POST /trading/order`, com os botões travados até a resposta.
   2. Em sucesso, mostra o status (`describeOrderResult`: "Compra aberta no livro: 0,002 BTC. ID …" ou "Venda executada: … a preço médio … USDT"), limpa quantidade e total (evita reenviar sem querer) e recarrega os saldos e a lista.
@@ -177,6 +179,8 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
 - `trading/client.js`: instância do cliente (`tradingRequest`), a **única porta de escrita** do app na Binance. `binance/client.js` continua só com GET.
 - `trading/service.js` (`createTradingService`): as regras de negócio.
   - **Uma operação de escrita por vez** (`exclusive`). Outra simultânea = 409.
+  - **O modo é conferido de novo imediatamente antes de cada escrita** (ordem, ordem de teste, cancelar, cancelar todas). Desligar o modo durante a validação, que faz várias consultas, impede a escrita.
+  - **Troca de modo:** o último pedido vale. Um "ligar" que termina as conferências depois de um "desligar" não liga (409).
   - **Revalidação no server** antes de enviar (`validateOnServer`), com os mesmos `parseFilters`/`validateOrder` da boleta (importados de `public/components/order-ticket/orderFilters.js`) e dados buscados na hora: filtros, preço, livro, saldo, `canTrade`, status do par, tipo aceito pelo par e limite por ordem.
   - **Valor fora do passo do par é recusado**, não arredondado. Par fora de USDT é recusado.
   - **Resposta conferida:** par, `clientOrderId`, lado, tipo, `orderId`, quantidade, preço e preço de disparo têm de bater com o enviado. Se não baterem, erro `unknown` e trava.
@@ -192,7 +196,7 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
 - `trading/state.js`: `isTradingEnabled` (em memória, começa `false`) e `SESSION_TOKEN` (aleatório a cada vez que o server sobe).
 - `trading/userEvents.js` (puro): `buildSubscribeParams` assina a inscrição (payload em ordem alfabética: `apiKey`, `recvWindow`, `timestamp`). `parseUserEvent` lê `executionReport` (no cancelamento, o id da ordem vem de `C`), `outboundAccountPosition`, `balanceUpdate`, `listStatus`, `eventStreamTerminated` e `serverShutdown`; campo faltando ou inválido = erro. `isFatalSubscribeError` identifica os erros de chave, assinatura e permissão.
 - `trading/userStream.js` (`createUserStream`): a conexão.
-  - Só fica "live" quando a Binance confirma a inscrição (`subscriptionId`).
+  - Só fica "live" quando a Binance confirma a inscrição (`subscriptionId`). Sem resposta à inscrição em 15 s, refaz a conexão.
   - A inscrição é assinada com a **hora da Binance** (`tradingServerNow`), como as requisições. Em `-1021` (relógio fora da janela), mede de novo a diferença (`resyncTradingTime`) e tenta outra vez. Depois de 3 `-1021` seguidos, para, pedindo para acertar o relógio do Windows.
   - *Heartbeat* com `session.status` a cada 60 s: sem resposta em 15 s, ou se a sessão perdeu a inscrição, a conexão é refeita.
   - Renova antes das 24 h. Reconecta em queda, `eventStreamTerminated` e `serverShutdown`, com espera crescente (`reconnectDelay` do `streamClient`).

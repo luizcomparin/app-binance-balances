@@ -67,8 +67,13 @@ export function createTradingService({
 		};
 	}
 
+	// cada pedido de troca de modo ganha um número; um "ligar" que terminou as conferências depois de outro pedido
+	// (ex.: um "desligar" no meio) não liga: o último pedido vale
+	let modeRequest = 0;
+
 	async function setMode(body) {
 		if (typeof body?.enabled !== "boolean") throw new TradingError("Informe enabled: true ou false.");
+		const mine = ++modeRequest;
 		if (!body.enabled) {
 			setEnabled(false);
 			return status();
@@ -78,6 +83,9 @@ export function createTradingService({
 			throw new TradingError("Esta chave não pode negociar: ligue a permissão de trading Spot no gerenciamento de API.", { status: 409 });
 		}
 		if (getContext().env === "real") await checkRealAccount(account);
+		if (mine !== modeRequest) {
+			throw new TradingError("O modo foi alterado enquanto a chave era conferida: nada foi ligado. Tente de novo.", { status: 409 });
+		}
 		setEnabled(true);
 		return status();
 	}
@@ -251,6 +259,7 @@ export function createTradingService({
 		const { params, error } = normalizeOrderInput(body);
 		if (error) throw new TradingError(error);
 		await validateOnServer(params);
+		requireEnabled(); // o modo pode ter sido desligado durante a validação
 		const commission = await request("POST", "/api/v3/order/test", { ...params, computeCommissionRates: true });
 		return { ok: true, env: getContext().env, order: params, commission, orderCounts: lastOrderCounts() };
 	}
@@ -337,6 +346,7 @@ export function createTradingService({
 			let order;
 			let reconciled = false;
 			try {
+				requireEnabled(); // o modo pode ter sido desligado durante a validação (várias consultas): aí nada sai
 				order = await request("POST", "/api/v3/order", params);
 			} catch (err) {
 				if (err.kind !== "unknown") throw err;
@@ -410,6 +420,7 @@ export function createTradingService({
 			let res;
 			let reconciled = false;
 			try {
+				requireEnabled(); // o modo pode ter sido desligado enquanto esperava a vez
 				res = await request("DELETE", "/api/v3/order", { symbol, orderId });
 			} catch (err) {
 				if (err.kind !== "unknown") throw err;
@@ -457,6 +468,7 @@ export function createTradingService({
 			}
 			let res;
 			try {
+				requireEnabled(); // o modo pode ter sido desligado durante a conferência da lista
 				res = await request("DELETE", "/api/v3/openOrders", { symbol });
 			} catch (err) {
 				if (err.binanceCode === "-2011") throw new TradingError("Não há ordens abertas neste par para cancelar.", { status: 409, kind: "rejected" });

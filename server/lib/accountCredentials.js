@@ -23,7 +23,13 @@ export function readCredentialsFor(account, { main, trading }) {
 			const err = new AccountUnavailableError("Chaves da API da Binance não configuradas. Abra Configurações no dashboard.", { status: 401, code: "API_KEY_MISSING" });
 			throw err;
 		}
-		const signer = main.hmacSigner(main.secret);
+		let signer;
+		try {
+			signer = main.hmacSigner(main.secret);
+		} catch (err) {
+			// secret fora do formato (ex.: editado à mão no .env): erro claro que leva às Configurações
+			throw new AccountUnavailableError(`Chave da conta principal inválida no .env (${err.message}). Troque-a nas Configurações.`, { status: 401, code: "API_KEY_MISSING" });
+		}
 		return { key: main.key, sign: signer.sign, baseUrl: main.baseUrl };
 	}
 	if (account === "trade") {

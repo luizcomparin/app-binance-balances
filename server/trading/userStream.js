@@ -33,7 +33,7 @@ export function createUserStream({
 	let nextId = 1;
 	let subscribeId = null;
 	let pendingBeat = null; // id do session.status aguardando resposta
-	let timers = { retry: null, life: null, beat: null, beatTimeout: null };
+	let timers = { retry: null, life: null, beat: null, beatTimeout: null, subscribeTimeout: null };
 	let state = { status: "off", error: null };
 
 	function setStatus(status, error = null) {
@@ -47,7 +47,8 @@ export function createUserStream({
 		clearTimeout(timers.life);
 		clearInterval(timers.beat);
 		clearTimeout(timers.beatTimeout);
-		timers = { retry: null, life: null, beat: null, beatTimeout: null };
+		clearTimeout(timers.subscribeTimeout);
+		timers = { retry: null, life: null, beat: null, beatTimeout: null, subscribeTimeout: null };
 	}
 
 	function send(socket, msg) {
@@ -91,7 +92,13 @@ export function createUserStream({
 				return;
 			}
 			subscribeId = `sub-${nextId++}`;
-			send(socket, { id: subscribeId, method: "userDataStream.subscribe.signature", params });
+			if (!send(socket, { id: subscribeId, method: "userDataStream.subscribe.signature", params })) return;
+			// sem resposta da inscrição no prazo (conexão meio aberta, mensagem perdida): refaz a conexão
+			timers.subscribeTimeout = setTimeout(() => {
+				if (ws !== socket || subscribed) return;
+				log(`sem resposta à inscrição em ${heartbeatTimeoutMs / 1000} s: reconectando`);
+				drop(socket);
+			}, heartbeatTimeoutMs);
 		});
 		socket.addEventListener("message", (e) => onMessage(socket, e.data));
 		socket.addEventListener("error", () => {}); // o "close" vem em seguida e cuida da reconexão
@@ -116,6 +123,7 @@ export function createUserStream({
 
 	function onResponse(socket, msg) {
 		if (msg.id === subscribeId) {
+			clearTimeout(timers.subscribeTimeout);
 			if (msg.status === 200 && Number.isInteger(msg.result?.subscriptionId)) {
 				subscribed = true;
 				attempt = 0;

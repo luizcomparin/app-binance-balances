@@ -150,3 +150,13 @@ export function describeUnresolvedAction(u) {
     ? "Confira a ordem nas ordens abertas/histórico (ou no site da Binance) e clique em \"Já conferi\" para liberar novas ordens."
     : "O app ainda tenta confirmar sozinho (use ↻). Se você já conferiu, pode liberar com \"Já conferi\".";
 }
+
+/**
+ * Moeda da boleta para a moeda aberta no gráfico: a boleta negocia <MOEDA>/USDT. "USDT" (o gráfico USDT/BRL, aberto
+ * também por BRL) ou valor inválido não formam par: null (a boleta mantém o par anterior e avisa).
+ */
+export function ticketAssetFor(chartAsset) {
+  const a = String(chartAsset ?? "").toUpperCase();
+  if (!/^[A-Z0-9]{1,20}$/.test(a) || a === "USDT") return null;
+  return a;
+}

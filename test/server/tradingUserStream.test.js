@@ -281,3 +281,18 @@ test("-1021 na inscrição: ressincroniza o relógio e tenta de novo; repetido 3
 	t.mock.timers.tick(60_000);
 	assert.equal(FakeWS.all.length, 3); // parou
 });
+
+test("inscrição sem resposta no prazo: reconecta (não fica 'conectando' para sempre)", (t) => {
+	const s = setup(t);
+	s.stream.start();
+	s.socket().open(); // a inscrição sai, mas a resposta nunca chega
+	assert.equal(s.stream.status().status, "connecting");
+	s.tick(15_000);
+	assert.equal(s.stream.status().status, "reconnecting");
+	assert.ok(s.logs.some((l) => /sem resposta à inscrição/.test(l)));
+	s.tick(1000);
+	assert.equal(FakeWS.all.length, 2);
+	s.subscribe(); // a nova responde: fica live e o prazo antigo não derruba nada
+	s.tick(15_000);
+	assert.equal(s.stream.status().status, "live");
+});

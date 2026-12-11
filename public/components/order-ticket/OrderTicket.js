@@ -30,6 +30,7 @@ import {
   fmtUsdt,
   newClientOrderId,
   TYPE_LABELS,
+  ticketAssetFor,
 } from "./ticketText.js";
 
 const DEFAULT_ASSET = "BTC";
@@ -74,7 +75,13 @@ export function initOrderTicket() {
   on(TRADING_MODE_CHANGED, onStatus);
   on(TRADING_STREAM_CHANGED, renderStream);
   on(TRADING_ACCOUNT_EVENT, onAccountEvent);
-  on(CHART_ASSET_CHANGED, (asset) => {
+  on(CHART_ASSET_CHANGED, (chartAsset) => {
+    const asset = ticketAssetFor(chartAsset);
+    if (!asset) {
+      // ex.: gráfico USDT/BRL: não existe <MOEDA>/USDT para negociar; a boleta fica no par que estava, e avisa
+      if (isTradingEnabled()) showMessages([{ kind: "info", text: `O gráfico está em ${chartAsset === "USDT" ? "USDT/BRL" : chartAsset}: a boleta continua em ${ticket.asset || DEFAULT_ASSET}/USDT.` }]);
+      return;
+    }
     if (asset === ticket.asset) return;
     ticket.asset = asset;
     if (!isTradingEnabled()) return;
@@ -197,7 +204,7 @@ function onStatus(status) {
     return;
   }
   if (wasHidden) {
-    ticket.asset = getChartAsset() || ticket.asset || DEFAULT_ASSET;
+    ticket.asset = ticketAssetFor(getChartAsset()) || ticket.asset || DEFAULT_ASSET;
     // a lista é buscada independente da boleta (que pode falhar): as ordens abertas sempre aparecem para cancelar
     loadTicket({ resetPrice: true });
     loadOpenOrders();
@@ -296,16 +303,19 @@ function calcPrice() {
   return p && ticket.filters ? Number(floorToStep(p, ticket.filters.tickSize)) : p || 0;
 }
 
+// passo da quantidade como a validação e o server usam: ordem a mercado = MARKET_LOT_SIZE
+const qtyStep = () => ($("ot-type").value === "MARKET" ? ticket.filters.marketStepSize : ticket.filters.stepSize);
+
 // quantidade e total andam juntos: quem foi editado por último manda no outro
 function syncLinked() {
   const price = calcPrice();
   if (ticket.filters && price > 0) {
     if (ticket.lastEdited === "qty") {
-      const qty = Number(floorToStep(readNumber("ot-qty") || 0, ticket.filters.stepSize));
+      const qty = Number(floorToStep(readNumber("ot-qty") || 0, qtyStep()));
       $("ot-total").value = qty ? (qty * price).toFixed(2) : "";
     } else {
       const total = readNumber("ot-total");
-      $("ot-qty").value = total ? floorToStep(total / price, ticket.filters.stepSize) : "";
+      $("ot-qty").value = total ? floorToStep(total / price, qtyStep()) : "";
     }
   }
   recompute();
@@ -321,7 +331,7 @@ function applyPct(pct) {
     ticket.lastEdited = "total";
   } else {
     const free = ctx.balances[ctx.baseAsset]?.free || 0;
-    $("ot-qty").value = floorToStep(free * pct, ticket.filters.stepSize);
+    $("ot-qty").value = floorToStep(free * pct, qtyStep());
     ticket.lastEdited = "qty";
   }
   if (price > 0) syncLinked();
@@ -436,8 +446,10 @@ function openConfirm() {
   ul.replaceChildren(...r.warnings.map((text) => li("warning", text)));
   $("ot-confirm-yes").textContent = ticket.side === "BUY" ? "Confirmar compra" : "Confirmar venda";
   ticket.pending = { symbol: ticket.ctx.symbol, ...r.order }; // a ordem exatamente como foi mostrada
+  ticket.confirmOpenedAt = Date.now();
   $("ot-confirm").hidden = false;
-  $("ot-confirm-yes").focus();
+  // foco em "Voltar": um Enter repetido/segurado (o mesmo que abriu a confirmação) nunca confirma a ordem
+  $("ot-confirm-no").focus();
 }
 
 function closeConfirm() {
@@ -450,9 +462,13 @@ function closeConfirm() {
   }
 }
 
+// cliques em "Confirmar" logo depois de a confirmação abrir são ignorados (clique duplo / Enter repetido)
+const CONFIRM_GUARD_MS = 500;
+
 async function sendOrder() {
   const order = ticket.pending;
   if (!order || ticket.sending) return;
+  if (Date.now() - (ticket.confirmOpenedAt || 0) < CONFIRM_GUARD_MS) return;
   ticket.sending = true;
   renderButtons();
   let clientOrderId = null;

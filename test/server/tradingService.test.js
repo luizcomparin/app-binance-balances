@@ -691,3 +691,47 @@ test("stop-limite: resposta com outro preço de disparo não confere (trava)", a
 	await assert.rejects(service.placeOrder(stop), (e) => e.kind === "unknown" && /não confere com a ordem enviada \(disparo\)/.test(e.message));
 	assert.equal(service.status().unresolved.needsAck, true);
 });
+
+// ---------- modo desligado no meio de uma operação ----------
+
+test("desligar o modo durante a validação de uma ordem: a ordem NÃO sai", async () => {
+	const b = fakeBinance();
+	const { service } = makeService(b);
+	const original = b.handlers["GET /api/v3/account"];
+	b.handlers["GET /api/v3/account"] = (p) => {
+		service.setMode({ enabled: false }); // a pessoa clicou em "Somente leitura" enquanto o server validava
+		return original(p);
+	};
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.status === 403 && /Somente leitura/.test(e.message));
+	assert.equal(b.writes().length, 0);
+});
+
+test("desligar o modo durante a ordem de teste ou a conferência do Cancelar todas: nada sai", async () => {
+	const t = fakeBinance();
+	const ts = makeService(t).service;
+	const acc = t.handlers["GET /api/v3/account"];
+	t.handlers["GET /api/v3/account"] = (p) => (ts.setMode({ enabled: false }), acc(p));
+	await assert.rejects(ts.testOrder(LIMIT_BUY), /Somente leitura/);
+	assert.equal(t.writes().length, 0);
+
+	const c = fakeBinance();
+	const cs = makeService(c).service;
+	c.handlers["GET /api/v3/openOrders"] = () => (cs.setMode({ enabled: false }), [{ symbol: "BTCUSDT", orderId: 1 }]);
+	await assert.rejects(cs.cancelAll("BTC", { expectedOrderIds: ["1"] }), /Somente leitura/);
+	assert.equal(c.writes().length, 0);
+});
+
+test("um 'ligar' lento não desfaz um 'desligar' que chegou no meio", async () => {
+	const b = fakeBinance();
+	const { service, isOn } = makeService(b, { enabled: false, env: "real" });
+	let release;
+	const gate = new Promise((r) => (release = r));
+	const original = b.handlers["GET /sapi/v1/account/apiRestrictions"];
+	b.handlers["GET /sapi/v1/account/apiRestrictions"] = async (p) => (await gate, original(p));
+	const enabling = service.setMode({ enabled: true });
+	await new Promise((r) => setImmediate(r));
+	await service.setMode({ enabled: false }); // outra aba (ou a mesma) desliga enquanto a chave é conferida
+	release();
+	await assert.rejects(enabling, (e) => e.status === 409 && /alterado enquanto a chave era conferida/.test(e.message));
+	assert.equal(isOn(), false);
+});

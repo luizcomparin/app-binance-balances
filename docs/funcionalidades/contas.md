@@ -40,7 +40,7 @@ Primeira parte do [plano de subcontas](../backlog/subcontas.md). A negociação 
   - `currentAccount()` **fora de um escopo é erro** (bug): nunca cai na principal por acaso;
   - `accountKey(chave)` prefixa caches com a conta (`main:account`, `trade:openOrders`…).
 - `server/lib/accountCredentials.js` (puro): `readCredentialsFor` escolhe a chave de **leitura**.
-  - `main`: a chave só leitura da principal (HMAC). Sem ela, 401 `API_KEY_MISSING`.
+  - `main`: a chave só leitura da principal (HMAC). Sem ela, ou com a *secret* fora do formato (editada à mão no `.env`), 401 `API_KEY_MISSING`, que abre as Configurações.
   - `trade`: a chave de negociação da subconta, que também lê (Ed25519). Indisponível, 409 `ACCOUNT_UNAVAILABLE` com o motivo (`tradeUnavailableReason`).
   - `accountsStatus` monta a resposta de `/accounts`.
 - `binance/client.js`: `signedGet` usa a chave da conta do escopo e o assinante dela (HMAC hex ou Ed25519 base64, codificado na URL). Continua **só GET**.

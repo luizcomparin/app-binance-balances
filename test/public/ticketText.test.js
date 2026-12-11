@@ -85,3 +85,10 @@ test("describeUnresolvedAction: com confirmação exigida x ainda tentando sozin
   assert.match(describeUnresolvedAction({ needsAck: true }), /clique em "Já conferi"/);
   assert.match(describeUnresolvedAction({ needsAck: false }), /tenta confirmar sozinho/);
 });
+
+test("ticketAssetFor: moedas do gráfico que formam par com USDT; USDT (USDT/BRL) e inválidas = null", async () => {
+  const { ticketAssetFor } = await import("../../public/components/order-ticket/ticketText.js");
+  assert.equal(ticketAssetFor("BTC"), "BTC");
+  assert.equal(ticketAssetFor("eth"), "ETH");
+  for (const bad of ["USDT", "", null, undefined, "BTC/USDT", "A".repeat(21)]) assert.equal(ticketAssetFor(bad), null, String(bad));
+});

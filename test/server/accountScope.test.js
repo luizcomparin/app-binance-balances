@@ -90,3 +90,10 @@ test("accountsStatus: disponibilidade e motivo de cada conta", async () => {
 	assert.equal(off[1].available, false);
 	assert.match(off[1].reason, /TRADING_ENV=real/);
 });
+
+test("readCredentialsFor: secret da principal fora do formato = 401 API_KEY_MISSING (abre Configurações), não 500 genérico", () => {
+	assert.throws(
+		() => readCredentialsFor("main", { main: { ...MAIN, secret: "curta!" }, trading: TRADING_REAL }),
+		(e) => e.status === 401 && e.code === "API_KEY_MISSING" && /inválida no \.env/.test(e.message)
+	);
+});
