@@ -476,7 +476,7 @@ function renderFee(input = null, notional = 0) {
   if (!ctx || !input) return;
   try {
     const fee = estimateFee(input, ctx, notional);
-    if (!fee) throw new Error(ctx.commissionError || "taxas não recebidas");
+    if (!fee) throw new Error(ctx.commissionError || "o server não mandou as taxas; reinicie-o (pode estar numa versão antiga)");
     const pct = `${(fee.rate * 100).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}% ${fee.role}`;
     el.textContent = fee.value > 0 ? `≈ ${fee.value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} USDT (${pct})` : pct;
     row.title = `Só desta ordem, descontada em ${fee.paidIn}. Maker: a ordem espera no livro; taker: executa na hora.${input.bracket ? " A venda do TP/SL paga a taxa dela (taker) quando executar." : ""}`;

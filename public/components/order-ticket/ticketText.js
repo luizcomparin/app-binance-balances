@@ -80,7 +80,8 @@ export function describeBracket({ takeProfit, stopLoss, price } = {}) {
 export function bracketBlocked({ side, type }, support) {
   if (side !== "BUY") return "só na compra";
   if (type !== "LIMIT" && type !== "LIMIT_MAKER") return "só em ordem limite";
-  if (!support?.single) return "não aceito neste par";
+  if (!support) return "reinicie o server: ele está numa versão antiga"; // a resposta do server veio sem esse dado
+  if (!support.single) return "não aceito neste par";
   return null;
 }
 

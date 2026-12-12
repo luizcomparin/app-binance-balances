@@ -82,7 +82,7 @@ storage: []
 
 ### TP/SL (`#ot-tpsl`)
 
-- Só na **compra** Limite ou Limite (só maker), porque é o que a lista de ordens da Binance aceita. Nos outros casos a caixa desmarca e trava, com o motivo ao lado (`bracketBlocked`). O par também precisa aceitar (`bracketSupport`: `otoAllowed`, `opoAllowed`, `ocoAllowed` e os tipos `TAKE_PROFIT`/`STOP_LOSS`).
+- Só na **compra** Limite ou Limite (só maker), porque é o que a lista de ordens da Binance aceita. Nos outros casos a caixa desmarca e trava, com o motivo ao lado (`bracketBlocked`). Se o server ainda estiver numa versão sem TP/SL, o motivo é "reinicie o server". O par também precisa aceitar (`bracketSupport`: `otoAllowed`, `opoAllowed`, `ocoAllowed` e os tipos `TAKE_PROFIT`/`STOP_LOSS`).
 - Dá para informar o take profit, o stop loss ou os dois (com os dois, um cancela o outro). Cada campo é o **preço de disparo**. Ao ser atingido, a venda sai **a mercado**: no stop isso garante a saída, mas o preço final pode ser diferente do disparo.
 - **Uma só chamada** cria a compra e as vendas: `orderList/opo` (um) ou `orderList/opoco` (os dois). Foram escolhidas no lugar de `oto`/`otoco` porque a venda usa **o que a compra recebeu**. Com quantidade fixa, a taxa descontada na moeda deixaria faltar saldo e a venda seria recusada.
 - **O TP/SL só entra quando a compra executar por inteiro.** Uma compra parcial ainda não tem proteção. A boleta avisa isso nos avisos e na confirmação.

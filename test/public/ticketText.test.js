@@ -120,7 +120,7 @@ test("bracketBlocked: só compra limite, em par que aceita", () => {
   assert.match(bracketBlocked({ side: "SELL", type: "LIMIT" }, ok), /compra/);
   assert.match(bracketBlocked({ side: "BUY", type: "MARKET" }, ok), /limite/);
   assert.match(bracketBlocked({ side: "BUY", type: "LIMIT" }, { single: false }), /par/);
-  assert.match(bracketBlocked({ side: "BUY", type: "LIMIT" }, undefined), /par/);
+  assert.match(bracketBlocked({ side: "BUY", type: "LIMIT" }, undefined), /reinicie o server/);
 });
 
 test("compra com TP/SL: resultado, aviso de falta de proteção, lista e atividade", () => {
