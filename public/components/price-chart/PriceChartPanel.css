@@ -261,6 +261,15 @@
   min-width: 300px;
   gap: 6px;
   padding: 8px;
+  /* a altura máxima vem de placeLayers (PriceChartPanel.js) */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.pc-layers-pop > * {
+  flex-shrink: 0;
 }
 
 .pc-layers-pop .pc-chip {

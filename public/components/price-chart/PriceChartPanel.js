@@ -1708,16 +1708,21 @@ export function initPriceChartPanel() {
     layersBtn.setAttribute("aria-expanded", String(open));
     placeLayers();
   }
-  // a lista abre alinhada ao botão; sem espaço à direita, desliza para a esquerda até caber na janela
+  // a lista abre alinhada ao botão; sem espaço à direita, desliza para a esquerda até caber na janela.
+  // A altura vai até a borda de baixo da janela (o resto rola dentro da lista), com um mínimo utilizável
   function placeLayers() {
     if (!layersPop || layersPop.hidden) return;
     const margin = 8;
     layersPop.style.left = "0px";
+    const { clientWidth, clientHeight } = document.documentElement;
+    const { top } = layersPop.getBoundingClientRect();
+    layersPop.style.maxHeight = `${Math.max(240, clientHeight - margin - Math.max(top, margin))}px`;
     const { left, right } = layersPop.getBoundingClientRect();
-    const overflow = right + margin - document.documentElement.clientWidth;
+    const overflow = right + margin - clientWidth;
     if (overflow > 0) layersPop.style.left = `${-Math.min(overflow, Math.max(0, left - margin))}px`;
   }
   window.addEventListener("resize", placeLayers);
+  window.addEventListener("scroll", placeLayers, { passive: true });
   layersBtn?.addEventListener("click", () => setLayersOpen(layersPop.hidden));
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#price-chart-layers-wrap")) setLayersOpen(false);
