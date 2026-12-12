@@ -209,7 +209,7 @@
   background: rgba(255, 255, 255, 0.05);
 }
 
-/* mira: escolher o preço com um clique no gráfico */
+/* mira (preço, disparo, TP e SL): escolher o valor com um clique no gráfico */
 .ot-pick {
   display: flex;
   align-items: center;

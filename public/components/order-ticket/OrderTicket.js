@@ -109,7 +109,7 @@ export function initOrderTicket() {
   );
   $("ot-slider").addEventListener("input", (e) => applyPct(Number(e.target.value) / 100));
   $("ot-price-input").addEventListener("input", () => syncLinked());
-  $("ot-price-pick").addEventListener("click", togglePricePick);
+  root.querySelectorAll("[data-pick-for]").forEach((btn) => btn.addEventListener("click", () => togglePricePick(btn)));
   for (const id of ["ot-stop", "ot-tp", "ot-sl"]) $(id).addEventListener("input", recompute);
   $("ot-tpsl").addEventListener("change", recompute);
   $("ot-qty").addEventListener("input", () => {
@@ -326,7 +326,6 @@ function setSide(side) {
 }
 
 function setType(type) {
-  if (type === "MARKET") cancelChartPricePick(); // a mercado não tem campo de preço
   ticket.type = type;
   document.querySelectorAll("#order-ticket .ot-type").forEach((btn) => {
     const active = btn.dataset.type === type;
@@ -337,9 +336,17 @@ function setType(type) {
   recompute();
 }
 
-// mira do campo Preço: o próximo clique no gráfico preenche o preço (só o campo; nada é enviado). Clicar de novo desiste
-function togglePricePick() {
-  const btn = $("ot-price-pick");
+let pickInput = null; // campo que espera o clique no gráfico
+
+// o campo da mira saiu da tela (tipo da ordem ou TP/SL mudou): o clique preencheria algo que não se vê
+function cancelHiddenPick() {
+  if (pickInput?.closest("[hidden]")) cancelChartPricePick();
+}
+
+// mira dos campos de preço (preço, disparo, TP e SL): o próximo clique no gráfico preenche o campo (nada é enviado).
+// Clicar de novo desiste; clicar na mira de outro campo passa a escolha para ele
+function togglePricePick(btn) {
+  const input = $(btn.dataset.pickFor);
   if (btn.classList.contains("is-active")) return cancelChartPricePick();
   if (!ticket.ctx || !ticket.filters) return; // par ainda carregando ou com erro (já avisado na boleta)
   const mark = (on) => {
@@ -353,12 +360,13 @@ function togglePricePick() {
   }
   const started = pickChartPrice((price) => {
     mark(false);
+    pickInput = null;
     if (price === null || !ticket.filters) return;
-    const input = $("ot-price-input");
     input.value = roundToStep(price, ticket.filters.tickSize);
     input.dispatchEvent(new Event("input")); // mesmo caminho da digitação
   }, $("order-ticket").getBoundingClientRect().top);
   mark(started);
+  if (started) pickInput = input;
   if (!started) showMessages([{ kind: "error", text: "O gráfico ainda não carregou: tente de novo em instantes." }]);
 }
 
@@ -380,6 +388,7 @@ function renderTypeFields() {
   $("ot-price-field").hidden = type === "MARKET";
   $("ot-market-field").hidden = type !== "MARKET";
   $("ot-stop-field").hidden = type !== "STOP_LOSS_LIMIT";
+  cancelHiddenPick();
 }
 
 // preço de referência para converter quantidade ⇄ total: o preço digitado (ordens com preço) ou o último preço
@@ -503,6 +512,7 @@ function renderBracket() {
   box.disabled = !ticket.ctx || Boolean(blocked);
   $("ot-tpsl-hint").textContent = blocked ? `(${blocked})` : "";
   $("ot-tpsl-fields").hidden = !box.checked;
+  cancelHiddenPick();
 }
 
 // taxa pelas taxas da conta no par; sem valor digitado, mostra só a porcentagem

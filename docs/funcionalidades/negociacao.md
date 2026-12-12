@@ -56,9 +56,9 @@ storage: []
   - Comprar/Vender;
   - tipo: Limite, Mercado, Stop-limite e Limite (só maker). **Compra a mercado é sempre pelo Total em USDT**: por quantidade, o gasto real depende da execução (livro raso, deslize) e poderia passar do limite por ordem. Boleta, validação e server recusam compra a mercado por quantidade. Venda a mercado pode ser por quantidade;
   - disparo (só no stop-limite) e preço (a mercado, o campo vira "Preço de mercado"). As setas ▴/▾ de disparo, preço e quantidade andam um passo do par (`stepBy`);
-  - **mira no campo Preço** (`#ot-price-pick`, `togglePricePick`): o próximo clique no painel de preço do gráfico preenche o campo, no passo do par mais próximo (`roundToStep`). Só preenche; validar e enviar continuam iguais.
+  - **mira nos campos de preço** (Preço, Disparo, TP e SL; `[data-pick-for]`, `togglePricePick`): o próximo clique no painel de preço do gráfico preenche o campo, no passo do par mais próximo (`roundToStep`). Só preenche; validar e enviar continuam iguais.
     - Abre a aba do gráfico e o traz para a tela, se preciso (`pickChartPrice`, em `PriceChartPanel.js`; o clique é de `chart/pricePick.js`). Enquanto espera, o clique não mexe em desenhos nem na régua.
-    - Desistem da escolha: Esc, botão direito, clicar de novo na mira, trocar de moeda ou de aba, escolher uma ferramenta de desenho, passar para Mercado, recolher a boleta ou desligar o modo.
+    - Desistem da escolha: Esc, botão direito, clicar de novo na mira (a de outro campo passa a escolha para ele), trocar de moeda ou de aba, escolher uma ferramenta de desenho, o campo sair da tela (mudar o tipo ou desmarcar TP/SL; `cancelHiddenPick`), recolher a boleta ou desligar o modo.
     - Com o gráfico em outro par (USDT/BRL) ou ainda sem velas, avisa e não começa;
   - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro. A ordem a mercado usa o passo de quantidade de mercado (`MARKET_LOT_SIZE`), como a validação e o server;
   - barra de % do saldo (`#ot-slider`, 0 a 100; a % aparece num balão) com atalhos de 25/50/75/100% nos losangos (compra: do USDT; venda: da moeda). Ela acompanha o que for digitado (`balancePercent`), e 0% limpa quantidade e total;
@@ -292,7 +292,7 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
 - Página **com** a chave da testnet no `.env`:
   1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET e o par do gráfico no título das ordens abertas, o preço no campo e o saldo da testnet.
   2. Preencha uma compra limite e confira o arredondamento, o total e o resumo. Clique em **Validar** e espere "A Binance aceitou a ordem de teste".
-  3. Clique na mira do campo Preço e depois no gráfico: o campo recebe o preço clicado, e o total acompanha. Repita e cancele com Esc.
+  3. Clique na mira do campo Preço e depois no gráfico: o campo recebe o preço clicado, e o total acompanha. Repita e cancele com Esc. Faça o mesmo no Disparo (stop-limite), no TP e no SL.
   4. Clique em **Comprar BTC**, confira a confirmação, mude a quantidade (a confirmação fecha), envie de novo e confirme.
      - Um limite abaixo do livro deve mostrar "Compra aberta no livro" e aparecer na lista de ordens abertas.
      - Uma venda a mercado pequena deve mostrar "Venda executada … a preço médio".
