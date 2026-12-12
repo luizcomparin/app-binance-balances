@@ -9,7 +9,7 @@ storage: []
 
 # Negociação Spot
 
-> **Em andamento** (branch `negociacao-spot`). Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 (fatos da API), N1 (infraestrutura no server), N2 (interruptor, boleta e ordem de teste), N3 (envio de ordens), N4 (ordens abertas e cancelamento, com o endurecimento de segurança) e N5 (tempo real da conta de negociação). N6 (conta real) em andamento: o código está pronto e testado. Falta a pessoa criar a subconta de Trade e a chave dela no site (passo a passo em [Conta real](#conta-real-subconta-de-trade)).
+> Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 a N6 (testnet e conta real, na subconta de Trade). Falta a N7 (extras: OCO, ordem pelo gráfico).
 
 ## O que faz
 
