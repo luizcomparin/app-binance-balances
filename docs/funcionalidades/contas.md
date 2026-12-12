@@ -16,6 +16,7 @@ Primeira parte do [plano de subcontas](../backlog/subcontas.md). A negociação 
 - **Seletor no topo** (`#account-switch`, `Topbar.js`): **Acumulação** (conta principal) | **Trade** (subconta de Trade).
   - Trocar **recarrega a página**, porque os caches da página são de uma conta só.
   - A escolha fica em `localStorage` `accountView`.
+  - Se a conta de destino tiver um layout do gráfico fixado, ele é aplicado na troca ([layouts](grafico-de-preco/templates.md#layout-fixado-na-conta)).
   - Vendo a Trade, o botão ativo fica âmbar e o `body` ganha a classe `view-trade`.
 - **O app inteiro mostra a conta escolhida:** cards, faixa de ativos, Saldos e P&L, Gráficos de Distribuição, Ordens Abertas, Ordens Executadas, os históricos e marcadores do gráfico de preço e o tempo real (carteira e P&L ao vivo, aviso de conta mudada). Os dados de mercado (preços, velas, futuros, liquidações) são os mesmos para as duas.
 - **Disponibilidade** (`GET /accounts`):

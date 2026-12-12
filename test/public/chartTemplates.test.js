@@ -11,6 +11,8 @@ import {
   samePrefs,
   seedDefaultTemplate,
   snapshotPrefs,
+  templateForAccount,
+  toggleAccount,
 } from "../../public/components/price-chart/chartTemplates.js";
 import { uniqueName } from "../../public/components/price-chart/uniqueName.js";
 
@@ -168,4 +170,26 @@ test("addDefaultWatchlist: quem já usa o Padrão ganha a lista uma vez, sem fic
     assert.equal(addDefaultWatchlist(other), false);
     assert.deepEqual(other.dump(), init);
   }
+});
+
+test("layout fixado na conta: um por conta, um layout pode ficar nas duas", () => {
+  let { list } = normalizeStore({ list: [{ id: "a", name: "A" }, { id: "b", name: "B" }] });
+  assert.equal(templateForAccount(list, "main"), null); // layouts antigos, sem o campo
+  list = toggleAccount(list, "a", "trade");
+  list = toggleAccount(list, "a", "main");
+  assert.deepEqual(list.map((t) => t.accounts), [["main", "trade"], []]);
+  list = toggleAccount(list, "b", "trade"); // toma o lugar do A só na Trade
+  assert.deepEqual(list.map((t) => t.accounts), [["main"], ["trade"]]);
+  assert.equal(templateForAccount(list, "trade").id, "b");
+  list = toggleAccount(list, "b", "trade"); // solta
+  assert.equal(templateForAccount(list, "trade"), null);
+});
+
+test("layout fixado na conta: descarta conta desconhecida ou repetida e respeita as já fixadas ao importar", () => {
+  const { list } = normalizeStore({
+    list: [{ id: "a", name: "A", accounts: ["main", "xyz"] }, { id: "b", name: "B", accounts: ["main"] }, { id: "c", name: "C", accounts: "trade" }],
+  });
+  assert.deepEqual(list.map((t) => t.accounts), [["main"], [], []]);
+  const added = parseImport({ templates: [{ name: "D", accounts: ["main", "trade"] }, { name: "E", accounts: ["trade"] }] }, list);
+  assert.deepEqual(added.map((t) => t.accounts), [["trade"], []]);
 });

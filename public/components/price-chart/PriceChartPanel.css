@@ -1229,7 +1229,7 @@
 .pc-templates-pop {
   left: auto;
   right: 0;
-  width: 320px;
+  width: 380px;
   max-width: calc(100vw - 32px);
 }
 
@@ -1289,6 +1289,7 @@
 }
 
 .pc-tpl-name {
+  margin-right: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1310,9 +1311,18 @@
 /* moeda fixa do layout: só informa (fixar e soltar ficam na engrenagem) */
 .pc-tpl-pinned {
   flex-shrink: 0;
-  margin-left: auto;
   color: var(--accent);
   font-size: 12px;
+}
+
+/* contas em que o layout está fixado */
+.pc-tpl-account {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+  color: #c4cbe6;
+  font-size: 11px;
 }
 
 .pc-tpl-item .pc-tpl-gear {
@@ -1358,6 +1368,18 @@
 
 .pc-tpl-settings button:hover {
   background: rgba(255, 255, 255, 0.08);
+}
+
+/* caixa marcada/desmarcada dos itens "Fixar na conta" */
+.pc-tpl-settings [role="menuitemcheckbox"]::before {
+  content: "☐";
+  display: inline-block;
+  width: 20px;
+}
+
+.pc-tpl-settings [role="menuitemcheckbox"][aria-checked="true"]::before {
+  content: "☑";
+  color: var(--accent);
 }
 
 .pc-tpl-settings .pc-tpl-delete {

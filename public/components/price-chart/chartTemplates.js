@@ -10,6 +10,7 @@ import { cleanPosition, parsePosition, POSITION_STORAGE_KEY } from "./chartPosit
 import { countStyles, importLibrary, readLibrary, STYLES_STORAGE_KEY } from "./drawingStyleLibrary.js";
 import { keepPopInWindow } from "./popPlacement.js";
 import { FACTORY_NAME, uniqueName } from "./uniqueName.js";
+import { VIEW_ACCOUNT_LABELS, VIEW_ACCOUNTS } from "../../core/viewAccount.js";
 
 export const TEMPLATES_STORAGE_KEY = "priceChartTemplates";
 export const ASSET_STORAGE_KEY = "priceChartAsset";
@@ -132,16 +133,36 @@ function cleanTemplate(t) {
     id: typeof t.id === "string" && t.id && t.id !== DEFAULT_TEMPLATE_ID ? t.id : newId(),
     name: t.name.trim().slice(0, 60),
     asset: typeof t.asset === "string" && t.asset ? t.asset : null,
+    accounts: VIEW_ACCOUNTS.filter((a) => Array.isArray(t.accounts) && t.accounts.includes(a)), // contas em que está fixado
     position: cleanPosition(t.position),
     prefs: cleanPrefs(t.prefs),
     savedAt: Number.isFinite(t.savedAt) ? t.savedAt : Date.now(),
   };
 }
 
+// layout fixado na conta ("main"/"trade"), ou null
+export function templateForAccount(list, account) {
+  return list.find((t) => t.accounts.includes(account)) ?? null;
+}
+
+// fixa o layout na conta, ou solta se já estava. Cada conta tem no máximo um: fixar aqui solta o anterior
+export function toggleAccount(list, id, account) {
+  return list.map((t) => {
+    const on = t.id === id && !t.accounts.includes(account);
+    return { ...t, accounts: VIEW_ACCOUNTS.filter((a) => (a === account ? on : t.accounts.includes(a))) };
+  });
+}
+
+// conta repetida (arquivo importado ou dado editado à mão): vale o primeiro layout
+function dropTakenAccounts(t, list) {
+  t.accounts = t.accounts.filter((a) => !templateForAccount(list, a));
+}
+
 // estado salvo → { active, baseline, baselinePending, list }, tolerante a JSON quebrado
 export function normalizeStore(raw) {
   const s = raw && typeof raw === "object" ? raw : {};
   const list = (Array.isArray(s.list) ? s.list : []).map(cleanTemplate).filter(Boolean);
+  list.forEach((t, i) => dropTakenAccounts(t, list.slice(0, i)));
   const ids = new Set(list.map((t) => t.id));
   const active = s.active === DEFAULT_TEMPLATE_ID || ids.has(s.active) ? s.active : null;
   return {
@@ -161,6 +182,7 @@ export function parseImport(json, list) {
     const t = cleanTemplate({ ...raw, id: null });
     if (!t) continue;
     t.name = uniqueName(t.name, list.concat(out));
+    dropTakenAccounts(t, list.concat(out));
     out.push(t);
   }
   return out;
@@ -285,6 +307,9 @@ function renderMenu() {
   const item = (t, fixed) => {
     const active = t.id === store.active;
     const pinned = t.asset ? `<span class="pc-tpl-pinned" title="Abre sempre em ${escapeHtml(t.asset)}">📌 ${escapeHtml(t.asset)}</span>` : "";
+    const accounts = (t.accounts ?? [])
+      .map((a) => `<span class="pc-tpl-account" title="Abre ao trocar para a conta ${VIEW_ACCOUNT_LABELS[a]}">${VIEW_ACCOUNT_LABELS[a]}</span>`)
+      .join("");
     const gear = fixed
       ? ""
       : `<button type="button" class="pc-tpl-gear" data-act="settings" data-id="${t.id}" title="Configurações" aria-label="Configurações do layout ${escapeHtml(t.name)}" aria-haspopup="menu" aria-controls="price-chart-templates-settings" aria-expanded="${t.id === settingsId}">${GEAR}</button>`;
@@ -295,7 +320,7 @@ function renderMenu() {
         <span class="pc-tpl-check" aria-hidden="true">${active ? "✓" : ""}</span>
         <span class="pc-tpl-name">${escapeHtml(t.name)}</span>
         ${active && modified ? '<span class="pc-tpl-mod">modificado</span>' : ""}
-        ${pinned}
+        ${pinned}${accounts}
       </button>
       ${gear}
     </li>`;
@@ -341,8 +366,21 @@ function openSettings(t, gear) {
   pin.hidden = !t.asset && !asset;
   pin.textContent = t.asset ? `📌 Não abrir sempre em ${t.asset}` : `📌 Abrir sempre em ${asset}`;
   pin.title = t.asset ? "Aplicar este layout deixa de trocar a moeda" : "Aplicar este layout passa a trocar para esta moeda";
+  renderAccountItems();
   els.settings.hidden = false;
   placeSettings(gear);
+}
+
+function renderAccountItems() {
+  for (const btn of els.settings.querySelectorAll('[data-act="account"]')) {
+    const { account } = btn.dataset;
+    const current = templateForAccount(store.list, account);
+    const on = current?.id === settingsId;
+    btn.setAttribute("aria-checked", String(on));
+    btn.title = on
+      ? `Trocar para a conta ${VIEW_ACCOUNT_LABELS[account]} abre este layout. Clique para soltar`
+      : `Abrir este layout sempre que trocar para a conta ${VIEW_ACCOUNT_LABELS[account]}${current ? ` (no lugar de "${current.name}")` : ""}`;
+  }
 }
 
 function setOpen(open) {
@@ -367,6 +405,11 @@ function applyTemplate(id) {
   const t = id === DEFAULT_TEMPLATE_ID ? { name: DEFAULT_TEMPLATE_NAME, prefs: DEFAULT_TEMPLATE_PREFS, asset: null } : store.list.find((x) => x.id === id);
   if (!t) return;
   if (isModified() && !confirm(`O layout "${activeName()}" tem mudanças não salvas. Aplicar "${t.name}" e descartá-las?`)) return;
+  if (writeTemplate(id, t)) location.reload();
+}
+
+// grava as configurações do layout como as atuais; quem chama recarrega a página. false = falhou (já avisou)
+function writeTemplate(id, t) {
   chartHooks.beforeApply();
   try {
     applyPrefs(localStorage, t.prefs);
@@ -375,14 +418,32 @@ function applyTemplate(id) {
     if (t.asset) localStorage.setItem(ASSET_STORAGE_KEY, t.asset);
   } catch {
     alert("Não foi possível aplicar o layout (armazenamento do navegador bloqueado).");
-    return;
+    return false;
   }
   // o "estado salvo" para o aviso de modificado é tirado depois da recarga, quando os módulos já
   // gravaram os próprios padrões (ver chartTimeframeSettled)
   store.active = id;
   store.baseline = null;
   store.baselinePending = true;
-  if (writeStore(store)) location.reload();
+  return writeStore(store);
+}
+
+// Chamado pelo seletor de conta do topo, antes de trocar (a troca recarrega a página): aplica o layout fixado na
+// conta de destino, se houver. Se ele já é o ativo, nada muda (as mudanças não salvas continuam).
+// Devolve false se a pessoa cancelou para não perder mudanças: a conta não deve ser trocada.
+// Falha ao gravar o layout (já avisada) não impede a troca de conta.
+export function applyAccountTemplate(account) {
+  store = readStore(); // outra aba do navegador pode ter mudado os layouts
+  const t = templateForAccount(store.list, account);
+  if (!t || t.id === store.active) return true;
+  const unsaved = !store.active
+    ? "As configurações atuais do gráfico não estão salvas em nenhum layout."
+    : isModified()
+      ? `O layout "${activeName()}" tem mudanças não salvas.`
+      : null;
+  if (unsaved && !confirm(`${unsaved} A conta ${VIEW_ACCOUNT_LABELS[account]} abre no layout "${t.name}". Trocar de conta e descartá-las?`)) return false;
+  writeTemplate(t.id, t);
+  return true;
 }
 
 function saveNew(name, withAsset) {
@@ -392,6 +453,7 @@ function saveNew(name, withAsset) {
     id: newId(),
     name: uniqueName(name, store.list),
     asset: withAsset ? currentAsset() : null,
+    accounts: [],
     position: currentPosition(),
     prefs,
     savedAt: Date.now(),
@@ -441,9 +503,17 @@ function onListClick(e) {
 }
 
 function onSettingsClick(e) {
-  const act = e.target.closest("button[data-act]")?.dataset.act;
-  if (!act) return;
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const { act, account } = btn.dataset;
   const id = settingsId;
+  // segue aberto: dá para marcar as duas contas
+  if (act === "account") {
+    store.list = toggleAccount(store.list, id, account);
+    persist();
+    renderAccountItems();
+    return;
+  }
   const t = store.list.find((x) => x.id === id);
   closeSettings();
   if (!t) return;

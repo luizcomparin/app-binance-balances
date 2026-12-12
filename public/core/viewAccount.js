@@ -3,6 +3,7 @@
 // (os caches da página são de uma conta só). Escolha lembrada em localStorage "accountView".
 // A boleta de negociação não depende disto: ela sempre negocia na conta de negociação.
 export const VIEW_ACCOUNTS = Object.freeze(["main", "trade"]);
+export const VIEW_ACCOUNT_LABELS = Object.freeze({ main: "Acumulação", trade: "Trade" });
 const STORAGE_KEY = "accountView";
 
 let view = null;

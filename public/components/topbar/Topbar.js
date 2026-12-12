@@ -8,6 +8,7 @@ import { loadBalances } from "../balances/BalancesPanel.js";
 import { loadOrders } from "../orders/OrdersPanel.js";
 import { refreshExecutedOrders } from "../executed/ExecutedOrdersPanel.js";
 import { refreshPriceChart } from "../price-chart/PriceChartPanel.js";
+import { applyAccountTemplate } from "../price-chart/chartTemplates.js";
 import { clearServerCache, fetchAccounts } from "../../api/binance.js";
 import { setViewAccount, viewAccount } from "../../core/viewAccount.js";
 
@@ -57,6 +58,8 @@ async function initAccountSwitch() {
     btn.disabled = !active; // até /accounts dizer se a outra conta está disponível
     btn.addEventListener("click", () => {
       if (btn.dataset.account === viewAccount()) return;
+      // layout do gráfico fixado na conta de destino; false = a pessoa preferiu não descartar mudanças não salvas
+      if (!applyAccountTemplate(btn.dataset.account)) return;
       try {
         setViewAccount(btn.dataset.account);
       } catch (err) {
