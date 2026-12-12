@@ -1129,6 +1129,13 @@
   color: var(--muted);
 }
 
+/* moeda da lista sem saldo: no lugar de % e valor */
+.asset-picker .ap-outside {
+  grid-column: span 2;
+  text-align: right;
+  color: var(--muted);
+}
+
 .asset-picker .ap-change.pnl-pos {
   color: #52ffa8;
 }

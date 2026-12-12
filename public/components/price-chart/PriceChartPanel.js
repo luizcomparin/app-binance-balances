@@ -1389,6 +1389,7 @@ export function initPriceChartPanel() {
   });
   on(BALANCES_UPDATED, () => {
     watchlist.refresh();
+    watchlist.reloadQuotes(); // moedas da lista fora da carteira
     if (view.points && isOpen()) renderInfo(); // saldo da moeda
     // aba aberta esperando os saldos para escolher a moeda inicial
     if (!view.asset && isTabActive(PANEL_TAB)) openInitialAsset(true);

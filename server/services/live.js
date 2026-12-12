@@ -2,6 +2,8 @@
 //   - "prices": carteira (mesmo formato de /balances) e posições (mesmo formato de /positions) recalculadas com
 //     os preços ao vivo, no máximo 1 vez por segundo;
 //   - "candle": a vela em andamento do gráfico aberto (?chart=MOEDA&interval=1h), no máximo 1 vez por segundo;
+//   - "quotes": { moeda: { price, change24hPct } } das moedas da lista do gráfico (?watch=SOL,LTC), que podem não
+//     estar na carteira, no máximo 1 vez por segundo;
 //   - "status": estado do stream da Binance ("connecting" | "live" | "reconnecting" | "off");
 //   - "account": { balances, orders, assets } quando o polling da conta (a cada 45 s, só com página conectada)
 //     vê saldos ou ordens abertas diferentes do que a página buscou: a página busca de novo o que mudou;
@@ -45,6 +47,7 @@ import {
 import { livePositions } from "./positions.js";
 import { resolveChartSymbol } from "./priceChart.js";
 import { klineRowToPoint } from "../lib/klines.js";
+import { quotesFor, watchSymbol } from "../lib/marketAssets.js";
 
 const SPOT_STREAM_URL = "wss://stream.binance.com:9443/stream";
 // streams de mercado dos futuros: a Binance separou os endpoints (/market, /public, /private); o antigo /stream
@@ -62,7 +65,8 @@ const ACCOUNT_POLL_MS = 45 * 1000;
 const ACCOUNT_POLL_ON_CONNECT_MS = 10 * 1000;
 const ACCOUNT_POLL_MIN_GAP_MS = 15 * 1000;
 
-// { res, account, chart: { asset, interval, symbol, inverted, usdtQuoted } | null, futures: { symbol, multiplier } | null }
+// watch = moedas da lista do gráfico (?watch=)
+// { res, account, watch: [], chart: { asset, interval, symbol, inverted, usdtQuoted } | null, futures: { symbol, multiplier } | null }
 const clients = new Set();
 const walletSymbols = new Map(); // conta -> pares que dão preço às moedas da carteira dela
 let status = "off";
@@ -144,6 +148,7 @@ function wantedStreams() {
 	if (!clients.size) return [];
 	const symbols = connectedAccounts().flatMap((a) => walletSymbols.get(a) || []);
 	const streams = new Set(symbols.map((s) => `${s.toLowerCase()}@miniTicker`));
+	for (const c of clients) for (const a of c.watch) streams.add(`${watchSymbol(a).toLowerCase()}@miniTicker`);
 	for (const c of clients) if (c.chart) streams.add(`${c.chart.symbol.toLowerCase()}@kline_${c.chart.interval}`);
 	return [...streams];
 }
@@ -180,6 +185,14 @@ function pricesPayload(account) {
 	});
 }
 
+// preço e 24h das moedas da lista do gráfico desta página
+function sendQuotes(client) {
+	const base = lastTickers24h();
+	if (!client.watch.length || !base) return;
+	const { prices, openPrices } = overlayLivePrices(base.prices, base.openPrices, base.at);
+	send(client, "quotes", quotesFor(client.watch, prices, openPrices));
+}
+
 function broadcastTo(account, event, data) {
 	for (const c of clients) if (c.account === account) send(c, event, data);
 }
@@ -202,6 +215,7 @@ function flush() {
 			const payload = pricesPayload(account);
 			if (payload) broadcastTo(account, "prices", payload);
 		}
+		for (const c of clients) sendQuotes(c);
 	}
 	if (dirtyCandles.size) {
 		for (const c of clients) {
@@ -315,8 +329,9 @@ function stopTimers() {
 	flushTimer = keepAliveTimer = pollTimer = oiTimer = null;
 }
 
-/** Abre a conexão SSE de uma página. account = "main" | "trade"; chart = { asset, interval } (gráfico aberto) ou null */
-export async function openLiveStream(res, chart, account) {
+/** Abre a conexão SSE de uma página. account = "main" | "trade"; chart = { asset, interval } (gráfico aberto) ou null;
+ * watch = moedas da lista do gráfico */
+export async function openLiveStream(res, chart, account, watch = []) {
 	res.writeHead(200, {
 		"Content-Type": "text/event-stream; charset=utf-8",
 		"Cache-Control": "no-cache",
@@ -324,7 +339,7 @@ export async function openLiveStream(res, chart, account) {
 	});
 	res.write("retry: 3000\n\n"); // o EventSource reconecta sozinho depois de 3 s se a conexão cair
 
-	const client = { res, account, chart: null, futures: null };
+	const client = { res, account, watch, chart: null, futures: null };
 	clients.add(client);
 	startTimers();
 	res.on("error", () => {}); // conexão cortada no meio de uma escrita: o "close" abaixo cuida
@@ -343,6 +358,14 @@ export async function openLiveStream(res, chart, account) {
 	} else if (accountReadable(account)) {
 		// server recém-iniciado com a página já aberta: busca os saldos uma vez (o listener acima assina os pares)
 		withAccount(account, buildWalletData).catch(() => sync());
+	}
+	if (watch.length) {
+		sync();
+		// server recém-iniciado: o ticker 24h é a base da variação das moedas da lista
+		const ready = lastTickers24h() ? Promise.resolve() : getTickers24h();
+		ready
+			.then(() => clients.has(client) && sendQuotes(client))
+			.catch((err) => console.warn(`[live] preços da lista de moedas falharam: ${err.message}`));
 	}
 	// voltou depois de um tempo fora (aba escondida, computador suspenso): confere a conta logo
 	setTimeout(() => {

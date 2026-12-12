@@ -6,6 +6,9 @@ export const BALANCES_UPDATED = "balances:updated";
 // Tempo real: preços novos (detail = { wallet, positions, at }; `state` já atualizado). Até 1 vez por segundo:
 // só quem desenha preço/valor/P&L escuta (cards, faixa de ativos, Saldos, watchlist)
 export const PRICES_UPDATED = "prices:updated";
+// Tempo real: preço e 24h das moedas da lista do gráfico (detail = { moeda: { price, change24hPct } }), até 1 vez por
+// segundo; inclui moedas fora da carteira, que não entram no `state`
+export const WATCH_QUOTES_UPDATED = "watch-quotes:updated";
 // Tempo real: vela em andamento do gráfico aberto (detail = { asset, interval, point, closed })
 export const CANDLE_UPDATED = "candle:updated";
 // Tempo real: o polling da conta viu saldos e/ou ordens abertas diferentes (detail = { balances, orders, assets }):

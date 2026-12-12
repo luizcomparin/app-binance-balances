@@ -30,6 +30,8 @@ export const DEFAULT_TEMPLATE_PREFS = {
   priceChartRsiPane: "1",
   priceChartRealLiquidations: "1", // painel "Liquidações"
   priceChartFearGreed: "1",
+  // lista de moedas ao lado do gráfico: estas entram mesmo sem saldo (watchlistStore.js); USDT = USDT/BRL
+  priceChartWatchlistAssets: JSON.stringify({ added: ["BTC", "XRP", "ETH", "SOL", "LTC", "BNB", "USDT"], hidden: [] }),
   priceChartIndicators: JSON.stringify([
     { id: "ma-default-20", kind: "ma", period: 20, type: "EMA", color: "#ff1f1f", opacity: 0.7, visible: true },
     { id: "ma-default-50", kind: "ma", period: 50, type: "EMA", color: "#ff7b00", opacity: 1, visible: true },
@@ -90,6 +92,21 @@ export function seedDefaultTemplate(storage) {
     TEMPLATES_STORAGE_KEY,
     JSON.stringify({ active: DEFAULT_TEMPLATE_ID, baseline: null, baselinePending: true, list: [] })
   );
+  return true;
+}
+
+// Quem já usava o "Padrão" antes de a lista de moedas entrar nele: grava a lista do Padrão uma única vez, também no
+// estado de referência, para não aparecer como "modificado". Os outros layouts não mudam.
+export function addDefaultWatchlist(storage) {
+  const key = "priceChartWatchlistAssets";
+  if (storage.getItem(key) !== null) return false;
+  const saved = JSON.parse(storage.getItem(TEMPLATES_STORAGE_KEY) || "null");
+  if (saved?.active !== DEFAULT_TEMPLATE_ID || saved.baseline?.[key] !== undefined) return false;
+  storage.setItem(key, DEFAULT_TEMPLATE_PREFS[key]);
+  if (saved.baseline) {
+    saved.baseline[key] = DEFAULT_TEMPLATE_PREFS[key];
+    storage.setItem(TEMPLATES_STORAGE_KEY, JSON.stringify(saved));
+  }
   return true;
 }
 
@@ -207,6 +224,7 @@ function currentAsset() {
 // por isso este é o primeiro import do PriceChartPanel.js
 try {
   seedDefaultTemplate(localStorage);
+  addDefaultWatchlist(localStorage);
 } catch {} // armazenamento bloqueado (ou testes no Node): segue com o padrão de cada módulo
 
 // ---------------------------------------------------------------------------

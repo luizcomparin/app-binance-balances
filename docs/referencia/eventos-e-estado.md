@@ -3,7 +3,7 @@ titulo: Eventos e estado compartilhado do front
 resumo: Campos de core/state.js e eventos de core/events.js, com quem escreve, quem emite e quem escuta.
 arquivos: [public/core/state.js, public/core/events.js]
 rotas: []
-eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED]
+eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, WATCH_QUOTES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED]
 storage: []
 ---
 
@@ -33,7 +33,7 @@ Os componentes também guardam estado **próprio**, que não fica em `state`:
 - `view` em `PriceChartPanel.js` (ver [grafico-de-preco/README](../funcionalidades/grafico-de-preco/README.md#estado-view));
 - `hist` em `orderHistoryTable.js` e `st` em `tradeHistoryTable.js`;
 - a lista de indicadores em `indicatorControls.js`;
-- ordem e cores em `watchlist.js`.
+- ordem e cores em `watchlist.js`; moedas adicionadas, excluídas e cotações delas em `watchlistStore.js`.
 
 ## Eventos (`public/core/events.js`)
 
@@ -45,6 +45,7 @@ Os componentes também guardam estado **próprio**, que não fica em `state`:
 | `POSITIONS_UPDATED` | `positions:updated` | — (lê `state`) | `core/positions.loadPositions` (no início, com `loading=true`, e no fim) | BalancesPanel, pnlCharts, PriceChartPanel |
 | `TAB_CHANGED` | `tab:changed` | nome da aba (`"price-chart"`, `"charts"`, `"balances"`, `"orders"`, `"executed"`) | `Tabs.showTab` (só quando muda) | ExecutedOrdersPanel (carga preguiçosa), PriceChartPanel |
 | `PRICES_UPDATED` | `prices:updated` | `{ wallet, positions, at }` do `/live` (`state` já atualizado) | `core/live.js` (até 1 por segundo) | StatGrid, AssetStrip, BalancesPanel, PriceChartPanel (watchlist), ChartsPanel (a cada 30 s, com a aba visível), orderSimulation, SimulationModal (com o modal aberto) |
+| `WATCH_QUOTES_UPDATED` | `watch-quotes:updated` | `{ [moeda]: { price, change24hPct } }` das moedas adicionadas à watchlist (não entram no `state`) | `core/live.js` (evento `quotes` do `/live`, até 1 por segundo) | watchlist do gráfico |
 | `CANDLE_UPDATED` | `candle:updated` | `{ asset, interval, point, closed }` | `core/live.js` | PriceChartPanel (`onLiveCandle`) |
 | `ACCOUNT_CHANGED` | `account:changed` | `{ balances, orders, assets }` (o que mudou; `assets` = moedas com saldo diferente) | `core/live.js` (evento `account` do `/live`) | BalancesPanel (`loadBalances({ quiet })`), OrdersPanel (`loadOrders({ quiet })`), ExecutedOrdersPanel (`refreshExecutedOrders({ quiet })`), PriceChartPanel (`onAccountChanged`) |
 | `FUTURES_UPDATED` | `futures:updated` | `{ asset, mark, nextFunding, oi }` | `core/live.js` (evento `futures` do `/live`) | PriceChartPanel (`onLiveFutures`) |

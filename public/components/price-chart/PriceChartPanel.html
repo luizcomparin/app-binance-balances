@@ -306,7 +306,14 @@
       </div>
     </div>
     <aside class="pc-watchlist" id="price-chart-watchlist" hidden>
-      <div class="wl-head"><span></span><span>Símbolo</span><span>Preço</span><span>Var%</span></div>
+      <div class="wl-head"><span></span><span>Símbolo</span><span>Preço</span><span>Var%</span>
+        <button type="button" class="wl-add" id="price-chart-watchlist-add-btn" title="Adicionar moeda à lista" aria-label="Adicionar moeda à lista" aria-expanded="false" aria-controls="price-chart-watchlist-add">+</button>
+      </div>
+      <!-- busca do "+": no lugar da lista enquanto aberta -->
+      <div class="wl-search" id="price-chart-watchlist-add" hidden>
+        <input type="search" id="price-chart-watchlist-search" placeholder="Buscar moeda na Binance..." aria-label="Buscar moeda na Binance" autocomplete="off" spellcheck="false" />
+        <ul class="wl-list" id="price-chart-watchlist-results" role="listbox"></ul>
+      </div>
       <ul class="wl-list" id="price-chart-watchlist-list"></ul>
     </aside>
     </div>

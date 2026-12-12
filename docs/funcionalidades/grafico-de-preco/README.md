@@ -54,7 +54,7 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 | `chart/miningCost.js` | Faixa do custo de mineração do BTC: cores, texto de ajuda e encaixe do valor diário nas velas | [custo-de-mineracao](custo-de-mineracao.md) |
 | `signals/signals.js`, `signals/signalHistory.js`, `signals/signalsPanel.js`, `signals/signals.css` | Sinais de compra e venda no diário e no semanal: núcleo de cálculo puro (sinais e placar por famílias), histórico de cada sinal ("o que aconteceu depois"), e o campo "Sinais" do cabeçalho com a janela de detalhes | [sinais](../../sinais/README.md) |
 | `chartTemplates.js`, `uniqueName.js` | Layouts (no código, templates): salvar, aplicar (recarrega a página), exportar e importar conjuntos de configurações do gráfico | [layouts](templates.md) |
-| `watchlist.js`, `assetPicker.js` | Lista lateral e seletor do título | [watchlist-e-seletor](watchlist-e-seletor.md) |
+| `watchlist.js`, `watchlistStore.js`, `watchlistSearch.js`, `assetPicker.js` | Lista lateral (moedas da carteira e adicionadas), busca do + e seletor do título | [watchlist-e-seletor](watchlist-e-seletor.md) |
 | `chartQuote.js` | Cotação do gráfico: USDT em USDT/BRL, demais em USDT (`quoteOf`, `pairLabel`, preço das ordens na cotação do gráfico) | [watchlist-e-seletor](watchlist-e-seletor.md) |
 | `holding.js` | Saldo da moeda em USDT pelo preço atual (`holdingSummary`: livre, em ordens de venda e USDT reservado em compras) | este doc, [Cabeçalho de informações](#cabeçalho-de-informações-renderinfo) |
 | `openOrdersTable.js`, `orderHistoryTable.js`, `tradeHistoryTable.js`, `periodFilter.js`, `loadError.js` | Abas abaixo do gráfico | [abas-de-ordens](abas-de-ordens.md) |

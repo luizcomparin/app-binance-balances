@@ -250,7 +250,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  width: 270px;
+  width: 286px;
   /* o conteúdo não define a altura: a lista acompanha a altura do gráfico + painéis e rola */
   contain: size;
   background: var(--card-alt);
@@ -266,9 +266,9 @@
 .wl-head,
 .wl-item {
   display: grid;
-  grid-template-columns: 12px 1fr auto 64px;
+  grid-template-columns: 12px 1fr auto 58px 18px;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 8px 12px 8px 10px;
 }
 
@@ -291,6 +291,110 @@
   padding: 4px;
   overflow-y: auto;
   list-style: none;
+}
+
+.wl-list[hidden],
+.wl-search[hidden] {
+  display: none;
+}
+
+/* "+" do cabeçalho (vira × com a busca aberta) e "×" de cada linha */
+.wl-add,
+.wl-remove {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wl-add {
+  color: var(--accent);
+  font-size: 20px;
+}
+
+.wl-add.is-open {
+  transform: rotate(45deg);
+}
+
+.wl-add:hover {
+  background: rgba(77, 212, 255, 0.15);
+}
+
+.wl-remove {
+  opacity: 0;
+}
+
+.wl-item:hover .wl-remove,
+.wl-remove:focus-visible {
+  opacity: 1;
+}
+
+.wl-remove:hover {
+  background: rgba(255, 114, 114, 0.15);
+  color: #ff7272;
+}
+
+/* toque: não há mouse para passar por cima */
+@media (hover: none) {
+  .wl-remove {
+    opacity: 1;
+  }
+}
+
+.wl-search {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wl-search input {
+  margin: 8px 8px 4px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.wl-search input:focus {
+  border-color: var(--accent);
+}
+
+.wl-result {
+  display: grid;
+  grid-template-columns: 12px 1fr auto 58px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: #e5ecff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wl-result.active {
+  background: rgba(77, 212, 255, 0.1);
+}
+
+.wl-result.listed {
+  cursor: default;
+}
+
+.wl-mark {
+  color: var(--accent);
+  text-align: center;
 }
 
 .wl-item {

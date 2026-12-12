@@ -1,4 +1,4 @@
-// Seletor de moeda no título do gráfico ("XRP / USDT ▾"): lista as moedas da carteira com busca,
+// Seletor de moeda no título do gráfico ("XRP / USDT ▾"): lista as moedas da watchlist com busca,
 // para trocar o gráfico sem fechar o modal. Teclado: ↑ ↓ navegam, Enter escolhe, Esc fecha a lista.
 // Mesma lista da watchlist ao lado do gráfico: mesma ordem e mesmas cores de indicação.
 import { state } from "../../core/state.js";
@@ -46,8 +46,12 @@ export function initAssetPicker({ getCurrent, onSelect }) {
               aria-selected="${a.asset === current}">
             <span class="ap-flag${colors[a.asset] ? " has-color" : ""}"${colors[a.asset] ? ` style="--flag: ${colors[a.asset]}"` : ""}></span>
             <span class="ap-symbol">${a.asset === "USDT" ? pairLabel(a.asset) : a.asset}</span>
-            <span class="ap-pct">${a.pct.toFixed(2)}%</span>
-            <span class="ap-usdt">${a.totalUSDT.toFixed(2).formatCurrency()} USDT</span>
+            ${
+              a.inWallet === false
+                ? '<span class="ap-outside">fora da carteira</span>'
+                : `<span class="ap-pct">${a.pct.toFixed(2)}%</span>
+            <span class="ap-usdt">${a.totalUSDT.toFixed(2).formatCurrency()} USDT</span>`
+            }
             ${change}
           </li>`;
       })

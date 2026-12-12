@@ -43,6 +43,7 @@ config.js            .env, chaves em memória, gravação no .env, constantes (B
 | `stream/marketStore.js` | Estado de mercado ao vivo: último preço/abertura 24h por par e vela em andamento. `overlayLivePrices` sobrepõe os valores recentes (30 s) a um mapa de cotações | `parseMiniTicker`, `parseKline`, `klineToRow`, `setTicker`, `setCandle`, `liveCandle`, `overlayLivePrices` |
 | `lib/klines.js` | Puras: linha de vela da Binance → ponto do gráfico (`klineRowToPoint`, par invertido e USDT/BRL) e encaixe da vela ao vivo (`mergeLivePoint`) | `klineRowToPoint`, `mergeLivePoint` |
 | `lib/accountSignature.js` | Puras do *polling* da conta: `balancesSignature`, `ordersSignature`, `changedAssets` (moedas com saldo diferente) | `balancesSignature`, `ordersSignature`, `changedAssets` |
+| `lib/marketAssets.js` | Puras da watchlist do gráfico: catálogo de moedas, cotações e leitura do `?watch=` do `/live` | `marketAssetRows`, `quotesFor`, `parseWatch`, `watchSymbol` |
 | `lib/priceConversion.js` | Puras: `getPriceInUSDT` e `priceSymbolsInUSDT` (reexportadas por `binance/market.js`) | `getPriceInUSDT`, `priceSymbolsInUSDT` |
 | `mempool/client.js` | `mempoolGet(pathAndQuery)`: GET público na mempool.space, via `lib/rateLimit.js` (até 10 requisições por minuto). Resposta fora de 2xx vira erro com `status` | `mempoolGet` |
 
@@ -65,6 +66,7 @@ config.js            .env, chaves em memória, gravação no .env, constantes (B
 | `liquidations.js` | `/liquidations/:asset` | [liquidacoes-reais](../funcionalidades/grafico-de-preco/liquidacoes-reais.md) |
 | `fearGreed.js` | `/fear-greed` | [fear-and-greed](../funcionalidades/grafico-de-preco/fear-and-greed.md) |
 | `miningCost.js` | `/mining-cost` (modelo puro testado: `miningCostRows`, `efficiencyAt`, `heightAt`, `subsidyAt`) | [custo-de-mineracao](../funcionalidades/grafico-de-preco/custo-de-mineracao.md) |
+| `marketAssets.js` | `/market-assets` | [watchlist-e-seletor](../funcionalidades/grafico-de-preco/watchlist-e-seletor.md) |
 | `live.js` (hub do tempo real: streams + SSE) | `/live` | [tempo-real](../funcionalidades/tempo-real.md) |
 | `apiKeySettings.js`, `coinalyzeKeySettings.js` | `/settings/*` | [configuracoes](../funcionalidades/configuracoes.md) |
 

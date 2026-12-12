@@ -203,6 +203,11 @@ export async function fetchMiningCost() {
   return getJson("/mining-cost");
 }
 
+// Moedas que o gráfico abre, por volume: { assets: [{ asset, price, change24hPct, volumeUSDT }] }
+export async function fetchMarketAssets() {
+  return getJson("/market-assets");
+}
+
 // Histórico de trades (execuções) de uma moeda: { trades, errors }
 export async function fetchAssetTrades(asset) {
   return getJson(`/trade-history/${encodeURIComponent(asset)}`);

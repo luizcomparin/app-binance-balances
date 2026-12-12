@@ -3,7 +3,7 @@ titulo: Tempo real (preços, P&L e vela do gráfico)
 resumo: Ponte SSE (GET /live) entre os streams públicos da Binance e a página. Preços da carteira, P&L e a vela em andamento do gráfico se atualizam sozinhos; interruptor "Ao vivo" no topo.
 arquivos: [public/components/price-chart/liveFutures.js, server/stream/streamClient.js, server/stream/marketStore.js, server/services/live.js, server/lib/klines.js, server/lib/priceConversion.js, server/lib/accountSignature.js, public/core/live.js, public/core/wallet.js, public/components/price-chart/liveCandle.js]
 rotas: [GET /live]
-eventos: [PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS]
+eventos: [PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, WATCH_QUOTES_UPDATED, LIVE_STATUS]
 storage: [liveMode]
 ---
 
@@ -18,7 +18,7 @@ Com o interruptor **Ao vivo** do topo ligado (padrão), estes dados se atualizam
 - os preços, o valor e a variação de 24h dos cards do topo, da faixa de ativos e da tabela de Saldos;
 - o P&L não realizado (tabela e resumo da aba Saldos);
 - a cotação USDT/BRL (valores em BRL);
-- a watchlist do gráfico de preço;
+- a watchlist do gráfico de preço, inclusive as moedas fora da carteira;
 - a **vela em andamento** do gráfico de preço, com as médias móveis e o Bollinger. Os painéis (volume, CVD, RSI, MACD, futuros), as sobreposições e o "Preço atual" são refeitos a cada 5 s e quando nasce uma vela nova.
 
 Saldos e ordens também acompanham a conta, por *polling* no server a cada 45 s. Quando algo muda (trade, ordem criada, executada ou cancelada, depósito), a página busca de novo, sem o "Carregando...":
@@ -50,6 +50,7 @@ Também acompanham o tempo real:
   - `initLive()` (chamado no boot, depois de os componentes passarem a escutar os eventos) e o `visibilitychange`: abre ou fecha a conexão.
   - `setLiveEnabled(on)` / `isLiveEnabled()`: o interruptor, salvo em `liveMode`.
   - `setLiveChart(asset, interval)`: chamado pelo `loadChart` do PriceChartPanel; troca de moeda ou de vela reabre a conexão pedindo o novo par.
+  - `setLiveWatch(moedas)`: moedas adicionadas à watchlist (`&watch=SOL,LTC`). Mudança na lista reabre a conexão 0,8 s depois. Evento `quotes` → `WATCH_QUOTES_UPDATED`.
   - Evento `prices` do server → `applyLivePrices(payload)` (`core/wallet.js`) → `PRICES_UPDATED`. Evento `candle` → `CANDLE_UPDATED`. Eventos `account`, `futures` e `liquidations` → `ACCOUNT_CHANGED`, `FUTURES_UPDATED` e `LIQUIDATIONS_UPDATED`. Evento `status` → `LIVE_STATUS`.
 - `public/core/wallet.js`: **um só caminho** para a carteira entrar no `state`, seja da foto, seja do tempo real.
   - `applyWalletData(data)`: usado por `BalancesPanel.loadBalances` (foto) e pelo tempo real.
@@ -78,7 +79,7 @@ Também acompanham o tempo real:
 
 ## Server
 
-- `GET /live` (`routes.js`) → `openLiveStream(res, chart)` em `services/live.js`. `chart` só vale com moeda `/^[A-Z0-9]{1,20}$/` e `interval` em `CHART_INTERVALS`.
+- `GET /live` (`routes.js`) → `openLiveStream(res, chart, account, watch)` em `services/live.js`. `watch` passa por `parseWatch` (`lib/marketAssets.js`, até 50 moedas). `chart` só vale com moeda `/^[A-Z0-9]{1,20}$/` e `interval` em `CHART_INTERVALS`.
 - `stream/streamClient.js`: `createStreamClient({ name, url, onMessage, onStatus })` → `{ setStreams(list) }`.
   - **Uma** conexão WebSocket com streams combinados (`wss://stream.binance.com:9443/stream`).
   - `SUBSCRIBE`/`UNSUBSCRIBE` pela diferença (`diffStreams`), com no máximo 4 mensagens por segundo, até 100 streams por mensagem e até `MAX_STREAMS` (1024).
@@ -91,8 +92,8 @@ Também acompanham o tempo real:
   - `overlayLivePrices(prices, openPrices, baseAt)` sobrepõe a um mapa de cotações os preços ao vivo **mais novos que ele** (`baseAt` = quando o mapa foi buscado: `lastTickers24h().at`, `allPricesFetchedAt()`). Não há prazo: o miniTicker só chega quando há negócio, então numa moeda parada o último valor do stream continua sendo o atual (descartá-lo por idade faria o preço voltar para uma foto mais velha).
   - `liveCandle(symbol, interval)` devolve a vela em andamento recente.
 - `services/live.js` (hub): só conecta na Binance enquanto houver página conectada.
-  - **Streams:** `<par>@miniTicker` dos pares que dão preço às moedas da carteira (`priceSymbolsInUSDT`, atualizados a cada `/balances` por `onWalletBalances`), mais `usdtbrl@miniTicker` e `<par>@kline_<vela>` do gráfico de cada página.
-  - A cada 1 s (`FLUSH_MS`), se algo mudou, manda `prices` = `{ wallet: liveWallet(...), positions: livePositions(...), at }` e `candle` = `{ asset, interval, point, closed }` às páginas daquele par.
+  - **Streams:** `<par>@miniTicker` dos pares que dão preço às moedas da carteira (`priceSymbolsInUSDT`, atualizados a cada `/balances` por `onWalletBalances`), mais `usdtbrl@miniTicker` e `<par>@kline_<vela>` do gráfico de cada página e o `@miniTicker` das moedas da watchlist dela (`watch`).
+  - A cada 1 s (`FLUSH_MS`), se algo mudou, manda `prices` = `{ wallet: liveWallet(...), positions: livePositions(...), at }` e `candle` = `{ asset, interval, point, closed }` às páginas daquele par. Com preço novo, cada página com `watch` recebe também `quotes`.
   - Comentário de *keep-alive* a cada 15 s.
   - **Futuros:** `futuresState` por contrato (`mark`, `funding`, `oi`, liquidações a enviar), a partir de `parseMarkPrice` / `parseForceOrder`. No *flush*, `flushFutures` manda `futures` = `{ asset, mark, nextFunding, oi }` e `liquidations` = `{ asset, events: [{ t, side, usd, price }] }`, com os preços divididos pelo multiplicador do contrato (lote, ex.: `1000PEPE`). `pollOpenInterest` (a cada `OI_POLL_MS` = 30 s, e 3 s depois de uma página conectar) busca `/fapi/v1/openInterest` e guarda `oi = { t, v: contratos × mark }`.
   - ***Polling* da conta** (`pollAccount`, a cada `ACCOUNT_POLL_MS` = 45 s, só com página conectada e chave configurada):

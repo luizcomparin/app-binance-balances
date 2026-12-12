@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addDefaultWatchlist,
   applyPrefs,
   DEFAULT_TEMPLATE_PREFS,
   isTemplateKey,
@@ -145,4 +146,26 @@ test("parseImport: arquivo exportado, ids novos e nomes sem colisão", () => {
   assert.equal(out[0].asset, "BTC");
   assert.notEqual(out[0].id, "x");
   assert.throws(() => parseImport("não é json", []));
+});
+
+test("addDefaultWatchlist: quem já usa o Padrão ganha a lista uma vez, sem ficar modificado", () => {
+  const key = "priceChartWatchlistAssets";
+  const { [key]: list, ...oldPrefs } = DEFAULT_TEMPLATE_PREFS;
+  const oldStore = (active, baseline) => JSON.stringify({ active, baseline, baselinePending: false, list: [] });
+
+  const s = fakeStorage({ ...oldPrefs, priceChartTemplates: oldStore("default", oldPrefs) });
+  assert.equal(addDefaultWatchlist(s), true);
+  assert.equal(s.getItem(key), list);
+  assert.ok(samePrefs(snapshotPrefs(s), JSON.parse(s.getItem("priceChartTemplates")).baseline));
+  // a lista da pessoa não é sobrescrita nas próximas cargas
+  s.setItem(key, '{"added":[],"hidden":["BTC"]}');
+  assert.equal(addDefaultWatchlist(s), false);
+  assert.equal(s.getItem(key), '{"added":[],"hidden":["BTC"]}');
+
+  // outro layout ativo, nenhum, ou nada salvo: não mexe
+  for (const init of [{ priceChartTemplates: oldStore("abc", {}) }, { priceChartTemplates: oldStore(null, null) }, {}]) {
+    const other = fakeStorage(init);
+    assert.equal(addDefaultWatchlist(other), false);
+    assert.deepEqual(other.dump(), init);
+  }
 });

@@ -1,5 +1,5 @@
-// Lista de moedas ao lado do gráfico (igual à watchlist do TradingView): moedas da carteira com preço
-// e variação 24h. Clicar abre a moeda no gráfico; arrastar reorganiza (ordem salva no navegador).
+// Lista de moedas ao lado do gráfico (igual à watchlist do TradingView): moedas da carteira e as adicionadas
+// pela pessoa, com preço e variação 24h. O "+" abre a busca (watchlistSearch.js) e o "×" da linha exclui. Clicar abre a moeda no gráfico; arrastar reorganiza (ordem salva no navegador).
 // O botão ao lado de "Ajustar zoom" mostra/esconde a lista (também lembrado).
 // A bolinha de cada moeda marca uma cor de indicação (seletor de cor do navegador); botão direito
 // na bolinha tira a cor.
@@ -7,6 +7,10 @@ import { state } from "../../core/state.js";
 import { formatPrice, formatSigned, signClass } from "../../core/format.js";
 import { pairLabel, quoteOf } from "./chartQuote.js";
 import { patchKeyedList } from "../../core/dom.js";
+import { on, WATCH_QUOTES_UPDATED } from "../../core/events.js";
+import { setLiveWatch } from "../../core/live.js";
+import { applyWatchQuotes, buildWatchlist, loadCatalog, mergeOrder, removeFromWatchlist, watchlistChoices, watchlistQuotes } from "./watchlistStore.js";
+import { initWatchlistSearch } from "./watchlistSearch.js";
 
 const ORDER_KEY = "priceChartWatchlistOrder";
 const OPEN_KEY = "priceChartWatchlistOpen";
@@ -52,7 +56,7 @@ let order = readOrder();
 let colors = readColors();
 
 // Entrada do USDT/BRL: preço do USDT em reais e variação de 24h do par; participação e valor em carteira
-// vêm do saldo de USDT (ou do de BRL, se não houver USDT). Sem cotação USDT/BRL, não entra.
+// vêm do saldo de USDT (ou do de BRL, se não houver USDT). Sem cotação USDT/BRL ou sem saldo, null (só entra se for adicionada).
 function usdtBrlEntry() {
   if (!state.usdtBrlPrice) return null;
   const holding = state.currentAssets.find((a) => a.asset === "USDT") || state.currentAssets.find((a) => a.asset === "BRL");
@@ -61,16 +65,13 @@ function usdtBrlEntry() {
 }
 
 /**
- * Moedas da lista na ordem definida (salva; as novas no fim por valor em carteira). O USDT entra como
- * USDT/BRL (no lugar do BRL/USDT); priceUSDT de cada item = preço na cotação do gráfico dele.
+ * Moedas da lista na ordem definida (salva; as novas no fim: carteira por valor, depois as adicionadas), sem as
+ * excluídas. As fora da carteira vêm com inWallet: false e sem valores de saldo. O USDT entra como USDT/BRL (no lugar do BRL/USDT); priceUSDT de cada item = preço na cotação do gráfico dele.
  */
 export function watchlistAssets() {
   const usdt = usdtBrlEntry();
-  const assets = [...state.currentAssets.filter((a) => a.asset !== "USDT" && a.asset !== "BRL"), ...(usdt ? [usdt] : [])];
-  const byAsset = new Map(assets.map((a) => [a.asset, a]));
-  const saved = order.filter((s) => byAsset.has(s)).map((s) => byAsset.get(s));
-  const rest = assets.filter((a) => !order.includes(a.asset)).sort((a, b) => b.totalUSDT - a.totalUSDT);
-  return [...saved, ...rest];
+  const wallet = [...state.currentAssets.filter((a) => a.asset !== "USDT" && a.asset !== "BRL"), ...(usdt ? [usdt] : [])];
+  return buildWatchlist({ wallet, ...watchlistChoices(), order, quotes: watchlistQuotes() });
 }
 
 /** Cor de indicação de cada moeda ({ moeda: "#rrggbb" }) */
@@ -90,13 +91,13 @@ export function withLivePrice(item, live) {
 
 /**
  * getCurrent(): moeda aberta agora; onSelect(asset): abrir `asset` no gráfico; getLivePrice(asset):
- * último preço que o gráfico mostra da moeda (ou null). Devolve { refresh() }
+ * último preço que o gráfico mostra da moeda (ou null). Devolve { refresh(), reloadQuotes() }
  */
 export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null }) {
   const toggle = document.getElementById("price-chart-watchlist-btn");
   const panel = document.getElementById("price-chart-watchlist");
   const list = document.getElementById("price-chart-watchlist-list");
-  if (!toggle || !panel || !list) return { refresh() {} };
+  if (!toggle || !panel || !list) return { refresh() {}, reloadQuotes() {} };
 
   const saveColors = () => write(COLORS_KEY, JSON.stringify(colors));
   let dragged = null; // moeda sendo arrastada
@@ -111,7 +112,7 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
     if (panel.hidden) return;
     const list_ = items();
     if (!list_.length) {
-      list.innerHTML = `<li class="wl-empty">${state.currentAssets.length ? "Nenhuma moeda na carteira" : "Saldos ainda carregando..."}</li>`;
+      list.innerHTML = `<li class="wl-empty">${state.currentAssets.length ? "Lista vazia: use o + para adicionar moedas" : "Saldos ainda carregando..."}</li>`;
       return;
     }
     const current = getCurrent();
@@ -134,6 +135,7 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
             <span class="wl-symbol">${a.asset}<span class="wl-quote">${quoteOf(a.asset)}</span></span>
             <span class="wl-price" data-cell="price">${c.price.html}</span>
             <span class="${c.change.cls}" data-cell="change">${c.change.html}</span>
+            <button type="button" class="wl-remove" title="Excluir ${pairLabel(a.asset)} da lista" aria-label="Excluir ${pairLabel(a.asset)} da lista">×</button>
           </li>`;
       },
     });
@@ -151,6 +153,7 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
     panel.hidden = !open;
     toggle.classList.toggle("is-active", open);
     toggle.setAttribute("aria-expanded", String(open));
+    if (!open) adder.close();
     write(OPEN_KEY, open ? "1" : "0");
     render();
   }
@@ -160,8 +163,19 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
   list.addEventListener("click", (e) => {
     if (e.target.closest(".wl-flag")) return; // a bolinha só abre o seletor de cor
     const asset = e.target.closest(".wl-item")?.dataset.asset;
+    if (e.target.closest(".wl-remove")) {
+      askRemove(asset);
+      return;
+    }
     if (asset && asset !== getCurrent()) onSelect(asset);
   });
+
+  function askRemove(asset) {
+    document.activeElement?.blur(); // com o foco no "×", a lista não seria refeita
+    if (!confirm(`Excluir ${pairLabel(asset)} da lista de moedas? Seu saldo e as outras telas não mudam. Para trazer de volta, use o +.`)) return;
+    removeFromWatchlist(asset);
+    render();
+  }
 
   // ---- cor de indicação: a bolinha muda enquanto escolhe; salva ao escolher
   list.addEventListener("input", (e) => {
@@ -218,7 +232,7 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
     if (target === dragged) return;
     const assets = items().map((a) => a.asset).filter((a) => a !== dragged);
     assets.splice(assets.indexOf(target) + (after ? 1 : 0), 0, dragged);
-    order = assets;
+    order = mergeOrder(order, assets);
     write(ORDER_KEY, JSON.stringify(order));
     dragged = null; // antes do render, que não refaz a lista no meio de um arraste
     render();
@@ -230,7 +244,26 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
     list.querySelector(".dragging")?.classList.remove("dragging");
   });
 
+  // busca do "+": ocupa o lugar da lista enquanto aberta
+  const adder = initWatchlistSearch({
+    isListed: (asset) => items().some((a) => a.asset === asset),
+    onAdd: render,
+    onToggle: (open) => (list.hidden = open),
+  });
+
+  // cotações das moedas fora da carteira: uma foto agora e a cada carga dos saldos; ao vivo pelo /live
+  const reloadQuotes = () =>
+    loadCatalog()
+      .then(render)
+      .catch((err) => console.warn(`[lista de moedas] cotações não carregaram: ${err.message}`));
+  on(WATCH_QUOTES_UPDATED, (quotes) => {
+    applyWatchQuotes(quotes);
+    render();
+  });
+  setLiveWatch(watchlistChoices().added);
+  reloadQuotes();
+
   setOpen(read(OPEN_KEY) === "1");
 
-  return { refresh: render };
+  return { refresh: render, reloadQuotes };
 }

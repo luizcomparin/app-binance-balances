@@ -35,11 +35,13 @@ async function fetchTickers24h() {
 	const list = await publicGet("/api/v3/ticker/24hr?type=MINI");
 	const prices = {};
 	const openPrices = {};
+	const quoteVolumes = {}; // volume de 24h na moeda de cotação do par
 	for (const t of list) {
 		prices[t.symbol] = Number(t.lastPrice);
 		openPrices[t.symbol] = Number(t.openPrice);
+		quoteVolumes[t.symbol] = Number(t.quoteVolume);
 	}
-	lastTickers = { prices, openPrices, at: requestedAt };
+	lastTickers = { prices, openPrices, quoteVolumes, at: requestedAt };
 	return lastTickers;
 }
 

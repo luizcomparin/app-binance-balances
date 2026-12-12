@@ -127,6 +127,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `server/alternativeme/client.js` | [fear-and-greed](funcionalidades/grafico-de-preco/fear-and-greed.md), [integracoes-externas](referencia/integracoes-externas.md) |
 | `server/services/wallet.js` | [carteira-e-cards](funcionalidades/carteira-e-cards.md) |
 | `server/services/live.js`, `server/stream/*`, `server/lib/klines.js`, `server/lib/priceConversion.js`, `server/lib/accountSignature.js` | [tempo-real](funcionalidades/tempo-real.md) |
+| `server/services/marketAssets.js`, `server/lib/marketAssets.js` | [watchlist-e-seletor](funcionalidades/grafico-de-preco/watchlist-e-seletor.md) |
 | `server/services/positions.js`, `positionMath.js`, `tradeHistory.js` | [saldos-e-pnl](funcionalidades/saldos-e-pnl.md) |
 | `server/services/openOrders.js` | [ordens-abertas](funcionalidades/ordens-abertas.md) |
 | `server/services/executedOrders.js` | [ordens-executadas](funcionalidades/ordens-executadas.md) |

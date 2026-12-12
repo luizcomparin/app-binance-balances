@@ -101,7 +101,7 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Camada: Fear & Greed Index (sentimento do mercado, Alternative.me) | [grafico-de-preco/fear-and-greed.md](docs/funcionalidades/grafico-de-preco/fear-and-greed.md) | `services/fearGreed.js`, `chart/fearGreed.js`, `chart/futuresPanes.js` |
 | Camada: custo de mineração do Bitcoin (faixa com dois cenários de energia, mempool.space) | [grafico-de-preco/custo-de-mineracao.md](docs/funcionalidades/grafico-de-preco/custo-de-mineracao.md) | `services/miningCost.js`, `chart/miningCost.js` |
 | Layouts do gráfico (no código, "templates": perfis salvos com tempo gráfico, camadas, indicadores, desenhos) | [grafico-de-preco/templates.md](docs/funcionalidades/grafico-de-preco/templates.md) | `chartTemplates.js` |
-| Watchlist e seletor de moeda | [grafico-de-preco/watchlist-e-seletor.md](docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md) | `watchlist.js`, `assetPicker.js` |
+| Watchlist (moedas da carteira e adicionadas) e seletor de moeda | [grafico-de-preco/watchlist-e-seletor.md](docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md) | `watchlist.js`, `watchlistStore.js`, `watchlistSearch.js`, `assetPicker.js`, `services/marketAssets.js` |
 | Abas abaixo do gráfico (ordens abertas, históricos) | [grafico-de-preco/abas-de-ordens.md](docs/funcionalidades/grafico-de-preco/abas-de-ordens.md) | `*Table.js`, `periodFilter.js` |
 | **Sinais de compra e venda** (visão, catálogo, etapas e calibração) | [sinais/README.md](docs/sinais/README.md) | `components/price-chart/signals/*` |
 | Decisões intencionais (não "corrigir") | [decisoes.md](docs/decisoes.md) | — |

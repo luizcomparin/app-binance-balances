@@ -22,7 +22,8 @@ O menu tem:
 - **Padrão (fábrica):** fixo, não pode ser excluído. Aplicá-lo apaga todas as configurações do gráfico (inclusive desenhos) e grava as de `DEFAULT_TEMPLATE_PREFS`:
   - velas, escala linear, vela D, período de 1 ano;
   - camadas: preço médio dinâmico, ordens abertas, ordens realizadas, Volume, RSI, Liquidações (painel) e Fear & Greed Index;
-  - indicadores: EMA 20 (`#ff1f1f`, 70%), EMA 50 (`#ff7b00`, 100%) e EMA 200 (`#ffdd00`, 100%).
+  - indicadores: EMA 20 (`#ff1f1f`, 70%), EMA 50 (`#ff7b00`, 100%) e EMA 200 (`#ffdd00`, 100%);
+  - lista de moedas: BTC, XRP, ETH, SOL, LTC, BNB e USDT/BRL, além das da carteira. Quem já usava o Padrão antes de a lista entrar nele a recebe uma única vez, sem marcar "modificado" (`addDefaultWatchlist`).
 
   O resto fica no padrão de cada módulo. Um navegador **sem nenhuma configuração do gráfico nem layouts salvos** já abre com o Padrão ativo: `seedDefaultTemplate` grava as chaves quando `chartTemplates.js` carrega. Por isso ele precisa ser o **primeiro import** de `PriceChartPanel.js` (os outros módulos leem as próprias chaves ao serem importados). Quem já tem algo salvo não é afetado.
 - **Layouts salvos:** clicar aplica o layout (a página recarrega). O ativo tem ✓ e, se mudou, a etiqueta "modificado". Por linha:
@@ -36,7 +37,7 @@ Ao aplicar outro layout com o ativo modificado, aparece uma confirmação antes 
 ## Página (front)
 
 - `chartTemplates.js`:
-  - funções puras (testadas): `isTemplateKey`, `snapshotPrefs`, `applyPrefs`, `seedDefaultTemplate`, `samePrefs`, `normalizeStore`, `parseImport`, `exportPayload` (e `uniqueName`, em `uniqueName.js`);
+  - funções puras (testadas): `isTemplateKey`, `snapshotPrefs`, `applyPrefs`, `seedDefaultTemplate`, `addDefaultWatchlist`, `samePrefs`, `normalizeStore`, `parseImport`, `exportPayload` (e `uniqueName`, em `uniqueName.js`);
   - menu: `initChartTemplates()`, chamado no fim de `initPriceChartPanel`;
   - `chartTimeframeSettled()`, chamado pelo `loadChart` (ver abaixo).
 - DOM (`PriceChartPanel.html`): `#price-chart-templates-wrap`, `-btn`, `-label`, `-dot`, `-quick-save`, `#price-chart-templates` (menu), `-list`, `-new`, `-form`, `-name`, `-asset`, `-export`, `-import`, `-file`.
@@ -50,7 +51,7 @@ Entra **toda chave do `localStorage` que começa com `priceChart` ou `price-char
 | `priceChartAsset` | A moeda só entra pelo 📌 (campo `asset` do layout) |
 | `priceChartPosition` | Muda a cada arrasto; entra pelo campo `position` do layout (ver Casos de borda) |
 | `priceChartOrdersTab` | Aba abaixo do gráfico, não é aparência do gráfico |
-| `priceChartWatchlistOrder/Open/Colors` | A watchlist é da pessoa, não do modelo |
+| `priceChartWatchlistOrder/Open/Colors` | Ordem, cores e lista aberta são da pessoa, não do modelo. As moedas adicionadas e excluídas (`priceChartWatchlistAssets`) **entram** no layout |
 | `price-chart-draw-toolbar` | Posição da barra de desenho na tela |
 | `priceChartDrawingStyles` | Estilos de desenho: globais, os mesmos em todos os layouts |
 | `priceChartTemplates` | Os próprios layouts |

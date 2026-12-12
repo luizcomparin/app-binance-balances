@@ -5,13 +5,16 @@
 // modo foto: só o botão Atualizar busca de novo.
 import { applyLivePrices } from "./wallet.js";
 import { viewAccount, withAccountParam } from "./viewAccount.js";
-import { ACCOUNT_CHANGED, CANDLE_UPDATED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, PRICES_UPDATED } from "./events.js";
+import { ACCOUNT_CHANGED, CANDLE_UPDATED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, PRICES_UPDATED, WATCH_QUOTES_UPDATED } from "./events.js";
 
 const STORAGE_KEY = "liveMode"; // "0" = desligado; ausente ou "1" = ligado
 
 let enabled = readEnabled();
 let source = null;
 let chart = null; // { asset, interval } do gráfico aberto
+let watch = ""; // "LTC,SOL": moedas adicionadas à lista do gráfico
+let openedWatch = ""; // as que a conexão aberta acompanha
+let watchTimer = null;
 let status = "off";
 
 function readEnabled() {
@@ -48,6 +51,19 @@ export function setLiveChart(asset, interval) {
   reconcile();
 }
 
+// Moedas adicionadas à lista do gráfico mudaram: reabre a conexão com elas (espera um pouco: quem adiciona várias
+// em seguida reabre uma vez só). Sem conexão aberta, entram na próxima.
+const WATCH_DELAY_MS = 800;
+export function setLiveWatch(assets) {
+  watch = [...assets].sort().join(",");
+  clearTimeout(watchTimer);
+  watchTimer = setTimeout(() => {
+    if (!source || watch === openedWatch) return;
+    close();
+    reconcile();
+  }, WATCH_DELAY_MS);
+}
+
 function reconcile() {
   const want = enabled && document.visibilityState === "visible";
   if (!want) {
@@ -59,7 +75,10 @@ function reconcile() {
 }
 
 function open() {
-  const query = chart ? `?chart=${encodeURIComponent(chart.asset)}&interval=${encodeURIComponent(chart.interval)}` : "";
+  const params = new URLSearchParams(chart ? { chart: chart.asset, interval: chart.interval } : {});
+  if (watch) params.set("watch", watch);
+  openedWatch = watch;
+  const query = String(params) ? `?${params}` : "";
   const es = new EventSource(withAccountParam(`/live${query}`, viewAccount())); // carteira da conta exibida
   source = es;
   setStatus("connecting");
@@ -84,6 +103,7 @@ function open() {
   // eventos repassados como vêm
   for (const [name, event] of [
     ["candle", CANDLE_UPDATED],
+    ["quotes", WATCH_QUOTES_UPDATED],
     ["account", ACCOUNT_CHANGED],
     ["futures", FUTURES_UPDATED],
     ["liquidations", LIQUIDATIONS_UPDATED],
