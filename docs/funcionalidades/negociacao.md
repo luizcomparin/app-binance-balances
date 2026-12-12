@@ -1,7 +1,7 @@
 ---
 titulo: Negociação Spot (modo Negociável, boleta, ordens e cancelamento)
 resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Somente leitura"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas, de proteções nas rotas locais e de uma revalidação no server; se algo sair do padrão, erro em vez de seguir.
-arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, public/core/trading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/ticketText.js]
+arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, public/core/trading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/orderFees.js, public/components/order-ticket/ticketText.js]
 rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order, DELETE /trading/order, GET /trading/open-orders/:asset, DELETE /trading/open-orders/:asset, GET /trading/events, POST /trading/unresolved/ack]
 eventos: [TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED]
 storage: []
@@ -9,7 +9,7 @@ storage: []
 
 # Negociação Spot
 
-> Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 a N6 (testnet e conta real, na subconta de Trade). Falta a N7 (extras: OCO, ordem pelo gráfico).
+> Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 a N6 (testnet e conta real, na subconta de Trade). Da N7, feitos TP/SL na compra e taxa estimada; faltam OCO avulso e ordem pelo gráfico.
 
 ## O que faz
 
@@ -20,6 +20,7 @@ storage: []
   - dados da boleta: filtros do par, último preço, melhores ofertas do livro, saldos da conta de negociação e limite por ordem;
   - **ordem de teste** (`POST /api/v3/order/test`), que valida sem mandar ao livro e devolve as taxas;
   - **envio de ordens** (`POST /api/v3/order`) depois de uma confirmação na boleta;
+  - **compra limite com TP/SL** (`POST /api/v3/orderList/opo` e `/opoco`) e **taxa estimada** da ordem;
   - **ordens abertas** do par na conta de negociação, com **cancelar** uma ou todas (dois cliques);
   - **tempo real da conta de negociação** (*user data stream*): ordens e saldos se atualizam sozinhos, inclusive ordens feitas fora do app ou executadas depois.
 - **Princípio:** se algo sair do padrão (dado estranho da Binance, resposta que não confere, valor fora do passo, operação simultânea, resultado desconhecido), o app **dá erro e para**, nunca segue em silêncio.
@@ -57,6 +58,7 @@ storage: []
   - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro. A ordem a mercado usa o passo de quantidade de mercado (`MARKET_LOT_SIZE`), como a validação e o server;
   - barra de % do saldo (`#ot-slider`, 0 a 100) com atalhos 25/50/75/100% (compra: do USDT; venda: da moeda). Ela acompanha o que for digitado (`balancePercent`), e 0% limpa quantidade e total;
   - **Disponível** e **Compra/Venda máx.** do lado escolhido (`renderAvailable`): pelo saldo e pelo preço do campo, sem considerar a taxa nem o limite por ordem. O mínimo do par aparece dentro do campo Total;
+  - **TP/SL** e **Taxa estimada**: ver as seções abaixo;
   - aceita vírgula decimal. Um número ambíguo (ex.: "1,000.5") vira inválido, não é adivinhado.
 - **Validação local** (`orderFilters.js`, puro; a mesma função roda de novo no server):
   - `parseFilters` lê os filtros do `exchangeInfo`;
@@ -76,6 +78,29 @@ storage: []
   3. Uma resposta sem ordem é tratada como erro: nada é limpo, e a pessoa confere.
   4. **Conexão com o server local caiu** no meio do envio (ex.: o nodemon reiniciando), 5xx sem JSON ou resposta 200 ilegível: `tradingFetch` marca como **resultado desconhecido**, e a boleta mostra o identificador da ordem e o aviso para conferir antes de mandar de novo. Nunca aparece um "Failed to fetch" seco.
   4. Em resultado desconhecido, mostra o identificador e pede para conferir antes de tentar de novo.
+
+### TP/SL (`#ot-tpsl`)
+
+- Só na **compra** Limite ou Limite (só maker), porque é o que a lista de ordens da Binance aceita. Nos outros casos a caixa desmarca e trava, com o motivo ao lado (`bracketBlocked`). O par também precisa aceitar (`bracketSupport`: `otoAllowed`, `opoAllowed`, `ocoAllowed` e os tipos `TAKE_PROFIT`/`STOP_LOSS`).
+- Dá para informar o take profit, o stop loss ou os dois (com os dois, um cancela o outro). Cada campo é o **preço de disparo**. Ao ser atingido, a venda sai **a mercado**: no stop isso garante a saída, mas o preço final pode ser diferente do disparo.
+- **Uma só chamada** cria a compra e as vendas: `orderList/opo` (um) ou `orderList/opoco` (os dois). Foram escolhidas no lugar de `oto`/`otoco` porque a venda usa **o que a compra recebeu**. Com quantidade fixa, a taxa descontada na moeda deixaria faltar saldo e a venda seria recusada.
+- **O TP/SL só entra quando a compra executar por inteiro.** Uma compra parcial ainda não tem proteção. A boleta avisa isso nos avisos e na confirmação.
+- **Validação** (`validateBracket`, na boleta e de novo no server): TP acima do preço da compra; SL abaixo do preço da compra e do mercado, se ela executar na hora; disparo no passo do par; venda, já sem a taxa, acima do mínimo do par (a Binance só confere isso depois da compra).
+- **Nunca vira uma compra sem proteção:** disparo ilegível ou inválido é erro, e se a Binance recusar a lista nada é criado.
+- O limite por ordem vale para a compra. As vendas do TP/SL não passam por ele.
+- Ids: o da compra é o `clientOrderId`; os outros são ele mais `-tp`, `-sl` e `-l` (a lista). A resposta é conferida ordem a ordem (`legMismatches`). Com resultado desconhecido, o server consulta a compra **e** as vendas (`lookupSubmission`); faltando alguma, trava.
+- **Compra executada na hora:** o server consulta as vendas 1 s depois (`checkProtection`). Se a Binance não as ativou, aparece em vermelho que a posição está **sem proteção**. Se a compra executar mais tarde, uma recusa aparece na atividade da conta (tempo real).
+- **Validar** testa só a compra: a Binance não tem ordem de teste para listas. A boleta avisa.
+- **Cancelar** qualquer ordem do conjunto cancela todas; o segundo clique diz "Cancelar o conjunto?".
+- Formato conferido na documentação da Binance em 12/12/2026. **Ainda não verificado com uma ordem de verdade**, nem na testnet.
+
+### Taxa estimada (`#ot-fee`, `orderFees.js`)
+
+- Usa as taxas da conta no par (`GET /api/v3/account/commission`, em cache por 10 min): padrão + especial + imposto, cada uma com maker ou taker mais comprador ou vendedor.
+- **Maker ou taker** (`feeRole`): só-maker = maker; limite que cruza o livro, mercado e stop-limite = taker; limite que espera no livro = maker.
+- O desconto do BNB entra se estiver ligado e houver BNB livre na conta. O valor aparece em USDT; o `title` diz em que moeda a taxa é descontada.
+- Sem quantidade, mostra só a porcentagem. Se as taxas não puderem ser lidas, mostra "indisponível", com o motivo no `title`, e a negociação continua.
+- É só desta ordem: a venda do TP/SL paga a taxa dela quando executar.
 
 ### Ordens abertas e cancelamento (`#ot-orders`, na boleta)
 
@@ -251,7 +276,8 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   | `test/server/tradingRequester.test.js` | Cliente contra uma Binance falsa: nada fora da lista sai; nenhuma escrita é repetida em 5xx, timeout, rede ou resposta ilegível; `-1021` repete uma vez; 429 e peso recusam sem tocar a rede |
   | `test/server/tradingService.test.js` | Serviço contra uma Binance falsa, conferindo **o que sairia**: nada com o modo desligado; uma escrita por pedido; recusas **antes** de escrever (saldo, limite por ordem, passo, mínimo, par, status, `canTrade`, dados estranhos, só-maker); resposta que não confere trava; reconciliação e trava após resultado desconhecido; duas ordens simultâneas; cancelamentos conferidos |
   | `test/server/tradingMiddleware.test.js` | Proteções das rotas e `handleTrading` |
-  | `test/public/orderFilters.test.js` | Passos, filtros, saldo, livro, limite por ordem e avisos da boleta |
+  | `test/public/orderFilters.test.js` | Passos, filtros, saldo, livro, limite por ordem, TP/SL e avisos da boleta |
+  | `test/public/orderFees.test.js` | Taxa estimada: maker/taker, comprador/vendedor, desconto do BNB, taxa ilegível |
   | `test/server/tradingUserEvents.test.js` | Assinatura da inscrição e leitura dos eventos (exemplos reais da testnet); formato inesperado = erro |
   | `test/server/tradingUserStream.test.js` | Conexão com WebSocket falso e timers simulados: "live" só após a confirmação, eventos antes dela ignorados, `resync`, reconexão com espera crescente, `eventStreamTerminated`/`serverShutdown`, *heartbeat*, renovação de 24 h, erro de chave para tudo, `stop` |
   | `test/server/tradingEventHub.test.js` | Canal SSE: cabeçalhos, *broadcast*, conexão quebrada, *keep-alive*, `closeAll` |
@@ -267,6 +293,7 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
      - Uma venda a mercado pequena deve mostrar "Venda executada … a preço médio".
   4. Teste valor abaixo do mínimo, saldo insuficiente, acima do limite por ordem e só-maker cruzando o livro.
   5. Na lista, clique em **Cancelar** uma vez (vira "Confirmar?" e volta sozinho em 4 s) e depois duas vezes (cancela). **Cancelar todas** pede o segundo clique com a contagem.
-  6. Troque a moeda no gráfico (a boleta e a lista acompanham), role a página (a boleta continua no fundo) e desligue (ela some).
-  7. Tempo real da conta: o indicador mostra "conta ao vivo". Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
+  6. **TP/SL** (na testnet): compra limite abaixo do preço, com os dois disparos. Confira a confirmação, as três ordens na lista e cancele uma (todas saem). Depois, uma compra que executa na hora: o TP e o SL devem ficar ativos. Passe para Vender ou Mercado: a caixa trava com o motivo.
+  7. Troque a moeda no gráfico (a boleta e a lista acompanham), role a página (a boleta continua no fundo) e desligue (ela some).
+  8. Tempo real da conta: o indicador mostra "conta ao vivo". Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
 - Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Somente leitura.

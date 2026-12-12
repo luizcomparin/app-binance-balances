@@ -850,3 +850,202 @@ test("'ligar' com a conferência falhando quando o modo JÁ estava ligado: desli
 	await assert.rejects(service.setMode({ enabled: true }), (e) => /saque/.test(e.message) && /foi desligado/.test(e.message));
 	assert.equal(isOn(), false);
 });
+
+// ---------- TP/SL (compra com vendas ligadas: OPO/OPOCO) ----------
+
+const TPSL_BUY = { ...LIMIT_BUY, takeProfit: "52000.00", stopLoss: "47000.00" };
+
+// Binance falsa com listas: guarda as ordens criadas para as consultas seguintes
+function fakeWithLists({ workingStatus = "NEW", legStatus = "PENDING_NEW", edit = (r) => r, support = {} } = {}) {
+	const b = fakeBinance();
+	const info = b.handlers["GET /api/v3/exchangeInfo"];
+	b.handlers["GET /api/v3/exchangeInfo"] = (p) => {
+		const r = info(p);
+		Object.assign(r.symbols[0], { otoAllowed: true, opoAllowed: true, ocoAllowed: true, ...support });
+		r.symbols[0].orderTypes.push("TAKE_PROFIT", "STOP_LOSS");
+		return r;
+	};
+	b.stored = new Map();
+	const place = (prefixes) => (p) => {
+		const entry = { symbol: p.symbol, orderId: 10, orderListId: 1, clientOrderId: p.workingClientOrderId, side: p.workingSide, type: p.workingType, price: p.workingPrice, origQty: p.workingQuantity, status: workingStatus, executedQty: "0", cummulativeQuoteQty: "0" };
+		// como na documentação: a venda vem sem origQty
+		const legs = prefixes.map((x, i) => ({ symbol: p.symbol, orderId: 11 + i, orderListId: 1, clientOrderId: p[`${x}ClientOrderId`], side: p.pendingSide, type: p[`${x}Type`], price: "0.00000000", stopPrice: p[`${x}StopPrice`], status: "PENDING_NEW" }));
+		for (const o of [entry, ...legs]) b.stored.set(o.clientOrderId, o === entry ? o : { ...o, status: legStatus });
+		return edit({ orderListId: 1, contingencyType: "OTO", listOrderStatus: "EXECUTING", symbol: p.symbol, listClientOrderId: p.listClientOrderId, orderReports: [entry, ...legs] });
+	};
+	b.handlers["POST /api/v3/orderList/opo"] = place(["pending"]);
+	b.handlers["POST /api/v3/orderList/opoco"] = place(["pendingAbove", "pendingBelow"]);
+	b.handlers["GET /api/v3/order"] = (p) => {
+		if (!b.stored.has(p.origClientOrderId)) throw binanceError(-2013, "Order does not exist.");
+		return b.stored.get(p.origClientOrderId);
+	};
+	return b;
+}
+
+test("TP e SL: UMA escrita em opoco, com os parâmetros certos; a venda não leva quantidade", async () => {
+	const b = fakeWithLists();
+	const r = await makeService(b).service.placeOrder(TPSL_BUY);
+	assert.equal(b.writes().length, 1);
+	assert.equal(b.writes()[0].path, "/api/v3/orderList/opoco");
+	assert.deepEqual(b.writes()[0].params, {
+		symbol: "BTCUSDT",
+		listClientOrderId: "app-test0001-l",
+		newOrderRespType: "FULL",
+		workingType: "LIMIT",
+		workingSide: "BUY",
+		workingClientOrderId: "app-test0001",
+		workingPrice: "49000.00",
+		workingQuantity: "0.00100",
+		workingTimeInForce: "GTC",
+		pendingSide: "SELL",
+		pendingAboveType: "TAKE_PROFIT",
+		pendingAboveClientOrderId: "app-test0001-tp",
+		pendingAboveStopPrice: "52000.00",
+		pendingBelowType: "STOP_LOSS",
+		pendingBelowClientOrderId: "app-test0001-sl",
+		pendingBelowStopPrice: "47000.00",
+	});
+	assert.equal(r.order.orderId, 10);
+	assert.deepEqual(r.legs.map((l) => [l.kind, l.orderId, l.stopPrice]), [["TP", "11", 52000], ["SL", "12", 47000]]);
+	assert.equal(r.legsWarning, null);
+});
+
+test("só TP ou só SL: opo com uma venda; só-maker vai sem timeInForce", async () => {
+	for (const [field, type, value] of [["takeProfit", "TAKE_PROFIT", "52000.00"], ["stopLoss", "STOP_LOSS", "47000.00"]]) {
+		const b = fakeWithLists();
+		await makeService(b).service.placeOrder({ ...LIMIT_BUY, type: "LIMIT_MAKER", [field]: value });
+		const [w] = b.writes();
+		assert.equal(w.path, "/api/v3/orderList/opo");
+		assert.equal(w.params.pendingType, type);
+		assert.equal(w.params.pendingStopPrice, value);
+		assert.ok(!("workingTimeInForce" in w.params));
+	}
+});
+
+test("TP/SL: recusas ANTES de qualquer escrita (nunca vira compra sem proteção)", async () => {
+	const cases = [
+		[{ ...TPSL_BUY, takeProfit: "abc" }, /take profit inválido/],
+		[{ ...TPSL_BUY, stopLoss: "" }, /stop loss inválido/],
+		[{ ...TPSL_BUY, stopLoss: 0 }, /stop loss inválido/],
+		[{ ...TPSL_BUY, takeProfit: "48000.00" }, /Take profit precisa ficar acima/],
+		[{ ...TPSL_BUY, stopLoss: "49000.00" }, /Stop loss precisa ficar abaixo/],
+		[{ ...TPSL_BUY, stopLoss: "47000.005" }, /fora do passo.*stopLoss/],
+		[{ ...TPSL_BUY, takeProfit: "52000.005" }, /fora do passo.*takeProfit/],
+		[{ ...TPSL_BUY, side: "SELL", price: "51000.00" }, /só vale para compra/],
+		[{ ...TPSL_BUY, type: "STOP_LOSS_LIMIT", stopPrice: "48000.00" }, /só vale para compra/],
+		[{ symbol: "BTCUSDT", side: "BUY", type: "MARKET", quoteOrderQty: "25", stopLoss: "47000.00", clientOrderId: "app-test0002" }, /só vale para compra/],
+		[{ ...TPSL_BUY, clientOrderId: `app-${"a".repeat(32)}` }, /longo demais/],
+	];
+	for (const [body, pattern] of cases) {
+		const b = fakeWithLists();
+		await assert.rejects(makeService(b).service.placeOrder(body), pattern);
+		assert.equal(b.writes().length, 0, String(pattern));
+	}
+	for (const support of [{ opoAllowed: false }, { otoAllowed: false }, { ocoAllowed: false }]) {
+		const b = fakeWithLists({ support });
+		await assert.rejects(makeService(b).service.placeOrder(TPSL_BUY), /não aceita compra com TP\/SL/);
+		assert.equal(b.writes().length, 0);
+	}
+	const over = fakeWithLists();
+	await assert.rejects(makeService(over, { max: 40 }).service.placeOrder(TPSL_BUY), /limite por ordem/);
+	assert.equal(over.writes().length, 0);
+});
+
+test("TP/SL: resposta que não confere trava novas ordens", async () => {
+	const edits = {
+		"SL ausente": (r) => ({ ...r, orderReports: r.orderReports.slice(0, 2) }),
+		"disparo do SL": (r) => ({ ...r, orderReports: r.orderReports.map((o) => (o.type === "STOP_LOSS" ? { ...o, stopPrice: "1" } : o)) }),
+		"lado do TP": (r) => ({ ...r, orderReports: r.orderReports.map((o) => (o.type === "TAKE_PROFIT" ? { ...o, side: "BUY" } : o)) }),
+		"resposta vazia": (r) => ({ ...r, listClientOrderId: "outra" }),
+		vazia: () => ({}),
+	};
+	for (const [text, edit] of Object.entries(edits)) {
+		const b = fakeWithLists({ edit });
+		const { service } = makeService(b);
+		await assert.rejects(service.placeOrder(TPSL_BUY), (e) => e.kind === "unknown" && e.message.includes(text), text);
+		assert.equal(service.status().unresolved.needsAck, true);
+		await assert.rejects(service.placeOrder({ ...LIMIT_BUY, clientOrderId: "app-test0009" }), (e) => e.status === 409);
+		assert.equal(b.writes().length, 1);
+	}
+});
+
+test("TP/SL com resultado desconhecido: consulta compra e vendas, nunca reenvia", async () => {
+	const lose = () => Promise.reject(unknownError());
+	const ok = fakeWithLists({ edit: lose });
+	const r = await makeService(ok).service.placeOrder(TPSL_BUY);
+	assert.equal(r.reconciled, true);
+	assert.equal(r.legs.length, 2);
+	assert.equal(ok.writes().length, 1);
+
+	// a compra aparece, mas uma das vendas não: nada se conclui, trava
+	const half = fakeWithLists({ edit: () => (half.stored.delete("app-test0001-sl"), lose()) });
+	const s = makeService(half, { now: () => 0 }).service;
+	await assert.rejects(s.placeOrder(TPSL_BUY), (e) => e.kind === "unknown");
+	await s.openOrders("BTC");
+	assert.ok(s.status().unresolved, "continua travada");
+	assert.equal(half.writes().length, 1);
+});
+
+test("TP/SL recusado pela Binance: erro, sem trava e sem mandar a compra sozinha", async () => {
+	const b = fakeWithLists({ edit: () => Promise.reject(binanceError(-2010, "OPO orders are not supported for this symbol.")) });
+	const { service } = makeService(b);
+	await assert.rejects(service.placeOrder(TPSL_BUY), (e) => e.kind === "rejected");
+	assert.equal(b.writes().length, 1);
+	assert.equal(service.status().unresolved, null);
+});
+
+test("compra executada na hora: avisa se o TP/SL não ficou ativo", async () => {
+	const warn = async (legStatus) => (await makeService(fakeWithLists({ workingStatus: "FILLED", legStatus })).service.placeOrder(TPSL_BUY)).legsWarning;
+	assert.equal(await warn("NEW"), null);
+	assert.match(await warn("REJECTED"), /SEM proteção/);
+	assert.match(await warn("EXPIRED"), /SEM proteção/);
+	assert.match(await warn("PENDING_NEW"), /ainda não aparece/);
+	const gone = fakeWithLists({ workingStatus: "FILLED", edit: (r) => (gone.stored.clear(), r) });
+	assert.match((await makeService(gone).service.placeOrder(TPSL_BUY)).legsWarning, /não deu para conferir/);
+});
+
+test("testOrder com TP/SL: só a compra vai ao teste da Binance, e a resposta diz isso", async () => {
+	const b = fakeWithLists();
+	const r = await makeService(b).service.testOrder(TPSL_BUY);
+	assert.equal(r.entryOnly, true);
+	assert.deepEqual(b.writes().map((w) => w.path), ["/api/v3/order/test"]);
+	assert.ok(!("takeProfit" in b.writes()[0].params) && !("stopLoss" in b.writes()[0].params));
+});
+
+test("cancelAll: o TP/SL do app que sai com a compra não é ordem estranha", async () => {
+	const b = fakeBinance({
+		"GET /api/v3/openOrders": () => [{ symbol: "BTCUSDT", orderId: 10, orderListId: 1 }],
+		"DELETE /api/v3/openOrders": (p) => [
+			{ symbol: p.symbol, orderListId: 1, listOrderStatus: "ALL_DONE", orderReports: ["", "-tp", "-sl"].map((s, i) => ({ orderId: 10 + i, origClientOrderId: `app-test0001${s}` })) },
+		],
+	});
+	assert.equal((await makeService(b).service.cancelAll("BTC", { expectedOrderIds: ["10"] })).canceled, 3);
+});
+
+test("openOrders: marca as ordens de um conjunto e aceita venda ainda sem quantidade", async () => {
+	const b = fakeBinance({
+		"GET /api/v3/openOrders": () => [
+			{ symbol: "BTCUSDT", orderId: 2, orderListId: 1, clientOrderId: "app-test0001-sl", side: "SELL", type: "STOP_LOSS", status: "PENDING_NEW", price: "0", stopPrice: "47000", executedQty: "0", time: 2 },
+			{ symbol: "BTCUSDT", orderId: 1, clientOrderId: "x", side: "BUY", type: "LIMIT", status: "NEW", price: "1", origQty: "1", executedQty: "0", time: 1 },
+		],
+	});
+	const { orders } = await makeService(b).service.openOrders("BTC");
+	assert.deepEqual(orders.map((o) => [o.inList, o.origQty]), [[true, 0], [false, 1]]);
+});
+
+// ---------- taxas ----------
+
+test("ticket: traz as taxas da conta; falha ao ler as taxas não derruba a boleta", async () => {
+	const b = fakeWithLists();
+	b.handlers["GET /api/v3/account/commission"] = (p) => ({ symbol: p.symbol, standardCommission: {} });
+	const ok = await makeService(b).service.ticket("BTC");
+	assert.equal(ok.commission.symbol, "BTCUSDT");
+	assert.equal(ok.commissionError, null);
+	assert.equal(ok.bnbFree, 0);
+	assert.deepEqual(ok.bracketSupport, { single: true, both: true });
+	b.handlers["GET /api/v3/account/commission"] = () => Promise.reject(binanceError(-1003, "Too many requests"));
+	const failed = await makeService(b).service.ticket("BTC");
+	assert.equal(failed.commission, null);
+	assert.match(failed.commissionError, /Too many/);
+	assert.equal(failed.price, 50000);
+});

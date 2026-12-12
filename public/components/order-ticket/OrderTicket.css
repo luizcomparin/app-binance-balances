@@ -343,6 +343,37 @@
   left: calc(100% - var(--thumb) / 2);
 }
 
+.ot-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ot-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #f0b90b;
+}
+
+.ot-check:has(input:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.ot-tpsl-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ot-tpsl-fields[hidden] {
+  display: none;
+}
+
 .ot-avail {
   margin: 0;
   font-size: 12px;

@@ -59,11 +59,14 @@ const ALLOWED_CALLS = new Set([
 	"GET /api/v3/ticker/bookTicker",
 	"GET /api/v3/avgPrice",
 	"GET /api/v3/account",
+	"GET /api/v3/account/commission", // taxas da conta no par (só leitura)
 	"GET /api/v3/order",
 	"GET /api/v3/openOrders",
 	"GET /sapi/v1/account/apiRestrictions", // permissões da chave (só na conta real; a testnet não tem /sapi)
 	"POST /api/v3/order/test",
 	"POST /api/v3/order",
+	"POST /api/v3/orderList/opo", // compra + TP ou SL (a venda usa só o que a compra recebeu)
+	"POST /api/v3/orderList/opoco", // compra + TP e SL (um cancela o outro)
 	"DELETE /api/v3/order",
 	"DELETE /api/v3/openOrders",
 ]);
@@ -193,7 +196,8 @@ const REJECTION_REASONS = [
 	[/immediately match/i, "Ordem só-maker que executaria na hora: a Binance recusou."],
 	[/duplicate order/i, "Ordem duplicada: já existe uma ordem aberta com o mesmo identificador (nada foi criado de novo)."],
 	[/market is closed/i, "O mercado deste par está fechado."],
-	[/stop price would trigger immediately/i, "O preço de disparo seria atingido na hora."],
+	[/(OPO|OTO|OCO) orders are not supported/i, "Este par não aceita compra com TP/SL."],
+	[/(stop price|order) would trigger immediately/i, "O preço de disparo seria atingido na hora."],
 ];
 
 /** Traduz a resposta de erro da Binance ({"code":-2010,"msg":"..."}) para uma mensagem em PT-BR. */
@@ -265,5 +269,68 @@ export function normalizeOrderInput(body) {
 	if (!CLIENT_ORDER_ID.test(clientId)) return { error: "Identificador da ordem inválido." };
 	params.newClientOrderId = clientId;
 	params.newOrderRespType = "FULL";
-	return { params };
+
+	// TP/SL: campo presente e inválido é ERRO (nunca vira uma compra sem a proteção pedida)
+	const wantsTp = body?.takeProfit != null;
+	const wantsSl = body?.stopLoss != null;
+	if (!wantsTp && !wantsSl) return { params };
+	if (side !== "BUY" || (type !== "LIMIT" && type !== "LIMIT_MAKER")) return { error: "TP/SL só vale para compra com preço limite." };
+	const bracket = {};
+	if (wantsTp && !(bracket.takeProfit = positiveDecimal(body.takeProfit))) return { error: "Preço de take profit inválido." };
+	if (wantsSl && !(bracket.stopLoss = positiveDecimal(body.stopLoss))) return { error: "Preço de stop loss inválido." };
+	if (clientId.length > MAX_BRACKET_ID) return { error: "Identificador da ordem longo demais para TP/SL." };
+	return { params, bracket };
+}
+
+// ---- Compra com TP/SL (lista de ordens OPO/OPOCO da Binance) ----
+const MAX_BRACKET_ID = 33; // a Binance aceita 36 caracteres; os ids das outras ordens do conjunto somam até 3
+
+/** O par aceita compra com TP/SL? { single: só um dos dois, both: os dois juntos } (exchangeInfo do par). */
+export function bracketSupport(sym) {
+	const types = Array.isArray(sym?.orderTypes) ? sym.orderTypes : [];
+	const single = sym?.otoAllowed === true && sym?.opoAllowed === true && types.includes("TAKE_PROFIT") && types.includes("STOP_LOSS");
+	return { single, both: single && sym?.ocoAllowed === true };
+}
+
+/** As vendas do conjunto: TP e/ou SL, a mercado quando o disparo é atingido. Ids derivados do id da compra. */
+export function bracketLegs(params, bracket) {
+	const legs = [];
+	if (bracket?.takeProfit) legs.push({ kind: "TP", type: "TAKE_PROFIT", stopPrice: bracket.takeProfit, clientOrderId: `${params.newClientOrderId}-tp` });
+	if (bracket?.stopLoss) legs.push({ kind: "SL", type: "STOP_LOSS", stopPrice: bracket.stopLoss, clientOrderId: `${params.newClientOrderId}-sl` });
+	return legs;
+}
+
+export const listClientIdOf = (params) => `${params.newClientOrderId}-l`;
+
+/**
+ * Chamada da compra com TP/SL: { path, params }. Um só = OPO; os dois = OPOCO. Nessas listas as vendas não levam
+ * quantidade: a Binance usa o que a compra recebeu (já sem a taxa), quando ela executa POR INTEIRO.
+ */
+export function buildBracketRequest(params, bracket) {
+	const legs = bracketLegs(params, bracket);
+	if (!legs.length) throw new Error("Conjunto TP/SL sem TP nem SL.");
+	const req = {
+		symbol: params.symbol,
+		listClientOrderId: listClientIdOf(params),
+		newOrderRespType: "FULL",
+		workingType: params.type,
+		workingSide: params.side,
+		workingClientOrderId: params.newClientOrderId,
+		workingPrice: params.price,
+		workingQuantity: params.quantity,
+		...(params.timeInForce ? { workingTimeInForce: params.timeInForce } : {}),
+		pendingSide: "SELL",
+	};
+	const add = (prefix, leg) => {
+		req[`${prefix}Type`] = leg.type;
+		req[`${prefix}ClientOrderId`] = leg.clientOrderId;
+		req[`${prefix}StopPrice`] = leg.stopPrice;
+	};
+	if (legs.length === 1) {
+		add("pending", legs[0]);
+		return { path: "/api/v3/orderList/opo", params: req };
+	}
+	add("pendingAbove", legs[0]); // venda: o TP fica acima e o SL abaixo
+	add("pendingBelow", legs[1]);
+	return { path: "/api/v3/orderList/opoco", params: req };
 }

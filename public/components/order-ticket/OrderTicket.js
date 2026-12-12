@@ -19,7 +19,10 @@ import {
 import { formatPrice, formatQty } from "../../core/format.js";
 import { getChartAsset } from "../price-chart/PriceChartPanel.js";
 import { balancePercent, floorToStep, parseFilters, stepBy, validateOrder } from "./orderFilters.js";
+import { estimateFee } from "./orderFees.js";
 import {
+  bracketBlocked,
+  describeBracket,
   describeExecution,
   describeOpenOrder,
   describeOrderResult,
@@ -105,7 +108,8 @@ export function initOrderTicket() {
   );
   $("ot-slider").addEventListener("input", (e) => applyPct(Number(e.target.value) / 100));
   $("ot-price-input").addEventListener("input", () => syncLinked());
-  $("ot-stop").addEventListener("input", recompute);
+  for (const id of ["ot-stop", "ot-tp", "ot-sl"]) $(id).addEventListener("input", recompute);
+  $("ot-tpsl").addEventListener("change", recompute);
   $("ot-qty").addEventListener("input", () => {
     ticket.lastEdited = "qty";
     syncLinked();
@@ -271,6 +275,11 @@ function clearTicketContext() {
   ticket.ctx = null;
   ticket.filters = null;
   ticket.result = null;
+  // os disparos são preços do par anterior
+  $("ot-tpsl").checked = false;
+  $("ot-tp").value = "";
+  $("ot-sl").value = "";
+  renderBracket();
   closeConfirm();
   renderHead();
   renderSendButton(); // rótulo já com o par novo (desabilitado até a boleta dele carregar)
@@ -293,6 +302,8 @@ function renderHead() {
     $("ot-qty-unit").textContent = ticket.asset || "";
     $("ot-balances").textContent = "";
     renderAvailable();
+    renderBracket();
+    renderFee();
     $("ot-book").textContent = "";
     renderPairNotices();
     return;
@@ -338,7 +349,9 @@ function stepField(id, dir) {
   const input = $(id);
   const isQty = id === "ot-qty";
   if (input.value.trim() && readNumber(id) === null) return; // texto inválido: não adivinha
-  const current = readNumber(id) ?? (isQty ? 0 : ticket.ctx.price);
+  // campo vazio: parte do preço da compra (TP/SL) ou do preço atual
+  const start = id === "ot-tp" || id === "ot-sl" ? calcPrice() || ticket.ctx.price : ticket.ctx.price;
+  const current = readNumber(id) ?? (isQty ? 0 : start);
   input.value = stepBy(current, isQty ? qtyStep() : ticket.filters.tickSize, dir);
   input.dispatchEvent(new Event("input")); // mesmo caminho da digitação
 }
@@ -445,7 +458,42 @@ function currentInput() {
     stopPrice: readNumber("ot-stop"),
     quantity: byTotal ? null : readNumber("ot-qty"),
     quoteQty: byTotal ? readNumber("ot-total") : null,
+    bracket: $("ot-tpsl").checked ? { takeProfit: readTrigger("ot-tp"), stopLoss: readTrigger("ot-sl") } : null,
   };
+}
+
+// disparo do TP/SL: vazio = não pedido (null); texto ilegível = NaN, que a validação recusa (nunca vira "sem stop")
+const readTrigger = (id) => ($(id).value.trim() ? readNumber(id) ?? NaN : null);
+
+// caixa TP/SL: desmarca e trava quando não vale (venda, mercado, stop-limite, par sem suporte), dizendo o motivo
+function renderBracket() {
+  const box = $("ot-tpsl");
+  // sem os dados do par (erro ou carregando) só trava: não desmarca o que a pessoa escolheu
+  const blocked = ticket.ctx ? bracketBlocked({ side: ticket.side, type: ticket.type }, ticket.ctx.bracketSupport) : null;
+  if (blocked) box.checked = false;
+  box.disabled = !ticket.ctx || Boolean(blocked);
+  $("ot-tpsl-hint").textContent = blocked ? `(${blocked})` : "";
+  $("ot-tpsl-fields").hidden = !box.checked;
+}
+
+// taxa pelas taxas da conta no par; sem valor digitado, mostra só a porcentagem
+function renderFee(input = null, notional = 0) {
+  const { ctx } = ticket;
+  const el = $("ot-fee");
+  const row = $("ot-fee-row");
+  row.title = "";
+  el.textContent = "--";
+  if (!ctx || !input) return;
+  try {
+    const fee = estimateFee(input, ctx, notional);
+    if (!fee) throw new Error(ctx.commissionError || "taxas não recebidas");
+    const pct = `${(fee.rate * 100).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}% ${fee.role}`;
+    el.textContent = fee.value > 0 ? `≈ ${fee.value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} USDT (${pct})` : pct;
+    row.title = `Só desta ordem, descontada em ${fee.paidIn}. Maker: a ordem espera no livro; taker: executa na hora.${input.bracket ? " A venda do TP/SL paga a taxa dela (taker) quando executar." : ""}`;
+  } catch (err) {
+    el.textContent = "indisponível";
+    row.title = `Não foi possível estimar a taxa: ${err.message}`;
+  }
 }
 
 // recalcula a validação; qualquer mudança nos campos fecha a confirmação (ela vale para a ordem que mostrava)
@@ -454,7 +502,9 @@ function recompute() {
   const ctx = ticket.ctx;
   renderSendButton();
   renderAvailable();
+  renderBracket();
   if (!ctx || !ticket.filters) {
+    renderFee();
     ticket.result = null;
     renderButtons();
     return;
@@ -469,7 +519,13 @@ function recompute() {
     quoteFree: ctx.balances[ctx.quoteAsset]?.free ?? 0,
     maxNotional: ctx.maxOrderUsdt,
   });
+  // os dois juntos exigem também OCO no par
+  if (input.bracket?.takeProfit != null && input.bracket?.stopLoss != null && !ctx.bracketSupport?.both) {
+    r.errors.push("Este par não aceita TP e SL juntos: use só um deles.");
+    r.order = null;
+  }
   ticket.result = r;
+  renderFee(input, r.notional);
   renderButtons();
   $("ot-summary").textContent = touched ? summaryText(input, r) : "";
   showMessages(
@@ -489,7 +545,8 @@ function summaryText(input, r) {
   const total = r.notional > 0 ? ` ≈ ${fmtUsdt(r.notional)} USDT` : "";
   const quoteFree = ctx.balances[ctx.quoteAsset]?.free || 0;
   const share = input.side === "BUY" && quoteFree > 0 && r.notional > 0 ? ` (${((r.notional / quoteFree) * 100).toFixed(1).replace(".", ",")}% do saldo em USDT)` : "";
-  return `${verb} ${qty} ${at}${stop}${total}${share}`;
+  const bracket = o?.takeProfit || o?.stopLoss ? `; depois, ${describeBracket(o)}` : "";
+  return `${verb} ${qty} ${at}${stop}${total}${share}${bracket}`;
 }
 
 // botões Validar/Enviar: só com ordem válida e nada em andamento (evita clique duplo)
@@ -523,7 +580,10 @@ async function sendTestOrder() {
     const c = res.commission?.standardCommissionForOrder;
     const feePct = (x) => `${(Number(x) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%`;
     const fee = c ? ` Taxa padrão: maker ${feePct(c.maker)}, taker ${feePct(c.taker)}.` : "";
-    showResult([{ kind: "ok", text: `A Binance aceitou a ordem de teste (nada foi enviado ao livro).${fee}` }]);
+    showResult([
+      { kind: "ok", text: `A Binance aceitou a ordem de teste (nada foi enviado ao livro).${fee}` },
+      ...(res.entryOnly ? [{ kind: "warning", text: "A Binance não tem teste para TP/SL: ela só testou a compra; o TP/SL foi conferido pelo app." }] : []),
+    ]);
   } catch (err) {
     showResult([{ kind: "error", text: err.message }]);
     if (err.status === 403) refreshTradingStatus();
@@ -583,6 +643,7 @@ async function sendOrder() {
     $("ot-qty").value = "";
     $("ot-total").value = "";
     renderAvailable(); // barra de % volta a zero
+    renderFee(currentInput());
     ticket.sending = false;
     await loadTicket({ silent: true });
   } catch (err) {
@@ -687,6 +748,10 @@ function renderOrders() {
       btn.dataset.orderId = o.orderId;
       btn.dataset.symbol = o.symbol;
       btn.textContent = "Cancelar";
+      if (o.inList) {
+        btn.dataset.inList = "1";
+        btn.title = "Esta ordem faz parte de um conjunto (compra com TP/SL, ou OCO): cancelar uma cancela todas.";
+      }
       btn.disabled = ticket.cancelling;
       td.append(btn);
       tr.append(td);
@@ -729,7 +794,7 @@ function armThen(btn, action) {
   }
   btn.dataset.armed = "1";
   btn.dataset.label = btn.textContent;
-  btn.textContent = btn.id === "ot-cancel-all" ? `Confirmar: cancelar ${ticket.orders.length}?` : "Confirmar?";
+  btn.textContent = btn.id === "ot-cancel-all" ? `Confirmar: cancelar ${ticket.orders.length}?` : btn.dataset.inList ? "Cancelar o conjunto?" : "Confirmar?";
   btn.classList.add("is-armed");
   btn._disarmTimer = setTimeout(() => disarm(btn), ARM_MS);
 }

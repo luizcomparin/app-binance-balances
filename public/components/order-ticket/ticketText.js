@@ -3,6 +3,7 @@ import { formatPrice, formatQty } from "../../core/format.js";
 
 export const STATUS_LABELS = {
   NEW: "aberta no livro",
+  PENDING_NEW: "aguardando a compra executar",
   PARTIALLY_FILLED: "parcialmente executada",
   FILLED: "executada",
   CANCELED: "cancelada",
@@ -51,8 +52,36 @@ export function describeOrderResult(res, base) {
   if (executed > 0 && o.status !== "FILLED") text += `; executado ${formatQty(executed)} ${base}`;
   if (executed > 0) text += ` a preço médio ${formatPrice(avg)} USDT (${fmtUsdt(o.cummulativeQuoteQty)} USDT)`;
   const items = [{ kind: "ok", text: `${text}. ID ${o.orderId}.` }];
+  if (res.legs?.length) {
+    const legs = res.legs.map((l) => `${l.kind} com disparo em ${formatPrice(l.stopPrice)} (ID ${l.orderId})`).join(" e ");
+    items.push({ kind: "info", text: `${legs}${o.status === "FILLED" ? "" : "; só entra quando a compra executar por inteiro"}.` });
+  }
+  if (res.legsWarning) items.push({ kind: "error", text: res.legsWarning });
   if (res.reconciled) items.push({ kind: "warning", text: "A Binance não respondeu de primeira; a ordem foi encontrada na consulta seguinte." });
   return items;
+}
+
+/**
+ * TP/SL por extenso, para o resumo e a confirmação: "TP 52.000,00 (+6,1%) · SL 47.000,00 (−4,1%), venda a mercado",
+ * com a distância até o preço da compra. "" sem TP/SL.
+ */
+export function describeBracket({ takeProfit, stopLoss, price } = {}) {
+  const part = (label, v) => {
+    const dist = (Number(v) / Number(price) - 1) * 100;
+    return `${label} ${formatPrice(Number(v))} (${dist > 0 ? "+" : "−"}${Math.abs(dist).toFixed(1).replace(".", ",")}%)`;
+  };
+  const parts = [];
+  if (Number(takeProfit) > 0) parts.push(part("TP", takeProfit));
+  if (Number(stopLoss) > 0) parts.push(part("SL", stopLoss));
+  return parts.length ? `${parts.join(" · ")}, venda a mercado` : "";
+}
+
+/** Por que o TP/SL não pode ser usado agora, ou null se pode. support = bracketSupport de /trading/ticket. */
+export function bracketBlocked({ side, type }, support) {
+  if (side !== "BUY") return "só na compra";
+  if (type !== "LIMIT" && type !== "LIMIT_MAKER") return "só em ordem limite";
+  if (!support?.single) return "não aceito neste par";
+  return null;
 }
 
 /** Linha da lista de ordens abertas. */
@@ -63,10 +92,13 @@ export function describeOpenOrder(o, base) {
   return {
     side: o.side === "SELL" ? "Venda" : "Compra",
     sideClass: o.side === "SELL" ? "sell" : "buy",
-    type: TYPE_LABELS[o.type] || o.type,
+    type: `${TYPE_LABELS[o.type] || o.type}${o.status === "PENDING_NEW" ? " (aguardando a compra)" : ""}`,
     price: price > 0 ? formatPrice(price) : "mercado",
     stop: o.stopPrice ? `disparo ${formatPrice(o.stopPrice)}` : "",
-    qty: `${formatQty(qty)} ${base}${executed > 0 ? ` (executado ${formatQty(executed)})` : ""}`,
+    qty:
+      o.status === "PENDING_NEW" && !(qty > 0)
+        ? "o que a compra receber"
+        : `${formatQty(qty)} ${base}${executed > 0 ? ` (executado ${formatQty(executed)})` : ""}`,
     total: price > 0 && qty > 0 ? `≈ ${fmtUsdt(price * qty)} USDT` : "",
     origin: o.fromApp ? "app" : "fora do app",
   };
@@ -92,6 +124,7 @@ export function describeExecution(ev, base) {
   const what = `${side} de ${formatQty(ev.quantity)} ${base}`;
   switch (ev.execType) {
     case "NEW":
+      if (ev.status === "PENDING_NEW") return { kind: "info", text: `${id} criada: ${TYPE_LABELS[ev.type] || ev.type}, aguardando a compra executar.` };
       return { kind: "info", text: `${id} aberta: ${what}${ev.price > 0 ? ` a ${formatPrice(ev.price)}` : ""}.` };
     case "TRADE": {
       const done = ev.status === "FILLED";

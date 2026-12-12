@@ -30,6 +30,10 @@ test("isAllowedCall: só a lista fechada (nada de saque, transferência, margem 
 	assert.ok(isAllowedCall("post", "/api/v3/order/test"));
 	assert.ok(isAllowedCall("DELETE", "/api/v3/order"));
 	assert.ok(isAllowedCall("GET", "/api/v3/account"));
+	assert.ok(isAllowedCall("POST", "/api/v3/orderList/opo"));
+	assert.ok(isAllowedCall("POST", "/api/v3/orderList/opoco"));
+	assert.ok(!isAllowedCall("POST", "/api/v3/orderList/oto"));
+	assert.ok(!isAllowedCall("DELETE", "/api/v3/orderList"));
 	assert.ok(!isAllowedCall("POST", "/sapi/v1/capital/withdraw/apply"));
 	assert.ok(!isAllowedCall("POST", "/sapi/v1/asset/transfer"));
 	assert.ok(!isAllowedCall("POST", "/sapi/v1/margin/order"));

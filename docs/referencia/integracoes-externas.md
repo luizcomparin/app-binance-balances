@@ -41,7 +41,7 @@ A operação mais cara é a primeira carga de `/positions`: um `myTrades` para c
 
 Cliente **separado** do de leitura, e a única porta de escrita do app. Hoje só fala com a **Spot Testnet** (`https://testnet.binance.vision`). Ver [negociacao.md](../funcionalidades/negociacao.md).
 
-- **Lista fechada** de chamadas (`isAllowedCall` em `trading/guards.js`): `GET` time, exchangeInfo, ticker/price, ticker/bookTicker, avgPrice, account, order, openOrders; `POST` order/test e order; `DELETE` order e openOrders. Qualquer outro caminho é recusado sem chamar a Binance.
+- **Lista fechada** de chamadas (`isAllowedCall` em `trading/guards.js`): `GET` time, exchangeInfo, ticker/price, ticker/bookTicker, avgPrice, account, account/commission, order, openOrders; `POST` order/test, order, orderList/opo e orderList/opoco (compra com TP/SL); `DELETE` order e openOrders. Qualquer outro caminho é recusado sem chamar a Binance.
 - **Assinatura:** HMAC (hex) ou Ed25519/RSA (base64, chave privada `.pem`), `recvWindow=5000`, relógio próprio sincronizado com o ambiente.
 - **Peso e limites:** lê `X-MBX-USED-WEIGHT-1M` e `X-MBX-ORDER-COUNT-*`. Perto do limite, ou depois de 429/418, **recusa** em vez de esperar.
 - **Sem reenvio às cegas:** só repete depois de `-1021`. Em 5xx, `-1007` ou sem resposta numa escrita, o resultado é "desconhecido" (`kind: "unknown"`).

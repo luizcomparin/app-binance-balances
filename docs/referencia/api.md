@@ -98,7 +98,8 @@ Ver [negociacao.md](../funcionalidades/negociacao.md). Todas passam por `localDa
 - `GET /trading/events?token=…` (SSE, modo ligado, senão 403): eventos `stream` (`{ status, error }` do *user data stream*) e `account` (evento lido: `execution` | `balances` | `balanceUpdate` | `listStatus` | `resync` | `invalid`). O token vai na URL porque o `EventSource` não manda cabeçalhos (`tradingTokenFromQuery`). Desligar o modo encerra o canal.
 - `POST /trading/unresolved/ack` (modo ligado) corpo `{ clientOrderId }` da ordem travada → status. Sem trava ou com outro id = 409. Ver [negociacao](../funcionalidades/negociacao.md#ordens-abertas-e-cancelamento-ot-orders-na-boleta).
 - `GET /trading/status` também traz `userStream` (`{ status, error }`), `maxOrderUsdt` e `unresolved` (`{ symbol, clientOrderId, reason, needsAck }` ou `null`). `GET /trading/ticket/:asset` também traz `maxOrderUsdt`.
-- A resposta de `GET /trading/ticket/:asset` também traz `bestBid` e `bestAsk` (`bookTicker`).
+- A resposta de `GET /trading/ticket/:asset` também traz `bestBid` e `bestAsk` (`bookTicker`), `commission` (resposta de `account/commission`, ou `null` com o motivo em `commissionError`), `bnbFree` e `bracketSupport` (`{ single, both }`: o par aceita TP ou SL, e os dois juntos).
+- **TP/SL:** os corpos de `POST /trading/order` e `/trading/order/test` aceitam `takeProfit?` e `stopLoss?` (preços de disparo), só em compra `LIMIT`/`LIMIT_MAKER`. A resposta da ordem ganha `legs: [{ kind: "TP"|"SL", orderId, stopPrice, status }]` e `legsWarning` (texto ou `null`); a do teste, `entryOnly` (só a compra foi testada). Em `open-orders`, `inList` marca a ordem que faz parte de um conjunto.
 
 ### `GET /raw`
 JSON cru de `/api/v3/account` (saldos, permissões…). Não é usada pela página.

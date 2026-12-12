@@ -1,7 +1,7 @@
 // Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId } from "../../public/components/order-ticket/ticketText.js";
+import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId } from "../../public/components/order-ticket/ticketText.js";
 
 test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", () => {
   const ids = new Set(Array.from({ length: 200 }, () => newClientOrderId()));
@@ -105,4 +105,33 @@ test("pairNotices / pairTradable: par sem permissão ou fora de negociação blo
   assert.equal(pairTradable({ ...ok, symbolAllowed: undefined }), false); // campo faltando não libera
   assert.equal(pairTradable(null), false);
   assert.deepEqual(pairNotices(null), []);
+});
+
+test("describeBracket: distância até o preço da compra", () => {
+  assert.equal(describeBracket({ price: "50000", takeProfit: "52000", stopLoss: "47500" }), "TP 52.000,00 (+4,0%) · SL 47.500,00 (−5,0%), venda a mercado");
+  assert.equal(describeBracket({ price: "50000", stopLoss: "47500" }), "SL 47.500,00 (−5,0%), venda a mercado");
+  assert.equal(describeBracket({ price: "50000" }), "");
+});
+
+test("bracketBlocked: só compra limite, em par que aceita", () => {
+  const ok = { single: true, both: true };
+  assert.equal(bracketBlocked({ side: "BUY", type: "LIMIT" }, ok), null);
+  assert.equal(bracketBlocked({ side: "BUY", type: "LIMIT_MAKER" }, ok), null);
+  assert.match(bracketBlocked({ side: "SELL", type: "LIMIT" }, ok), /compra/);
+  assert.match(bracketBlocked({ side: "BUY", type: "MARKET" }, ok), /limite/);
+  assert.match(bracketBlocked({ side: "BUY", type: "LIMIT" }, { single: false }), /par/);
+  assert.match(bracketBlocked({ side: "BUY", type: "LIMIT" }, undefined), /par/);
+});
+
+test("compra com TP/SL: resultado, aviso de falta de proteção, lista e atividade", () => {
+  const order = { orderId: 1, side: "BUY", status: "NEW", origQty: "0.002", executedQty: "0" };
+  const legs = [{ kind: "TP", orderId: "2", stopPrice: 52000 }, { kind: "SL", orderId: "3", stopPrice: 47000 }];
+  const items = describeOrderResult({ ok: true, order, legs, legsWarning: null }, "BTC");
+  assert.match(items[1].text, /^TP com disparo em 52\.000,00 \(ID 2\) e SL com disparo em 47\.000,00 \(ID 3\); só entra quando/);
+  const bad = describeOrderResult({ ok: true, order, legs, legsWarning: "SEM proteção" }, "BTC");
+  assert.deepEqual(bad.at(-1), { kind: "error", text: "SEM proteção" });
+  const row = describeOpenOrder({ side: "SELL", type: "STOP_LOSS", status: "PENDING_NEW", price: 0, stopPrice: 47000, origQty: 0, executedQty: 0 }, "BTC");
+  assert.equal(row.type, "stop (aguardando a compra)");
+  assert.equal(row.qty, "o que a compra receber");
+  assert.match(describeExecution({ ...EV, side: "SELL", type: "STOP_LOSS", status: "PENDING_NEW", quantity: 0 }, "BTC").text, /aguardando a compra/);
 });

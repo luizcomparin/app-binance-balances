@@ -44,13 +44,15 @@ export function decimalsOf(step) {
 
 const PLAIN_DECIMAL = /^\d+(\.\d+)?$/;
 
-// Texto decimal exato do valor: texto já decimal vem como está; número vira texto com 12 casas (o que apaga o ruído de
-// ponto flutuante: 0.30000000000000004 → "0.300000000000"). Inválido, negativo ou enorme = null.
+// Texto decimal exato do valor: texto já decimal vem como está; número é lido com 15 algarismos, a
+// precisão garantida do ponto flutuante (0.30000000000000004 → "0.3"; casas fixas não servem: 47464.74 com 12 casas
+// vira "47464.739999999998" e perderia um passo). Inválido, negativo ou enorme = null.
 function decimalText(value) {
 	if (typeof value === "string" && PLAIN_DECIMAL.test(value.trim())) return value.trim();
 	const v = Number(value);
 	if (!Number.isFinite(v) || v <= 0) return null;
-	const text = v.toFixed(12);
+	const short = String(Number(v.toPrecision(15)));
+	const text = PLAIN_DECIMAL.test(short) ? short : v.toFixed(12); // muito pequeno: "1e-7" → casas fixas
 	return PLAIN_DECIMAL.test(text) ? text : null;
 }
 
@@ -99,6 +101,41 @@ export function balancePercent(used, available) {
 	return Math.min(100, (used / available) * 100);
 }
 
+// margem para a taxa ao conferir se a venda do TP/SL passa nos mínimos do par (ela vende o que a compra recebeu)
+const FEE_MARGIN = 0.002;
+
+/** Erros do TP/SL de uma compra limite. Escreve em `order` os disparos arredondados ao passo. */
+function validateBracket(bracket, { order, price, qty, f, opposite }) {
+	if (bracket.takeProfit == null && bracket.stopLoss == null) return ["TP/SL ligado: informe o take profit, o stop loss ou os dois (ou desmarque)."];
+	const errors = [];
+	const read = (field, label) => {
+		if (bracket[field] == null) return 0;
+		const text = floorToStep(bracket[field], f.tickSize);
+		const v = Number(text);
+		if (!(v > 0)) errors.push(`Preço de ${label} inválido.`);
+		else if (f.minPrice && v < f.minPrice) errors.push(`Preço de ${label} abaixo do mínimo do par (${f.minPrice}).`);
+		else if (f.maxPrice && v > f.maxPrice) errors.push(`Preço de ${label} acima do máximo do par (${f.maxPrice}).`);
+		else order[field] = text;
+		return v;
+	};
+	const tp = read("takeProfit", "take profit");
+	const sl = read("stopLoss", "stop loss");
+	if (tp > 0 && price > 0 && tp <= price) errors.push("Take profit precisa ficar acima do preço da compra.");
+	// compra acima do mercado executa pelo preço do mercado: o stop tem de ficar abaixo DELE, senão dispara na hora
+	const entry = opposite > 0 ? Math.min(price, opposite) : price;
+	if (sl > 0 && entry > 0 && sl >= entry) errors.push("Stop loss precisa ficar abaixo do preço da compra (e do preço atual, se ela executar na hora).");
+	// a Binance só confere a venda depois da compra: se ela não passar nos filtros, a posição fica sem proteção
+	if (qty > 0) {
+		const net = Number(floorToStep(qty * (1 - FEE_MARGIN), f.marketStepSize));
+		const lowest = sl > 0 ? sl : tp;
+		if (net < f.marketMinQty || (f.applyMinToMarket && f.minNotional && lowest > 0 && net * lowest < f.minNotional)) {
+			errors.push(`Valor pequeno demais para TP/SL: a venda, já sem a taxa, ficaria abaixo do mínimo do par (${f.minNotional} USDT).`);
+		}
+		if (f.marketMaxQty && net > f.marketMaxQty) errors.push(`Quantidade acima do máximo do par para o TP/SL, que vende a mercado (${f.marketMaxQty}).`);
+	}
+	return errors;
+}
+
 const LARGE_SHARE = 0.5; // acima disso do saldo disponível, a boleta avisa
 
 const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
@@ -106,7 +143,7 @@ const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
 /**
  * Valida a ordem da boleta.
  *   input: { side: "BUY"|"SELL", type: "LIMIT"|"MARKET"|"STOP_LOSS_LIMIT"|"LIMIT_MAKER",
- *            price?, stopPrice?, quantity?, quoteQty? } (números ou textos)
+ *            price?, stopPrice?, quantity?, quoteQty?, bracket?: { takeProfit?, stopLoss? } } (números ou textos)
  *   f: parseFilters(...); ctx: { refPrice, bestBid?, bestAsk?, baseFree, quoteFree, maxNotional? }
  *   (bestBid/bestAsk: melhores ofertas do livro; sem elas, o "executa na hora" usa o último preço)
  * Devolve { order, notional, errors, warnings }. order vem no formato da rota /trading/order/test
@@ -173,6 +210,15 @@ export function validateOrder(input, f, ctx) {
 			order.quantity = qText;
 		}
 		notional = qty * (isMarket ? ref : price);
+	}
+
+	// TP/SL (só compra limite)
+	if (input.bracket) {
+		if (side !== "BUY" || (type !== "LIMIT" && type !== "LIMIT_MAKER")) errors.push("TP/SL só vale para compra com preço limite.");
+		else {
+			errors.push(...validateBracket(input.bracket, { order, price, qty, f, opposite: Number(ctx.bestAsk) || ref }));
+			warnings.push("O TP/SL só entra quando a compra executar por inteiro, e vende a mercado: o preço final pode ser diferente do disparo.");
+		}
 	}
 
 	// valor mínimo/máximo da ordem

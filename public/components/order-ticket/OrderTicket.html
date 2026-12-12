@@ -87,9 +87,41 @@
         </label>
       </div>
 
+      <!-- venda automática depois da compra: take profit, stop loss ou os dois -->
+      <label class="ot-check" title="Depois que a compra executar por inteiro, vende a mercado quando o preço atingir o take profit ou o stop loss. Com os dois, um cancela o outro.">
+        <input type="checkbox" id="ot-tpsl" disabled />
+        <span>TP/SL</span>
+        <span class="ot-muted" id="ot-tpsl-hint"></span>
+      </label>
+      <div class="ot-tpsl-fields" id="ot-tpsl-fields" hidden>
+        <div class="ot-field">
+          <label>
+            <span>Take profit</span>
+            <input type="text" inputmode="decimal" id="ot-tp" placeholder="disparo" />
+            <span class="ot-unit">USDT</span>
+          </label>
+          <div class="ot-steppers">
+            <button type="button" tabindex="-1" data-step-for="ot-tp" data-dir="1" aria-label="Aumentar o take profit">▴</button>
+            <button type="button" tabindex="-1" data-step-for="ot-tp" data-dir="-1" aria-label="Diminuir o take profit">▾</button>
+          </div>
+        </div>
+        <div class="ot-field">
+          <label>
+            <span>Stop loss</span>
+            <input type="text" inputmode="decimal" id="ot-sl" placeholder="disparo" />
+            <span class="ot-unit">USDT</span>
+          </label>
+          <div class="ot-steppers">
+            <button type="button" tabindex="-1" data-step-for="ot-sl" data-dir="1" aria-label="Aumentar o stop loss">▴</button>
+            <button type="button" tabindex="-1" data-step-for="ot-sl" data-dir="-1" aria-label="Diminuir o stop loss">▾</button>
+          </div>
+        </div>
+      </div>
+
       <dl class="ot-avail">
         <div><dt>Disponível</dt><dd id="ot-avail">--</dd></div>
         <div title="Pelo saldo disponível, sem considerar a taxa nem o limite por ordem"><dt id="ot-max-label">Compra máx.</dt><dd id="ot-max">--</dd></div>
+        <div id="ot-fee-row"><dt>Taxa estimada</dt><dd id="ot-fee">--</dd></div>
       </dl>
 
       <div class="ot-actions">

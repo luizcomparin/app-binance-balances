@@ -172,3 +172,50 @@ test("balancePercent: parte do saldo usada, entre 0 e 100", () => {
 	assert.equal(balancePercent(null, 1000), 0);
 	assert.equal(balancePercent(10, 0), 0);
 });
+
+const BUY = { side: "BUY", type: "LIMIT", price: 49000, quantity: 0.001 };
+const BOOK = { ...CTX, bestBid: 49999, bestAsk: 50001 };
+
+test("TP/SL: disparos válidos entram na ordem, arredondados ao passo, com o aviso", () => {
+	const r = validateOrder({ ...BUY, bracket: { takeProfit: 52000.019, stopLoss: 47000 } }, FILTERS, BOOK);
+	assert.deepEqual(r.errors, []);
+	assert.equal(r.order.takeProfit, "52000.01");
+	assert.equal(r.order.stopLoss, "47000.00");
+	assert.ok(r.warnings.some((w) => /executar por inteiro/.test(w)));
+	const onlySl = validateOrder({ ...BUY, bracket: { takeProfit: null, stopLoss: 47000 } }, FILTERS, BOOK);
+	assert.ok(!("takeProfit" in onlySl.order));
+});
+
+test("TP/SL: erros", () => {
+	const errorsOf = (bracket, extra = {}) => {
+		const r = validateOrder({ ...BUY, ...extra, bracket }, FILTERS, BOOK);
+		assert.equal(r.order, null);
+		return r.errors.join(" ");
+	};
+	assert.match(errorsOf({ takeProfit: null, stopLoss: null }), /informe o take profit/);
+	assert.match(errorsOf({ takeProfit: NaN, stopLoss: 47000 }), /take profit inválido/);
+	assert.match(errorsOf({ takeProfit: 52000, stopLoss: NaN }), /stop loss inválido/);
+	assert.match(errorsOf({ takeProfit: 49000, stopLoss: null }), /acima do preço da compra/);
+	assert.match(errorsOf({ takeProfit: null, stopLoss: 49000 }), /abaixo do preço da compra/);
+	// compra a 52.000 com o mercado em 50.001: executa em ~50.001, então um stop em 51.000 dispararia na hora
+	assert.match(errorsOf({ takeProfit: null, stopLoss: 51000 }, { price: 52000 }), /abaixo do preço da compra/);
+	assert.match(errorsOf({ takeProfit: null, stopLoss: 47000 }, { side: "SELL", price: 51000 }), /só vale para compra/);
+	assert.match(errorsOf({ takeProfit: null, stopLoss: 47000 }, { type: "MARKET", quantity: null, quoteQty: 50 }), /só vale para compra/);
+	// compra de 5,39 USDT passa no mínimo, mas a venda no stop ficaria abaixo de 5
+	assert.match(errorsOf({ takeProfit: null, stopLoss: 40000 }, { quantity: 0.00011 }), /pequeno demais para TP\/SL/);
+});
+
+test("floorToStep: número que já está no passo nunca perde um passo (47464.74 virava 47464.73)", () => {
+	assert.equal(floorToStep(47464.74, "0.01000000"), "47464.74");
+	for (let i = 4_700_000; i < 4_720_000; i++) {
+		const text = (i / 100).toFixed(2);
+		assert.equal(floorToStep(Number(text), "0.01000000"), text);
+	}
+	for (let i = 1; i < 2000; i++) {
+		const text = (i / 1e5).toFixed(5);
+		assert.equal(floorToStep(Number(text), "0.00001000"), text);
+	}
+	assert.equal(floorToStep(0.1 * 3, "0.1"), "0.3");
+	assert.equal(floorToStep(0.8 - 1e-16, "0.1"), "0.8"); // ruído para baixo
+	assert.equal(floorToStep(1e-7, "0.00000001"), "0.00000010");
+});

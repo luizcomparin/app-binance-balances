@@ -101,7 +101,7 @@ export function createTradingClient({
 			url += `?${new URLSearchParams(params)}`;
 		}
 
-		const clientOrderId = params.newClientOrderId ?? params.origClientOrderId ?? null;
+		const clientOrderId = params.newClientOrderId ?? params.workingClientOrderId ?? params.origClientOrderId ?? null;
 		const writes = method !== "GET";
 		const unknownWrite = (message, extra = {}) =>
 			new TradingError(message, { status: 502, kind: "unknown", clientOrderId, ...extra });

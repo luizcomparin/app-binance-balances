@@ -56,7 +56,8 @@ export function parseUserEvent(ev) {
 				status: str(ev.X, "status"),
 				rejectReason: ev.r && ev.r !== "NONE" ? String(ev.r) : null,
 				price: num(ev.p, "preço"),
-				quantity: num(ev.q, "quantidade"),
+				// TP/SL esperando a compra: ainda não tem quantidade
+				quantity: ev.X === "PENDING_NEW" && ev.q == null ? 0 : num(ev.q, "quantidade"),
 				lastQty: num(ev.l, "quantidade executada"),
 				lastPrice: num(ev.L, "preço executado"),
 				filledQty: num(ev.z, "quantidade acumulada"),

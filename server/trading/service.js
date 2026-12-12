@@ -13,13 +13,24 @@
 //   - CONTA REAL: ao ligar o modo e antes de cada ordem, confere as permissões da chave (só leitura + trading
 //     Spot; saque, transferências, margem, futuros etc. = recusa) e que a conta NÃO é a principal (uid diferente).
 import { TradingError } from "./errors.js";
-import { canTradeSymbol, checkTradingAccount, checkTradingKeyRestrictions, normalizeOrderInput } from "./guards.js";
+import {
+	bracketLegs,
+	bracketSupport,
+	buildBracketRequest,
+	canTradeSymbol,
+	checkTradingAccount,
+	checkTradingKeyRestrictions,
+	listClientIdOf,
+	normalizeOrderInput,
+} from "./guards.js";
 import { parseFilters, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
 
 const QUOTE = "USDT";
 const ORDER_ID = /^\d{1,20}$/;
 const SYMBOL = /^[A-Z0-9]{2,20}$/;
 const EXCHANGE_INFO_TTL_MS = 10 * 60 * 1000;
+const COMMISSION_TTL_MS = 10 * 60 * 1000;
+const DEAD_STATUSES = new Set(["REJECTED", "EXPIRED", "EXPIRED_IN_MATCH", "CANCELED"]);
 const REAL_CHECK_TTL_MS = 60 * 1000; // conferência da chave/conta real reaproveitada por 1 min entre ordens
 
 const hintOf = (key) => (key ? `…${key.slice(-4)}` : null);
@@ -45,7 +56,7 @@ export function createTradingService({
 	unresolvedGraceMs = 10000, // "não existe" só vale depois desse tempo (a Binance pode demorar a registrar)
 }) {
 	let busy = false;
-	// ordem com resultado desconhecido: { symbol, clientOrderId, params (o que foi enviado), at, reason, needsAck }
+	// ordem com resultado desconhecido: { symbol, clientOrderId, params e bracket (o que foi enviado), at, reason, needsAck }
 	// needsAck = só sai com a confirmação explícita da pessoa (acknowledgeUnresolved), nunca sozinha
 	let unresolved = null;
 
@@ -200,6 +211,18 @@ export function createTradingService({
 		}
 	}
 
+	// Taxas da conta no par, só para a ESTIMATIVA da boleta: falhar aqui não impede negociar (a boleta mostra o motivo)
+	async function commissionOf(symbol) {
+		const { env } = getContext();
+		try {
+			const c = await cache(`trading:${env}:commission:${symbol}`, COMMISSION_TTL_MS, () => request("GET", "/api/v3/account/commission", { symbol }));
+			if (c?.symbol !== symbol) throw new Error("resposta de outro par");
+			return { commission: c, commissionError: null };
+		} catch (err) {
+			return { commission: null, commissionError: err.message };
+		}
+	}
+
 	// ---- boleta ----
 
 	async function ticket(asset) {
@@ -207,7 +230,7 @@ export function createTradingService({
 		const { env, maxOrderUsdt } = getContext();
 		const symbol = symbolOf(asset);
 		const sym = await symbolInfo(symbol);
-		const [market, account] = await Promise.all([marketOf(symbol), accountOf()]);
+		const [market, account, fees] = await Promise.all([marketOf(symbol), accountOf(), commissionOf(symbol)]);
 		return {
 			env,
 			symbol,
@@ -217,6 +240,9 @@ export function createTradingService({
 			orderTypes: sym.orderTypes,
 			filters: sym.filters,
 			...market,
+			...fees,
+			bnbFree: account.balanceOf("BNB").free, // com BNB e o desconto ligado, a taxa sai em BNB
+			bracketSupport: bracketSupport(sym),
 			canTrade: account.canTrade,
 			symbolAllowed: symbolAllowed(account.raw, sym),
 			maxOrderUsdt: maxOrderUsdt ?? null,
@@ -226,12 +252,18 @@ export function createTradingService({
 
 	// ---- validação no server (a mesma da boleta, com dados buscados aqui) ----
 
-	async function validateOnServer(params) {
+	async function validateOnServer(params, bracket = null) {
 		assetOfSymbol(params.symbol);
 		const sym = await symbolInfo(params.symbol);
 		if (sym.status !== "TRADING") throw new TradingError(`O par ${params.symbol} não está negociando agora (status ${sym.status}).`, { status: 409 });
 		if (Array.isArray(sym.orderTypes) && !sym.orderTypes.includes(params.type)) {
 			throw new TradingError(`O par ${params.symbol} não aceita ordens do tipo ${params.type}.`);
+		}
+		if (bracket) {
+			const support = bracketSupport(sym);
+			if (!(bracket.takeProfit && bracket.stopLoss ? support.both : support.single)) {
+				throw new TradingError(`O par ${params.symbol} não aceita compra com TP/SL.`);
+			}
 		}
 		const [market, account] = await Promise.all([marketOf(params.symbol), accountOf()]);
 		if (!account.canTrade) throw new TradingError("A conta de negociação não pode negociar agora (canTrade = false).", { status: 409 });
@@ -250,6 +282,7 @@ export function createTradingService({
 			stopPrice: params.stopPrice ?? null,
 			quantity: params.quantity ?? null,
 			quoteQty: params.quoteOrderQty ?? null,
+			bracket,
 		};
 		const r = validateOrder(input, parseFilters(sym.filters), {
 			refPrice: market.price,
@@ -266,6 +299,11 @@ export function createTradingService({
 				throw new TradingError(`Valor fora do passo do par em "${field}" (${params[field]}): atualize a boleta e tente de novo.`);
 			}
 		}
+		for (const field of ["takeProfit", "stopLoss"]) {
+			if (bracket?.[field] != null && Number(r.order?.[field]) !== Number(bracket[field])) {
+				throw new TradingError(`Valor fora do passo do par em "${field}" (${bracket[field]}): atualize a boleta e tente de novo.`);
+			}
+		}
 		return r;
 	}
 
@@ -273,12 +311,13 @@ export function createTradingService({
 
 	async function testOrder(body) {
 		requireEnabled();
-		const { params, error } = normalizeOrderInput(body);
+		const { params, bracket, error } = normalizeOrderInput(body);
 		if (error) throw new TradingError(error);
-		await validateOnServer(params);
+		await validateOnServer(params, bracket);
 		requireEnabled(); // o modo pode ter sido desligado durante a validação
 		const commission = await request("POST", "/api/v3/order/test", { ...params, computeCommissionRates: true });
-		return { ok: true, env: getContext().env, order: params, commission, orderCounts: lastOrderCounts() };
+		// entryOnly: a Binance não tem ordem de teste para listas (TP/SL); só a compra foi testada por ela
+		return { ok: true, env: getContext().env, order: params, commission, entryOnly: Boolean(bracket), orderCounts: lastOrderCounts() };
 	}
 
 	// O que a Binance devolveu tem de ser a ordem que mandamos
@@ -296,8 +335,33 @@ export function createTradingService({
 		return problems;
 	}
 
-	function lock(params, reason, { needsAck }) {
-		unresolved = { symbol: params.symbol, clientOrderId: params.newClientOrderId, params, at: now(), reason, needsAck };
+	// O mesmo para as vendas (TP/SL) do conjunto: todas presentes, com o disparo pedido
+	function legMismatches(legs, params, bracket) {
+		return bracketLegs(params, bracket).flatMap((want) => {
+			const o = legs.find((l) => l?.clientOrderId === want.clientOrderId);
+			if (!o) return [`${want.kind} ausente`];
+			const problems = [];
+			if (o.symbol !== params.symbol) problems.push(`par do ${want.kind}`);
+			if (o.side !== "SELL") problems.push(`lado do ${want.kind}`);
+			if (o.type !== want.type) problems.push(`tipo do ${want.kind}`);
+			if (Number(o.stopPrice) !== Number(want.stopPrice)) problems.push(`disparo do ${want.kind}`);
+			if (!ORDER_ID.test(String(o.orderId ?? ""))) problems.push(`orderId do ${want.kind}`);
+			return problems;
+		});
+	}
+
+	const submissionMismatches = ({ order, legs }, params, bracket) => [...orderMismatches(order, params), ...legMismatches(legs, params, bracket)];
+
+	// Resposta de POST orderList/opo(co) → { order: a compra, legs: as outras }. Formato estranho vira "não confere"
+	function splitList(res, params) {
+		const reports = Array.isArray(res?.orderReports) ? res.orderReports : [];
+		const sameList = res?.symbol === params.symbol && res?.listClientOrderId === listClientIdOf(params);
+		const order = (sameList && reports.find((o) => o?.clientOrderId === params.newClientOrderId)) || null;
+		return { order, legs: reports.filter((o) => o !== order) };
+	}
+
+	function lock(params, bracket, reason, { needsAck }) {
+		unresolved = { symbol: params.symbol, clientOrderId: params.newClientOrderId, params, bracket, at: now(), reason, needsAck };
 	}
 
 	// Procura a ordem pelo clientOrderId: { found: ordem } | { missing: true } (-2013) | { failed: erro }
@@ -309,6 +373,20 @@ export function createTradingService({
 		}
 	}
 
+	// Procura o que foi enviado: { found: { order, legs } } | { missing } | { failed }. A lista é criada inteira ou não é
+	// criada: sem a compra, não há conjunto. Com a compra e sem alguma das vendas, nada se conclui (failed).
+	async function lookupSubmission(params, bracket) {
+		const r = await lookup(params.symbol, params.newClientOrderId);
+		if (!r.found) return r;
+		const legs = [];
+		for (const want of bracketLegs(params, bracket)) {
+			const l = await lookup(params.symbol, want.clientOrderId);
+			if (!l.found) return { failed: l.failed ?? new Error(`${want.kind} não encontrado`) };
+			legs.push(l.found);
+		}
+		return { found: { order: r.found, legs } };
+	}
+
 	/**
 	 * Tenta esclarecer a ordem travada sozinho. Só libera quando há CERTEZA: a ordem encontrada é exatamente a
 	 * enviada, ou a Binance confirma (passado o prazo) que ela não existe. Ordem encontrada que não confere passa a
@@ -318,13 +396,13 @@ export function createTradingService({
 		if (!unresolved) return true;
 		if (unresolved.needsAck) return false;
 		const snapshot = unresolved;
-		const { symbol, clientOrderId, params, at } = snapshot;
-		const r = await lookup(symbol, clientOrderId);
+		const { params, bracket, at } = snapshot;
+		const r = await lookupSubmission(params, bracket);
 		// durante a consulta a trava pode ter mudado ("Já conferi", ou outra ordem travou): a conclusão desta consulta
 		// só vale para a trava que ela consultou
 		if (unresolved !== snapshot) return !unresolved;
 		if (r.found) {
-			const problems = orderMismatches(r.found, params);
+			const problems = submissionMismatches(r.found, params, bracket);
 			if (!problems.length) unresolved = null; // é a ordem enviada: aparece nas ordens/histórico
 			else unresolved = { ...unresolved, needsAck: true, reason: `a ordem existe, mas não confere (${problems.join(", ")})` };
 		} else if (r.missing && now() - at >= unresolvedGraceMs) unresolved = null; // confirmado que não existe
@@ -354,28 +432,30 @@ export function createTradingService({
 				);
 			}
 			if (body?.clientOrderId == null) throw new TradingError("Falta o identificador da ordem (clientOrderId).");
-			const { params, error } = normalizeOrderInput(body);
+			const { params, bracket = null, error } = normalizeOrderInput(body);
 			if (error) throw new TradingError(error);
-			await validateOnServer(params);
+			await validateOnServer(params, bracket);
+			const call = bracket ? buildBracketRequest(params, bracket) : { path: "/api/v3/order", params };
 
 			const { env } = getContext();
 			const id = params.newClientOrderId;
-			let order;
+			let result; // { order, legs }
 			let reconciled = false;
 			try {
 				requireEnabled(); // o modo pode ter sido desligado durante a validação (várias consultas): aí nada sai
-				order = await request("POST", "/api/v3/order", params);
+				const res = await request("POST", call.path, call.params);
+				result = bracket ? splitList(res, params) : { order: res, legs: [] };
 			} catch (err) {
 				if (err.kind !== "unknown") throw err;
 				// resultado desconhecido: consulta (nunca reenvia)
-				for (let i = 0; i < reconcileTries && !order; i++) {
+				for (let i = 0; i < reconcileTries && !result; i++) {
 					await sleep(reconcileWaitMs);
-					const r = await lookup(params.symbol, id);
-					if (r.found) order = r.found;
+					const r = await lookupSubmission(params, bracket);
+					if (r.found) result = r.found;
 					else if (r.failed) break;
 				}
-				if (!order) {
-					lock(params, "sem confirmação da Binance", { needsAck: false });
+				if (!result) {
+					lock(params, bracket, "sem confirmação da Binance", { needsAck: false });
 					throw new TradingError(
 						"A Binance não confirmou a ordem e ela não apareceu na consulta: talvez não tenha sido criada. Novas ordens ficam travadas até ela ser conferida (↻ na lista de ordens abertas).",
 						{ status: 502, kind: "unknown", clientOrderId: id }
@@ -383,16 +463,38 @@ export function createTradingService({
 				}
 				reconciled = true;
 			}
-			const problems = orderMismatches(order, params);
+			const problems = submissionMismatches(result, params, bracket);
 			if (problems.length) {
-				lock(params, `resposta não confere (${problems.join(", ")})`, { needsAck: true });
+				lock(params, bracket, `resposta não confere (${problems.join(", ")})`, { needsAck: true });
 				throw new TradingError(
 					`A resposta da Binance não confere com a ordem enviada (${problems.join(", ")}). Novas ordens ficam travadas até você conferir a ordem e clicar em "Já conferi" no aviso da boleta.`,
 					{ status: 502, kind: "unknown", clientOrderId: id }
 				);
 			}
-			return { ok: true, env, order, reconciled, orderCounts: lastOrderCounts() };
+			const { order } = result;
+			const placed = { ok: true, env, order, reconciled, orderCounts: lastOrderCounts() };
+			if (!bracket) return placed;
+			const legs = bracketLegs(params, bracket).map((want) => {
+				const o = result.legs.find((l) => l.clientOrderId === want.clientOrderId);
+				return { kind: want.kind, orderId: String(o.orderId), stopPrice: Number(want.stopPrice), status: o.status };
+			});
+			return { ...placed, legs, legsWarning: await checkProtection(order, params, bracket) };
 		});
+	}
+
+	// Compra que já executou inteira: o TP/SL entra logo depois e a Binance ainda pode recusá-lo (ex.: o preço já passou
+	// do disparo). Confere uma vez e devolve o aviso, ou null. Nunca lança: a compra já foi feita.
+	async function checkProtection(order, params, bracket) {
+		if (order.status !== "FILLED") return null;
+		await sleep(reconcileWaitMs);
+		const found = await Promise.all(bracketLegs(params, bracket).map((l) => lookup(params.symbol, l.clientOrderId)));
+		if (found.some((r) => !r.found)) return "A compra executou, mas não deu para conferir se o TP/SL ficou ativo: confira as ordens abertas.";
+		// com os dois, quando um executa o outro expira: só é problema se NENHUM está ativo ou executado
+		if (found.every((r) => DEAD_STATUSES.has(r.found.status))) {
+			return "A compra executou, mas a Binance NÃO ativou o TP/SL: a posição está SEM proteção. Crie uma ordem de venda ou stop agora.";
+		}
+		if (found.some((r) => r.found.status === "PENDING_NEW")) return "A compra executou, mas o TP/SL ainda não aparece como ativo: confira as ordens abertas.";
+		return null;
 	}
 
 	// ---- ordens abertas e cancelamento ----
@@ -406,9 +508,10 @@ export function createTradingService({
 			side: o.side,
 			type: o.type,
 			status: o.status,
+			inList: Number(o.orderListId ?? -1) >= 0, // parte de um conjunto (TP/SL, OCO): cancelar uma cancela todas
 			price: Number(o.price),
 			stopPrice: Number(o.stopPrice) || null,
-			origQty: Number(o.origQty),
+			origQty: Number(o.origQty ?? 0), // venda do TP/SL: sem quantidade até a compra executar
 			executedQty: Number(o.executedQty),
 			time: Number(o.time),
 		};
@@ -531,7 +634,15 @@ export function createTradingService({
 				throw new TradingError("A Binance cancelou uma lista de ordens sem informar quais: confira as ordens.", { status: 502, kind: "unknown" });
 			}
 			const canceledIds = res.flatMap((o) => (isListResponse(o) ? o.orderReports.map((r) => String(r?.orderId)) : [String(o?.orderId)]));
-			const extras = canceledIds.filter((id) => !seen.has(id));
+			// TP/SL feito pelo app (id da compra + "-tp"/"-sl") sai junto com a compra que estava na tela: não é "extra"
+			const ownId = (r) => String(r?.origClientOrderId ?? r?.clientOrderId ?? "");
+			const linked = new Set(
+				res.filter(isListResponse).flatMap((o) => {
+					const entries = o.orderReports.filter((r) => seen.has(String(r?.orderId))).map(ownId).filter((id) => id.startsWith("app-"));
+					return o.orderReports.filter((r) => entries.some((id) => ownId(r) === `${id}-tp` || ownId(r) === `${id}-sl`)).map((r) => String(r.orderId));
+				})
+			);
+			const extras = canceledIds.filter((id) => !seen.has(id) && !linked.has(id));
 			if (extras.length) {
 				throw new TradingError(
 					`Cancelamento feito, mas a Binance também cancelou ${extras.length} ordem(ns) que não estava(m) na tela (${extras.join(", ")}): confira as ordens.`,

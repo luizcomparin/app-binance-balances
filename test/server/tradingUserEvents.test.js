@@ -87,3 +87,8 @@ test("isFatalSubscribeError: chave/assinatura/permissão param as tentativas; o 
 	for (const code of [-2014, -2015, -1022, -1002]) assert.ok(isFatalSubscribeError({ code }));
 	for (const code of [-1003, -1021, -1001, undefined]) assert.ok(!isFatalSubscribeError({ code }));
 });
+
+test("parseUserEvent: TP/SL esperando a compra pode vir sem quantidade; qualquer outra ordem, não", () => {
+	assert.equal(parseUserEvent({ ...NEW_ORDER, X: "PENDING_NEW", q: undefined }).quantity, 0);
+	assert.throws(() => parseUserEvent({ ...NEW_ORDER, q: undefined }), /quantidade/);
+});
