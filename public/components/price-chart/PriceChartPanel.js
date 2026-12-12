@@ -1706,7 +1706,18 @@ export function initPriceChartPanel() {
     if (!layersBtn || !layersPop) return;
     layersPop.hidden = !open;
     layersBtn.setAttribute("aria-expanded", String(open));
+    placeLayers();
   }
+  // a lista abre alinhada ao botão; sem espaço à direita, desliza para a esquerda até caber na janela
+  function placeLayers() {
+    if (!layersPop || layersPop.hidden) return;
+    const margin = 8;
+    layersPop.style.left = "0px";
+    const { left, right } = layersPop.getBoundingClientRect();
+    const overflow = right + margin - document.documentElement.clientWidth;
+    if (overflow > 0) layersPop.style.left = `${-Math.min(overflow, Math.max(0, left - margin))}px`;
+  }
+  window.addEventListener("resize", placeLayers);
   layersBtn?.addEventListener("click", () => setLayersOpen(layersPop.hidden));
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#price-chart-layers-wrap")) setLayersOpen(false);
