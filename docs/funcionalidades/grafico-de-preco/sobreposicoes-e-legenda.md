@@ -60,7 +60,7 @@ Com o **simulador de compra ligado**, a caixa do simulador (`simTooltipHtml`) ap
 ## Casos de borda
 
 - As ordens executadas só existem para as moedas **em carteira** (mesma base do P&L).
-- Sem preço médio (moeda sem trades, ou P&L ainda carregando): nenhuma linha. O cabeçalho mostra "calculando...".
+- Sem preço médio (moeda sem trades, ou P&L ainda carregando): nenhuma linha. O cabeçalho mostra "calculando..." só enquanto o P&L carrega; depois, "sem compras na posição atual" ou, se o cálculo falhou, "não foi possível calcular" (`missingAvgStatus()` em `holding.js`).
 
 ## Como verificar
 

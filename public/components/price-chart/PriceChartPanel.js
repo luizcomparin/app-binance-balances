@@ -22,7 +22,7 @@ import { initWatchlist } from "./watchlist.js";
 import { initSignalsPanel, loadSignals } from "./signals/signalsPanel.js";
 import { buysOf, dcaComparison } from "./dca.js";
 import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQuote.js";
-import { breakevenPrice, holdingSummary } from "./holding.js";
+import { breakevenPrice, holdingSummary, missingAvgStatus } from "./holding.js";
 import { initOpenOrdersTable, renderOpenOrdersTable } from "./openOrdersTable.js";
 import { getIndicators, getVolumeAverages, initIndicatorControls } from "./indicatorControls.js";
 import {
@@ -2065,6 +2065,12 @@ const INFO_HELP = {
     "• Cada venda tira moedas pelo preço médio, sem mudar a média.",
     "• Por isso compras feitas depois de vendas pesam mais. Se o saldo zera, a média recomeça.",
   ].join("\n"),
+  avgNone: [
+    "Nenhuma compra encontrada para a posição atual desta moeda na conta exibida.",
+    "O preço médio aparece aqui depois que você comprar.",
+    "Depósitos, transferências e Convert não contam como compra.",
+  ].join("\n"),
+  avgError: "Não foi possível ler todo o histórico de trades. Use o Atualizar para tentar de novo.",
   avgSell: [
     "Quanto você recebeu, em média, por moeda nas vendas da posição que tem hoje.",
     "• Cada venda entra na média pelo preço recebido (já sem as taxas).",
@@ -2162,8 +2168,14 @@ function renderInfo() {
         `<span class="pc-pill ${diff >= 0 ? "pos" : "neg"}">${pct(diff)}<span class="pc-pill-sep">/</span>${pct(back)}</span>`
       )
     );
-  } else if (!Object.keys(state.positions || {}).length) {
-    blocks.push(stat(avgLabel, `<span class="pc-stat-pending"><span class="mini-spinner"></span> calculando...</span>`));
+  } else if (quote === "USDT") {
+    // (no USDT/BRL não há preço médio: o próprio USDT não tem P&L)
+    const text = {
+      loading: '<span class="mini-spinner"></span> calculando...',
+      error: tip("não foi possível calcular", INFO_HELP.avgError),
+      none: tip("sem compras na posição atual", INFO_HELP.avgNone),
+    }[missingAvgStatus(state)];
+    blocks.push(stat(avgLabel, `<span class="pc-stat-pending">${text}</span>`));
   }
   if (avgSell !== null) {
     blocks.push(stat(tip("Preço médio dinâmico de venda", INFO_HELP.avgSell), `${big(avgSell)} <small>${quote}</small>`));

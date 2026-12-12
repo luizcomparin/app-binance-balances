@@ -12,6 +12,17 @@ export function breakevenPrice(avg, qty, realizedCycle) {
 }
 
 /**
+ * O que mostrar no lugar do preço médio de compra quando a moeda não tem um: "loading" (posições ainda não
+ * chegaram), "error" (o cálculo falhou, inteiro ou em algum par: não dá para afirmar que não há compra) ou
+ * "none" (calculado: sem compra na posição atual). Recarga em andamento com totais da anterior não é "loading".
+ */
+export function missingAvgStatus({ positionsTotals, positionsError, positionsFailedPairs }) {
+  if (positionsError) return "error";
+  if (!positionsTotals) return "loading";
+  return positionsFailedPairs > 0 ? "error" : "none";
+}
+
+/**
  * row: linha da carteira (state.currentAssets: { qty, priceUSDT, freeUSDT, lockedUSDT }) ou undefined.
  * lastPrice: preço atual do gráfico. quote: cotação do gráfico ("USDT" ou "BRL", no gráfico USDT/BRL).
  * buys: compras abertas da moeda ([{ order: { totalUSDT } }]) ou null se ainda não carregaram.

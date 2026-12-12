@@ -1,7 +1,7 @@
 // Saldo da moeda no topo do gráfico de preço (public/components/price-chart/holding.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdingSummary } from "../../public/components/price-chart/holding.js";
+import { holdingSummary, missingAvgStatus } from "../../public/components/price-chart/holding.js";
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
 
@@ -69,4 +69,13 @@ test("breakevenPrice: médio − realizado do ciclo ÷ quantidade", async () => 
   assert.equal(breakevenPrice(null, 5, 30), null);
   assert.equal(breakevenPrice(10, 0, 30), null);
   assert.equal(breakevenPrice(10, 5, null), null);
+});
+
+test("missingAvgStatus: só é carregando antes de as posições chegarem", () => {
+  const status = (s) => missingAvgStatus({ positionsTotals: null, positionsError: null, positionsFailedPairs: 0, ...s });
+  assert.equal(status({}), "loading");
+  // conta sem nenhuma compra: /positions responde sem posições, mas com os totais
+  assert.equal(status({ positionsTotals: { costBasisUSDT: 0 } }), "none");
+  assert.equal(status({ positionsError: "falhou" }), "error");
+  assert.equal(status({ positionsTotals: { costBasisUSDT: 0 }, positionsFailedPairs: 2 }), "error");
 });
