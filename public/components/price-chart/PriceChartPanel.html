@@ -1,31 +1,31 @@
 <section class="card tab-panel" data-tab="price-chart" id="price-chart-panel">
   <div class="panel">
-  <div class="price-chart-header">
-    <!-- topo: moeda (abre a lista) e, ao lado, preço atual, preço médio e diferença -->
-    <div class="pc-top">
-      <div class="asset-picker-wrap">
-        <h2>
-          <button type="button" class="asset-picker-btn" id="price-chart-title-btn" aria-haspopup="listbox" aria-expanded="false" title="Trocar moeda">
-            <span id="price-chart-title">Preço</span>
-            <span class="asset-picker-caret" aria-hidden="true">▾</span>
-          </button>
-        </h2>
-        <div class="asset-picker" id="asset-picker" hidden>
-          <input type="search" id="asset-picker-search" placeholder="Buscar moeda..." autocomplete="off" spellcheck="false" />
-          <ul id="asset-picker-list" role="listbox"></ul>
-        </div>
-      </div>
-      <div id="price-chart-info" class="pc-stats"></div>
-      <!-- sinais de compra e venda: resumo (tendência D/S e região) que abre a janela com os detalhes -->
-      <div class="pc-signals" id="price-chart-signals" hidden>
-        <button type="button" class="pc-signals-btn" id="price-chart-signals-btn" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-signals-pop" title="Sinais de compra e venda no diário e no semanal: clique para ver os detalhes">
-          <span class="pc-label">Sinais <span class="pc-caret" aria-hidden="true">▾</span></span>
-          <span class="pc-signals-summary" id="price-chart-signals-summary"></span>
+  <!-- topo, fixo na margem superior da tela ao rolar: moeda (abre a lista) e, ao lado, preço atual, preço médio e diferença -->
+  <div class="pc-top">
+    <div class="asset-picker-wrap">
+      <h2>
+        <button type="button" class="asset-picker-btn" id="price-chart-title-btn" aria-haspopup="listbox" aria-expanded="false" title="Trocar moeda">
+          <span id="price-chart-title">Preço</span>
+          <span class="asset-picker-caret" aria-hidden="true">▾</span>
         </button>
-        <div class="pc-pop pc-signals-pop" id="price-chart-signals-pop" hidden></div>
+      </h2>
+      <div class="asset-picker" id="asset-picker" hidden>
+        <input type="search" id="asset-picker-search" placeholder="Buscar moeda..." autocomplete="off" spellcheck="false" />
+        <ul id="asset-picker-list" role="listbox"></ul>
       </div>
     </div>
+    <div id="price-chart-info" class="pc-stats"></div>
+    <!-- sinais de compra e venda: resumo (tendência D/S e região) que abre a janela com os detalhes -->
+    <div class="pc-signals" id="price-chart-signals" hidden>
+      <button type="button" class="pc-signals-btn" id="price-chart-signals-btn" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-signals-pop" title="Sinais de compra e venda no diário e no semanal: clique para ver os detalhes">
+        <span class="pc-label">Sinais <span class="pc-caret" aria-hidden="true">▾</span></span>
+        <span class="pc-signals-summary" id="price-chart-signals-summary"></span>
+      </button>
+      <div class="pc-pop pc-signals-pop" id="price-chart-signals-pop" hidden></div>
+    </div>
+  </div>
 
+  <div class="price-chart-header">
     <div class="pc-section">
       <span class="pc-label">Indicadores</span>
       <div class="price-chart-mas" id="price-chart-mas"></div>

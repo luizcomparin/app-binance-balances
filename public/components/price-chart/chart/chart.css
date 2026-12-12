@@ -35,6 +35,7 @@
 
 .price-chart-canvas {
   position: relative;
+  z-index: 10; /* contém os z-index de dentro: as divisórias da biblioteca (50) passariam por cima do topo fixo (.pc-top) */
   /* na aba, o gráfico ocupa boa parte da altura da tela */
   /* + os painéis de baixo (volume e futuros, ~100px cada): o gráfico cresce para o preço não encolher */
   height: calc(clamp(420px, 62vh, 780px) + var(--sub-panes, 0) * 100px);

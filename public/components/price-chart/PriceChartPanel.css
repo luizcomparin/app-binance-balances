@@ -12,7 +12,7 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.price-chart-header h2 {
+.pc-top h2 {
   margin: 0;
 }
 
@@ -40,14 +40,28 @@
   font-weight: 500;
 }
 
-/* topo: moeda à esquerda, ajustar zoom à direita */
+/* topo: moeda, saldo, preços e sinais; fica fixo na margem superior da tela enquanto se rola o painel.
+   É filho direto de .panel (o sticky só vale dentro do pai) e as margens negativas cobrem o padding dele.
+   Acima do gráfico e dos menus da barra; abaixo da boleta (50) */
 .pc-top {
+  position: sticky;
+  top: 0;
+  z-index: 49;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 48px;
-  padding-bottom: 16px;
+  margin: -14px -18px 16px;
+  padding: 14px 18px 16px;
+  background: var(--card);
+  border-radius: 16px 16px 0 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* com a lista de moedas ou a janela de Sinais aberta, passa por cima da boleta: com o topo fixo, rolar a página
+   não revelaria a parte coberta */
+.pc-top:has(.asset-picker:not([hidden]), .pc-signals-pop:not([hidden])) {
+  z-index: 51;
 }
 
 /* botão pequeno com borda (Ajustar zoom, Personalizado, Aplicar) */
