@@ -4,6 +4,7 @@
 // pausada com a aba do navegador escondida (ao voltar, o server manda o estado atual). Sem ela, o app volta ao
 // modo foto: só o botão Atualizar busca de novo.
 import { applyLivePrices } from "./wallet.js";
+import { viewAccount, withAccountParam } from "./viewAccount.js";
 import { ACCOUNT_CHANGED, CANDLE_UPDATED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, PRICES_UPDATED } from "./events.js";
 
 const STORAGE_KEY = "liveMode"; // "0" = desligado; ausente ou "1" = ligado
@@ -59,7 +60,7 @@ function reconcile() {
 
 function open() {
   const query = chart ? `?chart=${encodeURIComponent(chart.asset)}&interval=${encodeURIComponent(chart.interval)}` : "";
-  const es = new EventSource(`/live${query}`);
+  const es = new EventSource(withAccountParam(`/live${query}`, viewAccount())); // carteira da conta exibida
   source = es;
   setStatus("connecting");
   const parse = (e) => {

@@ -11,6 +11,8 @@
 //     forceOrder: a Binance manda no máximo uma por segundo por contrato, a maior).
 // O server mantém UMA conexão WebSocket com a Binance (streams públicos, sem chave) só enquanto houver página
 // conectada: miniTicker dos pares que dão preço às moedas da carteira (+ USDTBRL) e kline do par de cada gráfico.
+// Cada página vê UMA conta (?account=main|trade, server/lib/accountScope.js): carteira, posições, polling e o aviso
+// "account" são por conta; preços, velas e futuros são do mercado (compartilhados).
 import { createStreamClient } from "../stream/streamClient.js";
 import {
 	liveCandle,
@@ -26,6 +28,9 @@ import { fapiGet, getPerpetualFor } from "../binance/futures.js";
 import { getTickers24h, lastTickers24h, priceSymbolsInUSDT } from "../binance/market.js";
 import { expireTradesFor, getOpenOrders, getRawBinanceAccount, lastOpenOrdersSignature } from "../binance/account.js";
 import { hasCredentials } from "../config.js";
+import { withAccount } from "../lib/accountScope.js";
+import { tradeUnavailableReason } from "../lib/accountCredentials.js";
+import { getTradingContext } from "../trading/settings.js";
 import { clearCacheWhere } from "../lib/cache.js";
 import { changedAssets, ordersSignature } from "../lib/accountSignature.js";
 import {
@@ -57,17 +62,17 @@ const ACCOUNT_POLL_MS = 45 * 1000;
 const ACCOUNT_POLL_ON_CONNECT_MS = 10 * 1000;
 const ACCOUNT_POLL_MIN_GAP_MS = 15 * 1000;
 
-// { res, chart: { asset, interval, symbol, inverted, usdtQuoted } | null, futures: { symbol, multiplier } | null }
+// { res, account, chart: { asset, interval, symbol, inverted, usdtQuoted } | null, futures: { symbol, multiplier } | null }
 const clients = new Set();
-let walletSymbols = []; // pares que dão preço às moedas da carteira
+const walletSymbols = new Map(); // conta -> pares que dão preço às moedas da carteira dela
 let status = "off";
 let pricesDirty = false;
 const dirtyCandles = new Set(); // "SYMBOL|interval" com vela nova a enviar
 let flushTimer = null;
 let keepAliveTimer = null;
 let pollTimer = null;
-let lastPollAt = 0;
-let polling = null;
+const lastPollAt = new Map(); // conta -> ms do último polling
+const polling = new Map(); // conta -> polling em andamento
 let oiTimer = null;
 // contrato perpétuo → { mark, funding: { r, t } | null, oi: { t, v } | null, liquidations: [] (a enviar) }
 const futuresState = new Map();
@@ -124,17 +129,21 @@ function futuresOf(symbol) {
 // contratos dos gráficos abertos
 const futuresSymbols = () => [...new Set([...clients].filter((c) => c.futures).map((c) => c.futures.symbol))];
 
-// saldos novos (qualquer /balances): passa a acompanhar os pares das moedas que estão na carteira agora
-onWalletBalances((balances, prices) => {
+// saldos novos de uma conta (qualquer /balances): passa a acompanhar os pares das moedas que estão nela agora
+onWalletBalances((account, balances, prices) => {
 	const symbols = new Set(balances.flatMap((b) => priceSymbolsInUSDT(b.asset, prices)));
 	if (prices.USDTBRL) symbols.add("USDTBRL");
-	walletSymbols = [...symbols];
+	walletSymbols.set(account, [...symbols]);
 	sync();
 });
 
+// contas com página conectada
+const connectedAccounts = () => [...new Set([...clients].map((c) => c.account))];
+
 function wantedStreams() {
 	if (!clients.size) return [];
-	const streams = new Set(walletSymbols.map((s) => `${s.toLowerCase()}@miniTicker`));
+	const symbols = connectedAccounts().flatMap((a) => walletSymbols.get(a) || []);
+	const streams = new Set(symbols.map((s) => `${s.toLowerCase()}@miniTicker`));
 	for (const c of clients) if (c.chart) streams.add(`${c.chart.symbol.toLowerCase()}@kline_${c.chart.interval}`);
 	return [...streams];
 }
@@ -159,14 +168,20 @@ function broadcast(event, data) {
 	for (const c of clients) send(c, event, data);
 }
 
-// carteira e posições com os preços ao vivo; null antes da primeira carteira
-function pricesPayload() {
+// carteira e posições da conta com os preços ao vivo; null antes da primeira carteira dela
+function pricesPayload(account) {
 	const base = lastTickers24h();
 	if (!base) return null;
 	const { prices, openPrices } = overlayLivePrices(base.prices, base.openPrices, base.at);
-	const wallet = liveWallet(prices, openPrices);
-	if (!wallet) return null;
-	return { wallet, positions: livePositions(prices), at: Date.now() };
+	return withAccount(account, () => {
+		const wallet = liveWallet(prices, openPrices);
+		if (!wallet) return null;
+		return { wallet, positions: livePositions(prices), at: Date.now() };
+	});
+}
+
+function broadcastTo(account, event, data) {
+	for (const c of clients) if (c.account === account) send(c, event, data);
 }
 
 function candlePayload(chart) {
@@ -183,8 +198,10 @@ function candlePayload(chart) {
 function flush() {
 	if (pricesDirty) {
 		pricesDirty = false;
-		const payload = pricesPayload();
-		if (payload) broadcast("prices", payload);
+		for (const account of connectedAccounts()) {
+			const payload = pricesPayload(account);
+			if (payload) broadcastTo(account, "prices", payload);
+		}
 	}
 	if (dirtyCandles.size) {
 		for (const c of clients) {
@@ -245,16 +262,24 @@ async function pollOpenInterestOnce() {
 	}
 }
 
-// Confere saldos e ordens abertas. Saldo diferente: guarda os novos (a carteira ao vivo passa a usá-los), faz os
-// pares das moedas que mudaram sincronizarem os trades na próxima consulta e avisa as páginas com "account"
-function pollAccount() {
-	if (!clients.size || !hasCredentials() || polling) return;
-	lastPollAt = Date.now();
-	polling = (async () => {
+// a conta pode ser lida agora? (principal: com chave; Trade: com TRADING_ENV=real e a chave configurada)
+const accountReadable = (account) => (account === "main" ? hasCredentials() : tradeUnavailableReason(getTradingContext()) === null);
+
+function pollAccounts() {
+	for (const account of connectedAccounts()) pollAccount(account);
+}
+
+// Confere saldos e ordens abertas de UMA conta. Saldo diferente: guarda os novos (a carteira ao vivo passa a
+// usá-los), faz os pares das moedas que mudaram sincronizarem os trades na próxima consulta e avisa as páginas
+// DESSA conta com "account"
+function pollAccount(account) {
+	if (!connectedAccounts().includes(account) || !accountReadable(account) || polling.get(account)) return;
+	lastPollAt.set(account, Date.now());
+	const run = withAccount(account, async () => {
 		const before = walletBalances();
 		const ordersBefore = lastOpenOrdersSignature();
-		const [account, orders] = await Promise.all([getRawBinanceAccount(), getOpenOrders()]);
-		const nonZero = nonZeroBalances(account.balances);
+		const [raw, orders] = await Promise.all([getRawBinanceAccount(), getOpenOrders()]);
+		const nonZero = nonZeroBalances(raw.balances);
 		const assets = before ? changedAssets(before, nonZero) : [];
 		const ordersChanged = ordersBefore !== null && ordersBefore !== ordersSignature(orders);
 		if (assets.length) {
@@ -264,19 +289,18 @@ function pollAccount() {
 			pricesDirty = true;
 		}
 		if (!assets.length && !ordersChanged) return;
-		// históricos da conta guardados no server (allOrders 60 s, trades por moeda 30 s): a página vai pedir de novo
-		clearCacheWhere((key) => key.startsWith("allOrders:") || key.startsWith("assetTrades:"));
-		broadcast("account", { balances: assets.length > 0, orders: ordersChanged, assets });
-	})()
-		.catch((err) => console.warn(`[live] polling da conta falhou: ${err.message}`))
-		.finally(() => {
-			polling = null;
-		});
+		// históricos DESTA conta guardados no server (allOrders 60 s, trades por moeda 30 s): a página vai pedir de novo
+		clearCacheWhere((key) => key.startsWith(`${account}:allOrders:`) || key.startsWith(`${account}:assetTrades:`));
+		broadcastTo(account, "account", { balances: assets.length > 0, orders: ordersChanged, assets });
+	})
+		.catch((err) => console.warn(`[live] polling da conta ${account} falhou: ${err.message}`))
+		.finally(() => polling.delete(account));
+	polling.set(account, run);
 }
 
 function startTimers() {
 	flushTimer ??= setInterval(flush, FLUSH_MS);
-	pollTimer ??= setInterval(pollAccount, ACCOUNT_POLL_MS);
+	pollTimer ??= setInterval(pollAccounts, ACCOUNT_POLL_MS);
 	oiTimer ??= setInterval(pollOpenInterest, OI_POLL_MS);
 	keepAliveTimer ??= setInterval(() => {
 		for (const c of clients) write(c, ": ping\n\n");
@@ -291,8 +315,8 @@ function stopTimers() {
 	flushTimer = keepAliveTimer = pollTimer = oiTimer = null;
 }
 
-/** Abre a conexão SSE de uma página. chart = { asset, interval } (gráfico aberto) ou null */
-export async function openLiveStream(res, chart) {
+/** Abre a conexão SSE de uma página. account = "main" | "trade"; chart = { asset, interval } (gráfico aberto) ou null */
+export async function openLiveStream(res, chart, account) {
 	res.writeHead(200, {
 		"Content-Type": "text/event-stream; charset=utf-8",
 		"Cache-Control": "no-cache",
@@ -300,7 +324,7 @@ export async function openLiveStream(res, chart) {
 	});
 	res.write("retry: 3000\n\n"); // o EventSource reconecta sozinho depois de 3 s se a conexão cair
 
-	const client = { res, chart: null, futures: null };
+	const client = { res, account, chart: null, futures: null };
 	clients.add(client);
 	startTimers();
 	res.on("error", () => {}); // conexão cortada no meio de uma escrita: o "close" abaixo cuida
@@ -312,17 +336,17 @@ export async function openLiveStream(res, chart) {
 	});
 
 	send(client, "status", { status });
-	if (walletBalancesKnown()) {
+	if (withAccount(account, walletBalancesKnown)) {
 		sync();
-		const payload = pricesPayload();
+		const payload = pricesPayload(account);
 		if (payload) send(client, "prices", payload);
-	} else {
+	} else if (accountReadable(account)) {
 		// server recém-iniciado com a página já aberta: busca os saldos uma vez (o listener acima assina os pares)
-		buildWalletData().catch(() => sync());
+		withAccount(account, buildWalletData).catch(() => sync());
 	}
 	// voltou depois de um tempo fora (aba escondida, computador suspenso): confere a conta logo
 	setTimeout(() => {
-		if (clients.has(client) && Date.now() - lastPollAt > ACCOUNT_POLL_MIN_GAP_MS) pollAccount();
+		if (clients.has(client) && Date.now() - (lastPollAt.get(account) || 0) > ACCOUNT_POLL_MIN_GAP_MS) pollAccount(account);
 	}, ACCOUNT_POLL_ON_CONNECT_MS);
 
 	if (!chart) return;

@@ -1,0 +1,108 @@
+// Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId } from "../../public/components/order-ticket/ticketText.js";
+
+test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", () => {
+  const ids = new Set(Array.from({ length: 200 }, () => newClientOrderId()));
+  assert.equal(ids.size, 200);
+  for (const id of ids) assert.match(id, /^app-[A-Za-z0-9_-]{16}$/);
+});
+
+test("newClientOrderId: gerador quebrado = erro (nunca um id previsível)", () => {
+  assert.throws(() => newClientOrderId(() => new Uint8Array(4)), /Gerador/);
+  assert.throws(() => newClientOrderId(() => [1, 2, 3]), /Gerador/);
+});
+
+test("describeOrderResult: aberta, executada, parcial e reconciliada", () => {
+  const open = describeOrderResult({ ok: true, order: { orderId: 1, side: "BUY", status: "NEW", origQty: "0.002", executedQty: "0", cummulativeQuoteQty: "0" } }, "BTC");
+  assert.deepEqual(open, [{ kind: "ok", text: "Compra aberta no livro: 0,002 BTC. ID 1." }]);
+  const filled = describeOrderResult({ ok: true, order: { orderId: 2, side: "SELL", status: "FILLED", origQty: "0.0003", executedQty: "0.0003", cummulativeQuoteQty: "13.97" } }, "BTC");
+  assert.match(filled[0].text, /^Venda executada: 0,0003 BTC a preço médio 46\.566,6667 USDT \(13,97 USDT\)\. ID 2\.$/);
+  const partial = describeOrderResult({ ok: true, order: { orderId: 3, side: "BUY", status: "PARTIALLY_FILLED", origQty: "1", executedQty: "0.5", cummulativeQuoteQty: "10" } }, "XRP");
+  assert.match(partial[0].text, /parcialmente executada: 1 XRP; executado 0,5 XRP a preço médio 20,00 USDT/);
+  const rec = describeOrderResult({ ok: true, reconciled: true, order: { orderId: 4, side: "BUY", status: "NEW", origQty: "1" } }, "BTC");
+  assert.equal(rec[1].kind, "warning");
+});
+
+test("describeOrderResult: resposta sem ordem = erro", () => {
+  for (const bad of [null, {}, { ok: true }, { ok: true, order: {} }, { ok: false, order: { orderId: 1 } }]) {
+    assert.equal(describeOrderResult(bad, "BTC")[0].kind, "error");
+  }
+});
+
+test("describeOpenOrder: lado, tipo, preço, quantidade e total", () => {
+  const d = describeOpenOrder({ side: "BUY", type: "LIMIT", price: 44000, origQty: 0.002, executedQty: 0, fromApp: true }, "BTC");
+  assert.deepEqual(d, { side: "Compra", sideClass: "buy", type: "limite", price: "44.000,00", stop: "", qty: "0,002 BTC", total: "≈ 88,00 USDT", origin: "app" });
+  const s = describeOpenOrder({ side: "SELL", type: "STOP_LOSS_LIMIT", price: 40000, stopPrice: 40100, origQty: 0.01, executedQty: 0.004, fromApp: false }, "BTC");
+  assert.equal(s.stop, "disparo 40.100,00");
+  assert.equal(s.qty, "0,01 BTC (executado 0,004)");
+  assert.equal(s.origin, "fora do app");
+});
+
+test("describeUnresolved", () => {
+  assert.equal(describeUnresolved(null), "");
+  assert.match(describeUnresolved({ clientOrderId: "app-x", symbol: "BTCUSDT", reason: "sem confirmação da Binance" }), /app-x.*travadas/);
+});
+
+const EV = { orderId: "7", side: "BUY", type: "LIMIT", execType: "NEW", status: "NEW", price: 40000, quantity: 0.001, lastQty: 0, lastPrice: 0, filledQty: 0, filledQuote: 0 };
+
+test("describeExecution: aberta, executada, parcial, cancelada, expirada e rejeitada", () => {
+  assert.deepEqual(describeExecution(EV, "BTC"), { kind: "info", text: "Ordem 7 aberta: compra de 0,001 BTC a 40.000,00." });
+  const fill = describeExecution({ ...EV, execType: "TRADE", status: "FILLED", lastQty: 0.001, lastPrice: 40000, filledQty: 0.001, filledQuote: 40 }, "BTC");
+  assert.equal(fill.kind, "ok");
+  assert.match(fill.text, /^Ordem 7 executada: compra de 0,001 BTC a 40\.000,00 \(total 0,001 BTC a preço médio 40\.000,00\)\.$/);
+  const part = describeExecution({ ...EV, side: "SELL", execType: "TRADE", status: "PARTIALLY_FILLED", lastQty: 0.0004, lastPrice: 41000, filledQty: 0.0004, filledQuote: 16.4 }, "BTC");
+  assert.match(part.text, /parcialmente executada: venda de 0,0004 BTC a 41\.000,00 \(0,0004 de 0,001\)/);
+  assert.match(describeExecution({ ...EV, execType: "CANCELED", status: "CANCELED" }, "BTC").text, /^Ordem 7 cancelada/);
+  assert.equal(describeExecution({ ...EV, execType: "EXPIRED", status: "EXPIRED" }, "BTC").kind, "warning");
+  const rej = describeExecution({ ...EV, execType: "REJECTED", status: "REJECTED", rejectReason: "INSUFFICIENT_BALANCES" }, "BTC");
+  assert.deepEqual(rej, { kind: "error", text: "Ordem 7 rejeitada: saldo insuficiente." });
+});
+
+test("describeStreamStatus: ao vivo, conectando, erro (com o motivo) e desligado", () => {
+  assert.equal(describeStreamStatus({ status: "live" }).kind, "ok");
+  assert.equal(describeStreamStatus({ status: "reconnecting" }).kind, "warning");
+  const err = describeStreamStatus({ status: "error", error: "chave recusada" });
+  assert.equal(err.kind, "error");
+  assert.match(err.title, /chave recusada/);
+  assert.equal(describeStreamStatus(undefined).text, "sem tempo real da conta");
+});
+
+test("cancelAllTarget: só o par da lista na tela; vazia, não carregada ou misturada = erro", async () => {
+  const { cancelAllTarget } = await import("../../public/components/order-ticket/ticketText.js");
+  const o = (symbol) => ({ symbol, orderId: "1" });
+  assert.equal(cancelAllTarget({ symbol: "BTCUSDT", orders: [o("BTCUSDT"), o("BTCUSDT")] }), "BTC");
+  assert.throws(() => cancelAllTarget({ symbol: null, orders: [o("BTCUSDT")] }), /não está carregada/);
+  assert.throws(() => cancelAllTarget({ symbol: "BTCBRL", orders: [o("BTCBRL")] }), /não está carregada/);
+  assert.throws(() => cancelAllTarget({ symbol: "BTCUSDT", orders: [] }), /Não há ordens/);
+  assert.throws(() => cancelAllTarget({ symbol: "BTCUSDT", orders: [o("BTCUSDT"), o("ETHUSDT")] }), /mistura/);
+});
+
+test("describeUnresolvedAction: com confirmação exigida x ainda tentando sozinho", async () => {
+  const { describeUnresolvedAction } = await import("../../public/components/order-ticket/ticketText.js");
+  assert.equal(describeUnresolvedAction(null), null);
+  assert.match(describeUnresolvedAction({ needsAck: true }), /clique em "Já conferi"/);
+  assert.match(describeUnresolvedAction({ needsAck: false }), /tenta confirmar sozinho/);
+});
+
+test("ticketAssetFor: moedas do gráfico que formam par com USDT; USDT (USDT/BRL) e inválidas = null", async () => {
+  const { ticketAssetFor } = await import("../../public/components/order-ticket/ticketText.js");
+  assert.equal(ticketAssetFor("BTC"), "BTC");
+  assert.equal(ticketAssetFor("eth"), "ETH");
+  for (const bad of ["USDT", "", null, undefined, "BTC/USDT", "A".repeat(21)]) assert.equal(ticketAssetFor(bad), null, String(bad));
+});
+
+test("pairNotices / pairTradable: par sem permissão ou fora de negociação bloqueia a boleta, com aviso que fica", async () => {
+  const { pairNotices, pairTradable } = await import("../../public/components/order-ticket/ticketText.js");
+  const ok = { symbol: "BTCUSDT", symbolAllowed: true, status: "TRADING" };
+  assert.deepEqual(pairNotices(ok), []);
+  assert.equal(pairTradable(ok), true);
+  assert.match(pairNotices({ ...ok, symbolAllowed: false })[0].text, /não tem permissão para negociar BTCUSDT/);
+  assert.equal(pairTradable({ ...ok, symbolAllowed: false }), false);
+  assert.match(pairNotices({ ...ok, status: "BREAK" })[0].text, /status BREAK/);
+  assert.equal(pairTradable({ ...ok, status: "BREAK" }), false);
+  assert.equal(pairTradable({ ...ok, symbolAllowed: undefined }), false); // campo faltando não libera
+  assert.equal(pairTradable(null), false);
+  assert.deepEqual(pairNotices(null), []);
+});

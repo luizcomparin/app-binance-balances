@@ -37,6 +37,22 @@ A operação mais cara é a primeira carga de `/positions`: um `myTrades` para c
 
 **Erros comuns da Binance** (mapeados para mensagem amigável em `apiKeySettings.js`): `-2015`, `-2014` e `-1022` (chave, permissão ou IP).
 
+## Binance para negociação (`server/trading/client.js`)
+
+Cliente **separado** do de leitura, e a única porta de escrita do app. Hoje só fala com a **Spot Testnet** (`https://testnet.binance.vision`). Ver [negociacao.md](../funcionalidades/negociacao.md).
+
+- **Lista fechada** de chamadas (`isAllowedCall` em `trading/guards.js`): `GET` time, exchangeInfo, ticker/price, ticker/bookTicker, avgPrice, account, order, openOrders; `POST` order/test e order; `DELETE` order e openOrders. Qualquer outro caminho é recusado sem chamar a Binance.
+- **Assinatura:** HMAC (hex) ou Ed25519/RSA (base64, chave privada `.pem`), `recvWindow=5000`, relógio próprio sincronizado com o ambiente.
+- **Peso e limites:** lê `X-MBX-USED-WEIGHT-1M` e `X-MBX-ORDER-COUNT-*`. Perto do limite, ou depois de 429/418, **recusa** em vez de esperar.
+- **Sem reenvio às cegas:** só repete depois de `-1021`. Em 5xx, `-1007` ou sem resposta numa escrita, o resultado é "desconhecido" (`kind: "unknown"`).
+
+## Binance WebSocket API: user data stream da conta de negociação (`server/trading/userStream.js`)
+
+- URL por ambiente (`TRADING_WS_URLS`). Hoje: `wss://ws-api.testnet.binance.vision/ws-api/v3`.
+- `userDataStream.subscribe.signature` (peso 2) com `apiKey`, `recvWindow`, `timestamp` e `signature` (payload em ordem alfabética), assinados com a chave de negociação. Confirmado na testnet com Ed25519.
+- Eventos no envelope `{ subscriptionId, event }`. *Heartbeat* com `session.status` (peso 2) a cada 60 s. A Binance pinga a cada 20 s, e o WebSocket do Node responde sozinho.
+- A conexão vale 24 h: é renovada antes. Reconexão com espera crescente. Erro de chave para as tentativas. Limite da Binance: 300 conexões a cada 5 min por IP.
+
 ## Binance WebSocket (streams públicos)
 
 Usado pelo tempo real ([tempo-real](../funcionalidades/tempo-real.md)). É gratuito, não pede chave e **não consome o peso** da API REST. O cliente fica em `server/stream/streamClient.js` (`createStreamClient`) e usa o `WebSocket` nativo do Node 22, sem dependência nova. Nunca abra WebSocket da Binance fora dele.

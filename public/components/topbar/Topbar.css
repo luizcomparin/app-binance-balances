@@ -87,3 +87,98 @@
     opacity: 0.3;
   }
 }
+
+/* interruptor da negociação: Somente leitura (padrão) ⇄ Negociável */
+.trading-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+
+.trading-toggle.is-trading {
+  color: #f0b90b;
+  border-color: rgba(240, 185, 11, 0.6);
+  background: rgba(240, 185, 11, 0.12);
+}
+
+.trading-toggle.is-trading .trading-dot {
+  background: #f0b90b;
+  box-shadow: 0 0 6px rgba(240, 185, 11, 0.8);
+}
+
+.trading-toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* conta real: vermelho (dinheiro de verdade) */
+.trading-toggle.is-trading.is-real {
+  color: #ff5d73;
+  border-color: rgba(255, 93, 115, 0.7);
+  background: rgba(255, 93, 115, 0.14);
+}
+
+.trading-toggle.is-trading.is-real .trading-dot {
+  background: #ff5d73;
+  box-shadow: 0 0 6px rgba(255, 93, 115, 0.8);
+}
+
+/* conta exibida: Acumulação | Trade */
+.account-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.account-switch button {
+  border: none;
+  border-radius: 0;
+  padding: 10px 14px;
+  color: var(--muted);
+}
+
+.account-switch button:hover {
+  transform: none;
+}
+
+.account-switch button.is-active {
+  color: var(--text);
+  background: rgba(77, 212, 255, 0.16);
+}
+
+/* vendo a subconta de Trade: destaque para não confundir com a conta principal */
+.view-trade .account-switch button.is-active {
+  color: #0a0e1d;
+  background: #f0b90b;
+}
+
+.account-switch button.is-error {
+  color: #ff5d73;
+  background: rgba(255, 93, 115, 0.14);
+}
+
+.account-switch button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* com o seletor de conta, os botões do topo não cabem numa linha em telas menores: quebram a LINHA (alinhados à
+   direita), nunca o texto de um botão */
+.actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.actions button {
+  white-space: nowrap;
+}
+
+/* não foi possível ler o status da negociação: o estado mostrado é o último conhecido */
+.trading-toggle.is-read-error {
+  outline: 2px dashed rgba(255, 93, 115, 0.8);
+  outline-offset: 2px;
+}

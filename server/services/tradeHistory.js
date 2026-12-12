@@ -2,6 +2,7 @@
 // Compartilhado por /positions (P&L) e /executed-orders.
 import { DAY_MS } from "../config.js";
 import { cached, mapLimit, SHORT_CACHE_MS } from "../lib/cache.js";
+import { accountKey } from "../lib/accountScope.js";
 import { getAccountBalances, getAllMyTrades } from "../binance/account.js";
 import { publicGet } from "../binance/client.js";
 import { getAllPrices, getPriceInUSDT, getSymbolInfo, resolveSymbol } from "../binance/market.js";
@@ -69,7 +70,7 @@ export function rateToUSDTAt(asset, time, prices) {
 
 // O `cached` garante uma única sincronização por vez (o cache de trades é incremental).
 export function loadTradeHistory() {
-	return cached("tradeHistory", SHORT_CACHE_MS, fetchTradeHistory);
+	return cached(accountKey("tradeHistory"), SHORT_CACHE_MS, fetchTradeHistory);
 }
 
 async function fetchTradeHistory() {

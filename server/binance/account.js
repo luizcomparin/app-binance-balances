@@ -1,11 +1,14 @@
 // Dados da conta (endpoints assinados): saldos, ordens abertas e histórico de trades.
+// Tudo é da conta do escopo atual (server/lib/accountScope.js): caches e trades guardados são separados por conta
+// ("main:..." / "trade:..."), e nada daqui funciona fora de um escopo de conta.
 import { cached, SHORT_CACHE_MS } from "../lib/cache.js";
+import { accountKey, currentAccount } from "../lib/accountScope.js";
 import { signedGet } from "./client.js";
 import { ordersSignature } from "../lib/accountSignature.js";
 
 // Retorna dados crus da Binance (inclui balances, permissões, etc.)
 export async function getRawBinanceAccount() {
-	return cached("account", SHORT_CACHE_MS, () => signedGet("/api/v3/account"));
+	return cached(accountKey("account"), SHORT_CACHE_MS, () => signedGet("/api/v3/account"));
 }
 
 // Saldo da conta (para /balances)
@@ -14,18 +17,19 @@ export async function getAccountBalances() {
 	return data.balances;
 }
 
-// assinatura das últimas ordens abertas buscadas (o polling do tempo real compara com a seguinte)
-let openOrdersSig = null;
-export const lastOpenOrdersSignature = () => openOrdersSig;
-// a chave da Binance mudou: a assinatura era das ordens da outra conta
+// assinatura das últimas ordens abertas buscadas, por conta (o polling do tempo real compara com a seguinte)
+const openOrdersSig = new Map(); // conta -> assinatura
+export const lastOpenOrdersSignature = () => openOrdersSig.get(currentAccount()) ?? null;
+// a chave da conta mudou: a assinatura era das ordens da outra conta
 export function clearOpenOrdersSignature() {
-	openOrdersSig = null;
+	openOrdersSig.delete(currentAccount());
 }
 
 export async function getOpenOrders() {
-	return cached("openOrders", SHORT_CACHE_MS, async () => {
+	const account = currentAccount();
+	return cached(accountKey("openOrders"), SHORT_CACHE_MS, async () => {
 		const orders = await signedGet("/api/v3/openOrders");
-		openOrdersSig = ordersSignature(orders);
+		openOrdersSig.set(account, ordersSignature(orders));
 		return orders;
 	});
 }
@@ -33,10 +37,10 @@ export async function getOpenOrders() {
 // Últimas 1000 ordens de um símbolo, de qualquer status (executadas, canceladas, expiradas, abertas)
 const ALL_ORDERS_TTL_MS = 60 * 1000;
 export async function getAllOrders(symbol) {
-	return cached(`allOrders:${symbol}`, ALL_ORDERS_TTL_MS, () => signedGet("/api/v3/allOrders", { symbol, limit: 1000 }));
+	return cached(accountKey(`allOrders:${symbol}`), ALL_ORDERS_TTL_MS, () => signedGet("/api/v3/allOrders", { symbol, limit: 1000 }));
 }
 
-// Cache incremental de trades por símbolo: na 1ª vez baixa tudo (paginando por
+// Cache incremental de trades por conta e símbolo: na 1ª vez baixa tudo (paginando por
 // fromId), depois só busca trades com id maior que o último conhecido.
 // Cada consulta pesa 20 e a carteira cruza centenas de pares, então o intervalo depende do par:
 //   - par que não negocia mais (delistado/pausado): consultado uma única vez;
@@ -44,41 +48,46 @@ export async function getAllOrders(symbol) {
 //   - par com trades: a cada 5 min.
 const TRADES_TTL_MS = 5 * 60 * 1000;
 const EMPTY_TRADES_TTL_MS = 30 * 60 * 1000;
-const tradesCache = new Map(); // symbol -> { trades, lastSync }
-// sincronização em andamento por símbolo: chamadas simultâneas (P&L, histórico de trades, histórico de
+const tradesCache = new Map(); // "conta:SÍMBOLO" -> { trades, lastSync }
+// sincronização em andamento por conta e símbolo: chamadas simultâneas (P&L, histórico de trades, histórico de
 // ordens) esperam a mesma em vez de buscar a mesma página duas vezes e duplicar os trades no cache
-const syncing = new Map(); // symbol -> promise
+const syncing = new Map(); // "conta:SÍMBOLO" -> promise
 
-// as chaves da API mudaram: os trades guardados eram de outra conta
+const entriesOf = (account) => [...tradesCache].filter(([key]) => key.startsWith(`${account}:`));
+
+// a chave da conta atual mudou: os trades guardados DELA eram de outra conta (os da outra conta ficam)
 export function clearTradesCache() {
-	tradesCache.clear();
+	for (const [key] of entriesOf(currentAccount())) tradesCache.delete(key);
 }
 
-// "Limpar cache" do topo: os pares com trades seus sincronizam de novo na próxima consulta (só os
-// trades novos, a partir do último id). Os sem trades e os que não negociam mais mantêm o intervalo
-// deles, para não refazer centenas de consultas de peso 20 a cada clique.
+// "Limpar cache" do topo (todas as contas): os pares com trades seus sincronizam de novo na próxima consulta (só
+// os trades novos, a partir do último id). Os sem trades e os que não negociam mais mantêm o intervalo deles,
+// para não refazer centenas de consultas de peso 20 a cada clique.
 export function expireTradesCache() {
 	for (const entry of tradesCache.values()) if (entry.trades.length) entry.lastSync = 0;
 }
 
-// Saldo de `assets` mudou (tempo real): os pares delas (com a moeda como base) sincronizam na próxima consulta,
-// para o P&L e as executadas pegarem o trade novo sem esperar os 5 min
+// Saldo de `assets` mudou na conta atual (tempo real): os pares delas (com a moeda como base) sincronizam na
+// próxima consulta, para o P&L e as executadas pegarem o trade novo sem esperar os 5 min
 export function expireTradesFor(assets) {
-	for (const [symbol, entry] of tradesCache) {
+	const prefix = `${currentAccount()}:`;
+	for (const [key, entry] of entriesOf(currentAccount())) {
+		const symbol = key.slice(prefix.length);
 		if (assets.some((a) => symbol.startsWith(a))) entry.lastSync = 0;
 	}
 }
 
 export function getAllMyTrades(symbol, opts) {
-	const running = syncing.get(symbol);
+	const key = accountKey(symbol);
+	const running = syncing.get(key);
 	if (running) return running;
-	const promise = syncTrades(symbol, opts).finally(() => syncing.delete(symbol));
-	syncing.set(symbol, promise);
+	const promise = syncTrades(key, symbol, opts).finally(() => syncing.delete(key));
+	syncing.set(key, promise);
 	return promise;
 }
 
-async function syncTrades(symbol, { tradable = true } = {}) {
-	const entry = tradesCache.get(symbol) || { trades: [], lastSync: 0 };
+async function syncTrades(key, symbol, { tradable = true } = {}) {
+	const entry = tradesCache.get(key) || { trades: [], lastSync: 0 };
 	if (entry.lastSync && !tradable) return entry.trades;
 	const ttl = entry.trades.length ? TRADES_TTL_MS : EMPTY_TRADES_TTL_MS;
 	if (Date.now() - entry.lastSync < ttl) return entry.trades;
@@ -93,6 +102,6 @@ async function syncTrades(symbol, { tradable = true } = {}) {
 	}
 
 	entry.lastSync = Date.now();
-	tradesCache.set(symbol, entry);
+	tradesCache.set(key, entry);
 	return entry.trades;
 }

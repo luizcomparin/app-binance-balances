@@ -1,9 +1,13 @@
 ﻿// Requisições à API local. Se o servidor estiver fora do ar por um instante (o nodemon reiniciando
 // depois de salvar um arquivo do servidor), tenta de novo por alguns segundos em vez de falhar na hora.
+import { viewAccount, withAccountParam } from "../core/viewAccount.js";
+
 const RETRY_FOR_MS = 15000;
 const RETRY_EVERY_MS = 500;
 
+// GET da API local com a conta exibida (?account=main|trade): os dados de conta vêm da conta escolhida no topo
 async function apiFetch(url) {
+  url = withAccountParam(url, viewAccount());
   const start = Date.now();
   for (;;) {
     try {
@@ -51,6 +55,72 @@ export async function saveCoinalyzeKey(apiKey) {
   return json;
 }
 
+// ---- Negociação (desligada por padrão): toda chamada leva o token da sessão (X-App-Token) ----
+// Erros carregam status, kind ("local" | "rejected" | "unknown") e code (código da Binance)
+// Numa ESCRITA (POST/DELETE), qualquer resposta incompleta é "resultado desconhecido" (kind "unknown"): o server
+// pode ter mandado a operação para a Binance antes de a conexão cair (ex.: o nodemon reiniciando). A boleta então
+// mostra o identificador da ordem e o aviso para conferir antes de mandar de novo (nunca um "Failed to fetch" seco).
+const tradingError = (message, status, kind, code) => Object.assign(new Error(message), { status, kind, code });
+
+async function tradingFetch(url, token, { method = "GET", body } = {}) {
+  const writes = method !== "GET";
+  const headers = { "X-App-Token": token || "" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  let res;
+  try {
+    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (cause) {
+    throw writes
+      ? tradingError("Sem resposta do server local: não dá para saber se a operação foi feita. Confira as ordens abertas antes de tentar de novo.", 0, "unknown")
+      : tradingError(`Sem resposta do server local (${cause.message}).`, 0, "rejected");
+  }
+  let json;
+  try {
+    json = await res.json();
+  } catch {
+    json = null;
+  }
+  if (!res.ok) {
+    const kind = json?.kind ?? (writes && (res.status >= 500 || !json) ? "unknown" : "rejected");
+    throw tradingError(json?.error || `${res.status} ${res.statusText}`, res.status, kind, json?.code);
+  }
+  if (!json) {
+    throw writes
+      ? tradingError("Resposta ilegível do server local: não dá para saber se a operação foi feita. Confira as ordens abertas.", res.status, "unknown")
+      : tradingError("Resposta ilegível do server local.", res.status, "rejected");
+  }
+  return json;
+}
+
+// { env, configured, keyType, keyHint, enabled, error, token }
+export async function fetchTradingStatus() {
+  const res = await apiFetch("/trading/status");
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || res.statusText);
+  return json;
+}
+
+export const postTradingMode = (enabled, token) => tradingFetch("/trading/mode", token, { method: "POST", body: { enabled } });
+
+export const fetchTradingTicket = (asset, token) => tradingFetch(`/trading/ticket/${encodeURIComponent(asset)}`, token);
+
+export const postTestOrder = (order, token) => tradingFetch("/trading/order/test", token, { method: "POST", body: order });
+
+// cria a ordem de verdade (order inclui clientOrderId, gerado pela boleta a cada confirmação)
+export const postOrder = (order, token) => tradingFetch("/trading/order", token, { method: "POST", body: order });
+
+// ordens abertas da conta de negociação no par: { env, symbol, orders, unresolved }
+export const fetchTradingOpenOrders = (asset, token) => tradingFetch(`/trading/open-orders/${encodeURIComponent(asset)}`, token);
+
+// cancela UMA ordem ({ symbol, orderId }) / TODAS as ordens abertas do par
+export const cancelTradingOrder = (order, token) => tradingFetch("/trading/order", token, { method: "DELETE", body: order });
+// a pessoa conferiu a ordem travada (resultado desconhecido / resposta que não confere): libera novas ordens
+export const ackUnresolvedOrder = (clientOrderId, token) => tradingFetch("/trading/unresolved/ack", token, { method: "POST", body: { clientOrderId } });
+
+// expectedOrderIds: as ordens que a pessoa viu na lista (o server confere antes de cancelar)
+export const cancelAllTradingOrders = (asset, expectedOrderIds, token) =>
+  tradingFetch(`/trading/open-orders/${encodeURIComponent(asset)}`, token, { method: "DELETE", body: { expectedOrderIds } });
+
 // ---- "Limpar cache" do topo: apaga o cache do server (a página recarrega em seguida) ----
 export async function clearServerCache() {
   const res = await fetch("/cache/clear", {
@@ -61,6 +131,11 @@ export async function clearServerCache() {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || res.statusText);
   return json;
+}
+
+// contas que o dashboard pode mostrar: [{ id, label, available, reason }] (seletor do topo)
+export async function fetchAccounts() {
+  return getJson("/accounts");
 }
 
 // erro da API (sem chave, falha na Binance) vira exceção com a mensagem do servidor, como nas demais

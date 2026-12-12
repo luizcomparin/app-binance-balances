@@ -1,6 +1,6 @@
 # Plano: subcontas de Acumulação e Trade
 
-> **Situação (dezembro de 2026):** só planejado. Nada foi implementado. Será retomado **depois** do [plano de negociação](negociacao-spot.md), exceto o mínimo que a fase N6 dele exige (ver [Ordem](#ordem-em-relação-ao-plano-de-negociação)). Os fatos abaixo foram levantados em 10/12/2026 e **exigem uma nova investigação** antes da implementação: regras de subconta, limites e endpoints mudam.
+> **Situação (dezembro de 2026):** a negociação real na subconta de Trade está em uso (N6 da negociação), e a **visão da Trade no dashboard** foi implementada em 11/12/2026: [funcionalidades/contas.md](../funcionalidades/contas.md). Antes: só planejado. Nada foi implementado. Será retomado **depois** do [plano de negociação](negociacao-spot.md), exceto o mínimo que a fase N6 dele exige (ver [Ordem](#ordem-em-relação-ao-plano-de-negociação)). Os fatos abaixo foram levantados em 10/12/2026 e **exigem uma nova investigação** antes da implementação: regras de subconta, limites e endpoints mudam.
 
 Plano de separar o dinheiro em duas carteiras Spot independentes, cada uma com sua interface e seus próprios valores no app, do jeito que a Binance separa Spot e Futuros.
 
@@ -10,6 +10,8 @@ Plano de separar o dinheiro em duas carteiras Spot independentes, cada uma com s
 |---|---|---|
 | Conta de **Acumulação** | A **conta principal (atual)** | Mantém todo o histórico de trades, e com ele o preço médio e o P&L atuais |
 | Conta de **Trade** | Uma **subconta Spot nova** | Isola o dinheiro de operação. É nela que a [negociação](negociacao-spot.md) vai rodar |
+| E-mail da subconta de Trade | **Virtual** (11/12/2026) | Sem login próprio; operada por API. A visão da carteira dela no app usa a **chave de API da subconta**, que não depende de login no site |
+| Ordem dos trabalhos | Negociação real **só pela boleta** primeiro (N6); a visão completa da Trade no app (seletor de conta, P&L, histórico) vem neste plano, depois (11/12/2026) | A chave de negociação já é separada da de leitura: a principal nunca é trocada |
 | Preço médio da subconta | **Opção (c):** a subconta de Trade começa só com **USDT** e só compra lá dentro | O histórico dela já nasce completo, então o custo médio funciona sem adaptação. Ver [Custo médio](#o-problema-do-custo-médio-e-a-escolha) |
 
 ## Como funcionam as subcontas na Binance (levantado em 10/12/2026)
@@ -36,6 +38,8 @@ Fonte: FAQ oficial de subcontas, atualizada em 20/11/2026.
 ## Como ficaria no app
 
 ### Perfis de chave (a peça central)
+
+> **Como ficou (11/12/2026):** em vez de uma lista de perfis no `.env`, a Trade é lida com a **chave de negociação** (que tem leitura), e cada requisição roda num **escopo de conta** (`?account=main|trade`, `AsyncLocalStorage`). Caches, trades, fotos de saldos/posições e o tempo real são separados por conta. Ver [contas.md](../funcionalidades/contas.md). O texto abaixo é o plano original.
 
 - Hoje `server/config.js` guarda **uma** chave (`credentials`). Vira uma **lista de perfis**, por exemplo `acumulacao` e `trade`, cada um com nome, chave e secret no `.env` (nomes de variáveis a definir; `.env.example` atualizado).
 - **Configurações** (`SettingsModal`, `apiKeySettings.js`): cadastrar e testar a chave de cada perfil, com os mesmos avisos de permissão.
@@ -84,7 +88,13 @@ Cuidados que continuam valendo com a (c):
   2. **perfis de chave + seletor de conta + caches por perfil** (código, ainda só leitura).
 - O resto (visão consolidada, interfaces diferentes por conta, transferências pelo app) vem depois.
 
-## Nova investigação (antes de implementar)
+## Nova investigação
+
+Feita em 11/12/2026 (FAQ de subcontas atualizada em 20/11/2026):
+- Confirmados: pessoa física comum pode ter 5 subcontas; transferência principal ⇄ subconta instantânea e sem taxa; **a subconta não saca** (só a principal); limites de ordens iguais aos da principal; *Symbol Whitelist* opcional por chave de subconta (até 30 pares).
+- Não confirmados na documentação (a confirmar ao vivo na N6): chave Ed25519 numa subconta; trading sem IP restrito com ela; `apiRestrictions` com chave de subconta; `uid` próprio da subconta; histórico (`myTrades`/`allOrders`) só da subconta pela chave dela.
+
+Lista original:
 
 - [ ] Reconfirmar elegibilidade e limite de subcontas para pessoa física (FAQ oficial).
 - [ ] Reconfirmar se a subconta tem carteira Spot própria com `myTrades`/`allOrders` próprios via a chave dela. A FAQ só diz isso de forma indireta.

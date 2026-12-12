@@ -1,0 +1,177 @@
+// Textos e identificadores da boleta (módulo puro: sem DOM e sem rede), testados em test/public/ticketText.test.js.
+import { formatPrice, formatQty } from "../../core/format.js";
+
+export const STATUS_LABELS = {
+  NEW: "aberta no livro",
+  PARTIALLY_FILLED: "parcialmente executada",
+  FILLED: "executada",
+  CANCELED: "cancelada",
+  PENDING_CANCEL: "cancelando",
+  REJECTED: "rejeitada",
+  EXPIRED: "expirou sem executar",
+  EXPIRED_IN_MATCH: "expirou (prevenção de autonegociação)",
+};
+
+export const TYPE_LABELS = {
+  LIMIT: "limite",
+  MARKET: "a mercado",
+  STOP_LOSS_LIMIT: "stop-limite",
+  LIMIT_MAKER: "limite (só maker)",
+  STOP_LOSS: "stop",
+  TAKE_PROFIT: "take profit",
+  TAKE_PROFIT_LIMIT: "take profit limite",
+};
+
+// valor em USDT com 2 casas (pt-BR)
+export const fmtUsdt = (v) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const CLIENT_ID = /^app-[A-Za-z0-9_-]{6,32}$/;
+
+/** "app-" + 16 caracteres aleatórios (base64url de 12 bytes). Lança erro se o resultado sair do formato. */
+export function newClientOrderId(randomBytes = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  const bytes = randomBytes(12);
+  if (!(bytes instanceof Uint8Array) || bytes.length !== 12) throw new Error("Gerador de identificador inválido.");
+  const id = `app-${btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+  if (!CLIENT_ID.test(id)) throw new Error("Identificador da ordem fora do formato.");
+  return id;
+}
+
+/** Mensagens do resultado de POST /trading/order. Resposta sem ordem = erro (nunca "sucesso" vazio). */
+export function describeOrderResult(res, base) {
+  const o = res?.order;
+  if (!res?.ok || !o || o.orderId == null) {
+    return [{ kind: "error", text: "Resposta do server sem a ordem: confira as ordens abertas antes de tentar de novo." }];
+  }
+  const status = STATUS_LABELS[o.status] || o.status;
+  const executed = Number(o.executedQty) || 0;
+  const avg = executed > 0 ? Number(o.cummulativeQuoteQty) / executed : null;
+  const verb = o.side === "SELL" ? "Venda" : "Compra";
+  // ex.: "Compra aberta no livro: 0,002 BTC. ID 123." · "Venda executada: 0,0003 BTC a preço médio 46.579,51 USDT (13,97 USDT). ID 124."
+  let text = `${verb} ${status}: ${formatQty(o.origQty)} ${base}`;
+  if (executed > 0 && o.status !== "FILLED") text += `; executado ${formatQty(executed)} ${base}`;
+  if (executed > 0) text += ` a preço médio ${formatPrice(avg)} USDT (${fmtUsdt(o.cummulativeQuoteQty)} USDT)`;
+  const items = [{ kind: "ok", text: `${text}. ID ${o.orderId}.` }];
+  if (res.reconciled) items.push({ kind: "warning", text: "A Binance não respondeu de primeira; a ordem foi encontrada na consulta seguinte." });
+  return items;
+}
+
+/** Linha da lista de ordens abertas. */
+export function describeOpenOrder(o, base) {
+  const price = Number(o.price);
+  const qty = Number(o.origQty);
+  const executed = Number(o.executedQty) || 0;
+  return {
+    side: o.side === "SELL" ? "Venda" : "Compra",
+    sideClass: o.side === "SELL" ? "sell" : "buy",
+    type: TYPE_LABELS[o.type] || o.type,
+    price: price > 0 ? formatPrice(price) : "mercado",
+    stop: o.stopPrice ? `disparo ${formatPrice(o.stopPrice)}` : "",
+    qty: `${formatQty(qty)} ${base}${executed > 0 ? ` (executado ${formatQty(executed)})` : ""}`,
+    total: price > 0 && qty > 0 ? `≈ ${fmtUsdt(price * qty)} USDT` : "",
+    origin: o.fromApp ? "app" : "fora do app",
+  };
+}
+
+/** Texto do aviso de ordem com resultado desconhecido (status.unresolved / openOrders.unresolved). */
+export function describeUnresolved(u) {
+  if (!u) return "";
+  return `Ordem ${u.clientOrderId} (${u.symbol}) travada: ${u.reason}. Novas ordens ficam travadas até ela ser esclarecida.`;
+}
+
+const REJECT_REASONS = {
+  INSUFFICIENT_BALANCES: "saldo insuficiente",
+  STOP_PRICE_WOULD_TRIGGER_IMMEDIATELY: "o disparo seria atingido na hora",
+  WOULD_MATCH_IMMEDIATELY: "executaria na hora (só maker)",
+  OCO_BAD_PRICES: "preços inválidos para OCO",
+};
+
+/** Linha de atividade para um evento de ordem (executionReport) do tempo real da conta. */
+export function describeExecution(ev, base) {
+  const id = `Ordem ${ev.orderId}`;
+  const side = ev.side === "SELL" ? "venda" : "compra";
+  const what = `${side} de ${formatQty(ev.quantity)} ${base}`;
+  switch (ev.execType) {
+    case "NEW":
+      return { kind: "info", text: `${id} aberta: ${what}${ev.price > 0 ? ` a ${formatPrice(ev.price)}` : ""}.` };
+    case "TRADE": {
+      const done = ev.status === "FILLED";
+      const avg = ev.filledQty > 0 ? ev.filledQuote / ev.filledQty : null;
+      return {
+        kind: "ok",
+        text: `${id} ${done ? "executada" : "parcialmente executada"}: ${side} de ${formatQty(ev.lastQty)} ${base} a ${formatPrice(ev.lastPrice)}${
+          done ? ` (total ${formatQty(ev.filledQty)} ${base} a preço médio ${formatPrice(avg)})` : ` (${formatQty(ev.filledQty)} de ${formatQty(ev.quantity)})`
+        }.`,
+      };
+    }
+    case "CANCELED":
+      return { kind: "info", text: `${id} cancelada (${what}).` };
+    case "EXPIRED":
+    case "TRADE_PREVENTION":
+      return { kind: "warning", text: `${id} expirou sem executar (${what}).` };
+    case "REJECTED":
+      return { kind: "error", text: `${id} rejeitada: ${REJECT_REASONS[ev.rejectReason] || ev.rejectReason || "motivo não informado"}.` };
+    case "REPLACED":
+      return { kind: "info", text: `${id} alterada.` };
+    default:
+      return { kind: "info", text: `${id}: ${STATUS_LABELS[ev.status] || ev.status}.` };
+  }
+}
+
+/** Texto do indicador do tempo real da conta. */
+export function describeStreamStatus(s) {
+  switch (s?.status) {
+    case "live":
+      return { kind: "ok", text: "conta ao vivo", title: "Ordens e saldos da conta de negociação chegam na hora (user data stream)." };
+    case "connecting":
+    case "reconnecting":
+      return { kind: "warning", text: "conectando a conta…", title: "Conectando o tempo real da conta. Enquanto isso, use ↻ para atualizar." };
+    case "error":
+      return { kind: "error", text: "sem tempo real da conta", title: `Tempo real da conta indisponível: ${s.error || "erro"}. Use ↻ para atualizar.` };
+    default:
+      return { kind: "warning", text: "sem tempo real da conta", title: "Tempo real da conta desligado. Use ↻ para atualizar." };
+  }
+}
+
+/**
+ * Moeda do "Cancelar todas": SEMPRE a do par da lista que está na tela (nunca a moeda nova do gráfico enquanto a
+ * lista dela não carregou). Lista vazia, par inválido ou ordem de outro par na lista = erro.
+ */
+export function cancelAllTarget({ symbol, orders }) {
+  if (typeof symbol !== "string" || !/^[A-Z0-9]{1,20}USDT$/.test(symbol)) throw new Error("A lista de ordens não está carregada: use ↻ e tente de novo.");
+  if (!Array.isArray(orders) || !orders.length) throw new Error("Não há ordens abertas na lista para cancelar.");
+  if (orders.some((o) => o?.symbol !== symbol)) throw new Error("A lista mistura ordens de pares diferentes: use ↻ e tente de novo.");
+  return symbol.slice(0, -"USDT".length);
+}
+
+/** Texto do aviso de ordem travada (status.unresolved / openOrders.unresolved). */
+export function describeUnresolvedAction(u) {
+  if (!u) return null;
+  return u.needsAck
+    ? "Confira a ordem nas ordens abertas/histórico (ou no site da Binance) e clique em \"Já conferi\" para liberar novas ordens."
+    : "O app ainda tenta confirmar sozinho (use ↻). Se você já conferiu, pode liberar com \"Já conferi\".";
+}
+
+/**
+ * Moeda da boleta para a moeda aberta no gráfico: a boleta negocia <MOEDA>/USDT. "USDT" (o gráfico USDT/BRL, aberto
+ * também por BRL) ou valor inválido não formam par: null (a boleta mantém o par anterior e avisa).
+ */
+export function ticketAssetFor(chartAsset) {
+  const a = String(chartAsset ?? "").toUpperCase();
+  if (!/^[A-Z0-9]{1,20}$/.test(a) || a === "USDT") return null;
+  return a;
+}
+
+/**
+ * Avisos do PAR na boleta (ficam visíveis enquanto o par estiver aberto; a validação dos campos não os apaga):
+ * conta sem permissão para o par = erro; par fora de negociação = erro. Devolve [{ kind, text }].
+ */
+export function pairNotices(ctx) {
+  if (!ctx) return [];
+  const notices = [];
+  if (ctx.symbolAllowed !== true) notices.push({ kind: "error", text: `A conta de negociação não tem permissão para negociar ${ctx.symbol}: as ordens estão bloqueadas.` });
+  if (ctx.status !== "TRADING") notices.push({ kind: "error", text: `O par ${ctx.symbol} não está negociando agora (status ${ctx.status}): as ordens estão bloqueadas.` });
+  return notices;
+}
+
+/** A boleta pode mandar ordens para este par? (as mesmas condições de pairNotices; o server confere de novo) */
+export const pairTradable = (ctx) => Boolean(ctx) && ctx.symbolAllowed === true && ctx.status === "TRADING";

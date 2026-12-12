@@ -7,8 +7,18 @@
     </p>
   </div>
   <div class="actions">
+    <!-- conta exibida pelo dashboard: Acumulação (principal) | Trade (subconta); trocar recarrega a página (Topbar.js) -->
+    <div class="account-switch" id="account-switch" role="group" aria-label="Conta exibida">
+      <button type="button" class="ghost" data-account="main">Acumulação</button>
+      <button type="button" class="ghost" data-account="trade">Trade</button>
+    </div>
     <!-- quando a carteira chegou pela última vez (preenchido por Topbar.js) -->
     <span class="last-update" id="last-update" hidden></span>
+    <!-- interruptor da negociação: Somente leitura (padrão, sempre ao abrir) ⇄ Negociável (core/trading.js) -->
+    <button type="button" class="ghost refresh-btn trading-toggle" id="trading-toggle" aria-pressed="false" disabled>
+      <span class="trading-dot" aria-hidden="true"></span>
+      <span class="refresh-label">Somente leitura</span>
+    </button>
     <!-- interruptor do tempo real (preços e vela do gráfico); a bolinha mostra o estado da conexão (Topbar.js) -->
     <button type="button" class="ghost refresh-btn live-toggle" id="live-toggle" aria-pressed="false">
       <span class="live-dot" aria-hidden="true"></span>

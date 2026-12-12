@@ -18,6 +18,7 @@ O arquivo é lido por `process.loadEnvFile(ENV_PATH)` na **raiz do projeto** (ao
 | `PORT` | **sim** (1–65535, senão `process.exit(1)`) | Porta do Express. Também entra na lista do CORS e do `sameOriginJson` |
 | `BINANCE_API_KEY` / `BINANCE_API_SECRET` | não (sem elas, a página abre as Configurações) | Endpoints assinados. Formato `/^[A-Za-z0-9]{16,128}$/` |
 | `COINALYZE_API_KEY` | não | Painel de liquidações reais. Formato `/^[A-Za-z0-9-]{16,128}$/` |
+| `TRADING_ENV`, `TRADING_API_KEY`, `TRADING_PRIVATE_KEY_PATH` / `TRADING_API_SECRET`, `TRADING_MAX_ORDER_USDT` | não | Chave **separada** de negociação, hoje só na testnet. Lida uma vez ao subir. Ver [negociacao.md](../funcionalidades/negociacao.md#configuração-env) |
 
 **Agentes: não leiam nem exibam o `.env`.** Ele tem as chaves reais da conta.
 
@@ -34,7 +35,8 @@ O arquivo é lido por `process.loadEnvFile(ENV_PATH)` na **raiz do projeto** (ao
 
 ## Proteções
 
-- **Somente leitura:** o app só faz GET na Binance. Ao salvar a chave, `apiRestrictions` gera avisos se ela puder sacar ou negociar, recomendando criar uma só com "Habilitar leitura".
+- **Somente leitura por padrão:** a chave da conta principal (`BINANCE_API_*`) só faz GET, e ao salvá-la `apiRestrictions` gera avisos se ela puder sacar ou negociar. A única escrita do app é a **negociação** (`server/trading/client.js`), que usa uma chave separada, fica desligada a cada vez que o server sobe e por enquanto só fala com a testnet. Ela tem lista fechada de chamadas e rotas protegidas por `Host`, `Origin`, corpo JSON e token da sessão. Ver [negociacao.md](../funcionalidades/negociacao.md#proteções-das-rotas-serverroutesjs).
+- **`*.pem` no `.gitignore`:** chaves privadas da negociação nunca vão para o git (o ideal é guardá-las fora do projeto).
 - **O secret nunca volta para o navegador.** As rotas de status devolvem só `configured` e `keyHint` (os 4 últimos caracteres). O modal limpa o campo do secret ao fechar e ao salvar.
 - **CORS** (`server.js`): só aceita origem `http://localhost:<PORT>` e `http://127.0.0.1:<PORT>`. Requisições sem `Origin` passam (curl e mesma origem).
 - **`sameOriginJson`** (POST de configurações): se houver `Origin`, ela precisa ser do dashboard, e o `Content-Type` precisa ser `application/json` (o navegador exige a pré-checagem de CORS, então outro site não consegue enviar). Limite do corpo: 2 kb.

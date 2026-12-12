@@ -8,6 +8,7 @@ import { clearOpenOrdersSignature, clearTradesCache } from "../binance/account.j
 import { clearCache } from "../lib/cache.js";
 import { clearWalletSnapshot } from "./wallet.js";
 import { clearPositionsSnapshot } from "./positions.js";
+import { withAccount } from "../lib/accountScope.js";
 
 const hintOf = (key) => (key ? `…${key.slice(-4)}` : null);
 
@@ -59,10 +60,13 @@ export async function changeApiKey(body) {
 
 	setCredentials(apiKey, apiSecret);
 	clearCache(); // dados guardados eram da chave anterior
-	clearTradesCache();
-	clearWalletSnapshot();
-	clearPositionsSnapshot();
-	clearOpenOrdersSignature();
+	// a chave trocada é a da conta PRINCIPAL: só os dados guardados dela são descartados
+	withAccount("main", () => {
+		clearTradesCache();
+		clearWalletSnapshot();
+		clearPositionsSnapshot();
+		clearOpenOrdersSignature();
+	});
 
 	return { status: apiKeyStatus(), warnings, persist: () => saveCredentialsToEnv(apiKey, apiSecret) };
 }

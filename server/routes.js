@@ -16,19 +16,50 @@ import { buildFearGreed } from "./services/fearGreed.js";
 import { buildMiningCost } from "./services/miningCost.js";
 import { clearAllCaches } from "./services/cacheReset.js";
 import { openLiveStream } from "./services/live.js";
-import { PORT } from "./config.js";
+import {
+	acknowledgeUnresolved,
+	buildTicketContext,
+	cancelAllOrders,
+	cancelOrder,
+	listOpenOrders,
+	openTradingEvents,
+	placeOrder,
+	setTradingMode,
+	testOrder,
+	tradingStatus,
+} from "./services/trading.js";
+import { createTradingGuards, handleTrading } from "./trading/middleware.js";
+import { ACCOUNT_LABELS, currentAccount, parseAccount, withAccount } from "./lib/accountScope.js";
+import { accountsStatus } from "./lib/accountCredentials.js";
+import { getTradingContext } from "./trading/settings.js";
+import { SESSION_TOKEN } from "./trading/state.js";
+import { hasCredentials, PORT } from "./config.js";
 import express from "express";
 
 // Envolve o handler: responde o JSON retornado ou { error } com status 500;
-// sem chave da API: 401 com code "API_KEY_MISSING" (o dashboard abre as Configurações)
+// sem chave da API: 401 com code "API_KEY_MISSING" (o dashboard abre as Configurações);
+// conta de Trade indisponível: 409 com code "ACCOUNT_UNAVAILABLE" (e o motivo)
+const ERROR_STATUS = { API_KEY_MISSING: 401, ACCOUNT_UNAVAILABLE: 409, ACCOUNT_INVALID: 400 };
 const handle = (fn) => async (req, res) => {
 	try {
 		res.json(await fn(req, res));
 	} catch (e) {
 		// e.message (sem o prefixo "Error: " do toString), como nas rotas de Configurações
-		res.status(e.code === "API_KEY_MISSING" ? 401 : 500).json({ error: e.message || String(e), code: e.code });
+		res.status(ERROR_STATUS[e.code] ?? 500).json({ error: e.message || String(e), code: e.code });
 	}
 };
+
+// Conta vista pela página (?account=main|trade; ausente = main): a requisição inteira roda no escopo dela
+// (server/lib/accountScope.js). Valor desconhecido = 400.
+function accountScope(req, res, next) {
+	let account;
+	try {
+		account = parseAccount(req.query.account);
+	} catch (e) {
+		return res.status(400).json({ error: e.message });
+	}
+	withAccount(account, () => next());
+}
 
 // Moeda da URL (:asset): maiúsculas, só letras e números, até 20 caracteres; vai para req.asset.
 // Impede injetar parâmetros nas URLs da Binance.
@@ -50,7 +81,45 @@ function sameOriginJson(req, res, next) {
 	next();
 }
 
+// ---- Negociação: proteções das rotas (server/trading/middleware.js; ver docs/funcionalidades/negociacao.md) ----
+const { localDashboardOnly, tradingToken, tradingTokenFromQuery, jsonBody } = createTradingGuards({ port: PORT, token: SESSION_TOKEN });
+const tradingWrite = (limit) => [localDashboardOnly, tradingToken, jsonBody, express.json({ limit })];
+
 export function registerRoutes(app) {
+	app.use(accountScope);
+
+	// Contas que o dashboard pode mostrar (seletor Acumulação | Trade do topo), com o motivo quando indisponível
+	app.get("/accounts", (req, res) => res.json(accountsStatus({ mainConfigured: hasCredentials(), trading: getTradingContext(), labels: ACCOUNT_LABELS })));
+
+	// Negociação: status (com o token da sessão), liga/desliga o modo, boleta, ordem de teste, ordem,
+	// ordens abertas e cancelamento. Escrita: Host/Origin do dashboard + token + corpo JSON.
+	app.get("/trading/status", localDashboardOnly, (req, res) => res.json({ ...tradingStatus(), token: SESSION_TOKEN }));
+	app.post("/trading/mode", ...tradingWrite("1kb"), handleTrading((req) => setTradingMode(req.body)));
+	app.get("/trading/ticket/:asset", localDashboardOnly, tradingToken, validAsset, handleTrading((req) => buildTicketContext(req.asset)));
+	app.post("/trading/order/test", ...tradingWrite("2kb"), handleTrading((req) => testOrder(req.body)));
+	app.post("/trading/order", ...tradingWrite("2kb"), handleTrading((req) => placeOrder(req.body)));
+	app.delete("/trading/order", ...tradingWrite("1kb"), handleTrading((req) => cancelOrder(req.body)));
+	// a pessoa conferiu a ordem travada (resultado desconhecido / resposta que não confere) e libera novas ordens
+	app.post("/trading/unresolved/ack", ...tradingWrite("1kb"), handleTrading((req) => acknowledgeUnresolved(req.body)));
+	app.get("/trading/open-orders/:asset", localDashboardOnly, tradingToken, validAsset, handleTrading((req) => listOpenOrders(req.asset)));
+	// corpo com os ids vistos: até 200 ordens abertas por par (MAX_NUM_ORDERS da Binance) × ~25 bytes cabem com folga
+	app.delete("/trading/open-orders/:asset", ...tradingWrite("16kb"), validAsset, handleTrading((req) => cancelAllOrders(req.asset, req.body)));
+	// erro ao ler o corpo (JSON inválido, grande demais...) nas rotas de negociação: resposta JSON com o motivo, nunca a
+	// página HTML padrão do Express
+	app.use("/trading", (err, req, res, next) => {
+		if (res.headersSent) return next(err);
+		const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+		res.status(status).json({ error: `Requisição inválida: ${err?.message || err}`, kind: "local" });
+	});
+	// tempo real da conta de negociação (SSE): status do user data stream e eventos (só disparam releituras)
+	app.get("/trading/events", localDashboardOnly, tradingTokenFromQuery, (req, res) => {
+		try {
+			openTradingEvents(res);
+		} catch (e) {
+			res.status(e.status || 500).json({ error: e.message, kind: e.kind || "unknown" });
+		}
+	});
+
 	// Chave da API da Binance (painel Configurações): status e troca (o secret nunca é devolvido)
 	app.get("/settings/api-key", (req, res) => res.json(apiKeyStatus()));
 	app.post("/settings/api-key", sameOriginJson, express.json({ limit: "2kb" }), async (req, res) => {
@@ -162,7 +231,7 @@ export function registerRoutes(app) {
 		const asset = req.query.chart ? String(req.query.chart).toUpperCase() : null;
 		const interval = String(req.query.interval || "");
 		const chart = asset && /^[A-Z0-9]{1,20}$/.test(asset) && CHART_INTERVALS.has(interval) ? { asset, interval } : null;
-		openLiveStream(res, chart);
+		openLiveStream(res, chart, currentAccount());
 	});
 
 	// Ordens executadas (agrupadas a partir dos trades)

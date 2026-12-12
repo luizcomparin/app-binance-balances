@@ -4,12 +4,13 @@
 import { getAllMyTrades } from "../binance/account.js";
 import { getAllPrices, getSymbolInfo } from "../binance/market.js";
 import { cached, mapLimit } from "../lib/cache.js";
+import { accountKey } from "../lib/accountScope.js";
 import { loadRatesForTrades, PNL_QUOTES, rateToUSDTAt } from "./tradeHistory.js";
 
 const CACHE_MS = 30 * 1000;
 
 export function buildAssetTrades(asset) {
-	return cached(`assetTrades:${asset}`, CACHE_MS, () => computeAssetTrades(asset));
+	return cached(accountKey(`assetTrades:${asset}`), CACHE_MS, () => computeAssetTrades(asset));
 }
 
 async function computeAssetTrades(asset) {

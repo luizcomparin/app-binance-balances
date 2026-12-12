@@ -1,6 +1,6 @@
 # Plano: negociação Spot pelo app (criar e cancelar ordens reais)
 
-> **Situação (dezembro de 2026):** só planejado. Nada foi implementado. Os fatos da API abaixo foram levantados em 10/12/2026 e devem ser **conferidos de novo na documentação da Binance** antes de cada fase, porque endpoints e regras de chave mudam.
+> **Situação (dezembro de 2026):** N0 a N6 concluídas e unidas na `main` em 12/12/2026; falta a N7 (extras, opcional). N0 concluída em 10/12/2026 (ver [Fatos confirmados na N0](#fatos-confirmados-na-n0-10122026)). Os fatos da API devem ser **conferidos de novo na documentação da Binance** antes de cada fase, porque endpoints e regras de chave mudam.
 
 Plano de tirar o app do modo "somente leitura" e permitir criar e cancelar ordens **Spot** reais pela API da Binance, com segurança como prioridade. Plano irmão: [subcontas.md](subcontas.md) (conta de Acumulação + subconta de Trade), que define **em qual conta** as ordens vão ser feitas.
 
@@ -12,6 +12,19 @@ Plano de tirar o app do modo "somente leitura" e permitir criar e cancelar orden
 | Boleta de compra e venda | **Flutuante, fixa na margem inferior da tela** (`position: sticky; bottom: 0`) | Ver [Boleta](#boleta-de-compra-e-venda-flutuante) |
 | *User data stream* | Entra no plano, como bônus da liberação de escrita | Ver [Bônus](#bônus-user-data-stream) |
 | Em qual conta negociar | Na **subconta de Trade**. A conta principal (atual) fica como **Acumulação** | Ver [subcontas.md](subcontas.md) e [Ordem recomendada](#ordem-recomendada-entre-este-plano-e-o-de-subcontas) |
+
+## Fatos confirmados na N0 (10/12/2026)
+
+Estes fatos mudam partes do levantamento original, que fica abaixo como histórico:
+
+- **Chaves HMAC estão descontinuadas** ("HMAC keys are deprecated"). A Binance recomenda chaves **Ed25519**, geradas por você (você envia a chave pública e guarda a privada). Pela FAQ de chaves, uma chave **gerada por você (Ed25519 ou RSA)** é a alternativa à restrição de IP para ter permissões além de leitura. Já a chave HMAC sem IP restrito fica **só leitura**. Isso resolve o problema do IP dinâmico. Mesmo assim, IP restrito continua recomendado quando for possível.
+  - **Consequência:** a chave de negociação usa **Ed25519** (o `crypto` do Node assina sem dependência nova). HMAC continua aceito.
+- **Resultado desconhecido:** em **HTTP 5xx** a Binance manda não tratar como falha ("the execution status is UNKNOWN and could have been a success"). Em **timeout** ela responde `-1007` ("Send status unknown; execution status unknown"). Nos dois casos, a ordem tem de ser **consultada** antes de qualquer nova tentativa.
+- **Limites de ordens:** contados **por conta**, compartilhados entre todas as chaves da conta. O peso é contado **por IP**. Os números vêm do `exchangeInfo` (`rateLimits`) e de `GET /api/v3/rateLimit/order`. Os exemplos da documentação mostram 50 ordens a cada 10 s e 160.000 por dia. Os cabeçalhos são `X-MBX-ORDER-COUNT-<n><S|M|H|D>` (só nas respostas de sucesso).
+- **Ordem de teste:** `POST /api/v3/order/test` confirmado. Com `computeCommissionRates=true`, a resposta traz as taxas da ordem. Peso e lista exata de validações não confirmados (a página corta antes dessa seção).
+- ***User data stream*:** os métodos com *listenKey* (`POST/PUT/DELETE /api/v3/userDataStream`) foram anunciados como **indisponíveis a partir de 20/02/2026**. O caminho atual é a **WebSocket API** (`wss://ws-api.binance.com:443/ws-api/v3`) com `userDataStream.subscribe.signature`, que funciona com qualquer tipo de chave, ou `userDataStream.subscribe` após `session.logon`, que só aceita Ed25519.
+- **Testnet:** REST em `https://testnet.binance.vision/api`, WebSocket API em `wss://ws-api.testnet.binance.vision/ws-api/v3`. A chave é criada com login pelo GitHub e pode ser HMAC, RSA ou Ed25519. Por padrão ela não negocia: é preciso ligar o trading no API Management da testnet.
+- **Pré-requisitos da Binance para criar chave:** 2FA ativo, depósito na conta Spot e identidade verificada.
 
 ## Ponto de partida (dezembro de 2026)
 
@@ -100,14 +113,15 @@ Rotas novas (nomes a definir), por exemplo `POST /orders`, `POST /orders/test` e
 
 - **`sameOriginJson`** (já existe): bloqueia requisições de outros sites abertas no navegador (CSRF).
 - **Checagem do cabeçalho `Host`:** só `localhost:<PORT>` e `127.0.0.1:<PORT>`. Protege contra *DNS rebinding*, um ataque em que um site faz o próprio domínio apontar para `127.0.0.1`.
-- **Token de sessão:** gerado aleatoriamente a cada vez que o server sobe, entregue à página e exigido num cabeçalho próprio (ex.: `X-App-Token`). Fecha a brecha que o `sameOriginJson` deixa aberta: requisições **sem** `Origin`, como as de outros programas locais e do curl.
+- **Token de sessão:** gerado aleatoriamente a cada vez que o server sobe, entregue à página e exigido num cabeçalho próprio (`X-App-Token`). Outro site não consegue ler o token, porque o CORS bloqueia a resposta. Com isso, uma requisição forjada por um site não passa nem se o navegador deixar de mandar o `Origin`.
+  - **Limite honesto:** um programa malicioso rodando no próprio computador consegue pedir o token, assim como consegue ler o `.env`. Contra isso, a defesa é a própria chave: sem saque e, de preferência, com IP restrito.
 - **Lista fechada de endpoints:** o cliente de escrita só aceita os caminhos de ordem Spot do plano. Qualquer outro caminho (`/sapi/*/withdraw`, transferências, margem, futuros) é recusado no próprio código, mesmo que alguém tente chamá-lo.
 - **Validação de entrada** igual à das rotas atuais: `symbol` existente no `exchangeInfo`, `side`/`type` num conjunto fechado, números positivos e finitos.
 
 ### 4. Guarda do modo de negociação no server
 
 - O estado "negociável" vive **no server**, não só na página. Com o modo desligado, as rotas de escrita respondem **403** antes de qualquer chamada à Binance. Esconder a boleta não basta.
-- Proposta: o server sempre **sobe em "somente leitura"**, e ativar o modo é um gesto consciente a cada sessão. A decidir na implementação se a página pode lembrar a escolha.
+- **Decidido:** o server sempre **sobe em "Somente leitura"**, e ativar o modo é um gesto consciente a cada sessão. Nem o server nem a página lembram a escolha.
 
 ### 5. Idempotência e reenvio
 
@@ -174,19 +188,20 @@ Ganhos:
 - a ordem executada aparece na hora na tabela, no gráfico e no P&L, o que é importante com a boleta;
 - gasta menos peso da API.
 
-A conferir antes de implementar: a Binance anunciou a migração do modelo antigo (*listenKey* via `POST /api/v3/userDataStream`) para a assinatura pela **WebSocket API** (`userDataStream.subscribe`). Checar qual é o caminho vigente. A conexão continua passando por `createStreamClient` (`server/stream/streamClient.js`), como os streams públicos.
+Confirmado na N0: o modelo antigo (*listenKey* via `POST /api/v3/userDataStream`) foi retirado em 20/02/2026. O caminho é a **WebSocket API**, com `userDataStream.subscribe.signature`. A conexão continua passando por `createStreamClient` (`server/stream/streamClient.js`), como os streams públicos.
 
 ## Fases propostas
 
 | Fase | Conteúdo | Ambiente |
 |---|---|---|
-| **N0** | Revisar este plano com os fatos atualizados da API e decidir as pendências | — |
-| **N1** | Infraestrutura no server: `signedRequest(method, …)` em `client.js` (reaproveitando assinatura, peso e relógio), lista fechada de endpoints, `BASE_URL` configurável (testnet), estado do modo de negociação, token de sessão, checagem de `Host`, leitura dos cabeçalhos de contagem de ordens. Testes das funções puras | Testnet |
-| **N2** | Boleta sticky + interruptor + validação pelos filtros (funções puras com testes) + `POST /api/v3/order/test`. Ainda **sem envio real** | Testnet |
-| **N3** | Envio de ordens Limite, Mercado, Stop-limite e Limite-maker, com confirmação, idempotência e erros traduzidos | Testnet |
-| **N4** | Cancelar ordens (uma e todas do par) nas tabelas | Testnet |
-| **N5** | *User data stream* substituindo o *polling* da conta | Testnet → real |
-| **N6** | Produção: chave da **subconta de Trade** com IP restrito. Pré-requisito: o mínimo do [plano de subcontas](subcontas.md) | Real |
+| **N0** ✅ | Revisar este plano com os fatos atualizados da API e decidir as pendências (10/12/2026) | — |
+| **N1** ✅ | Infraestrutura no server: lista fechada de endpoints, ambiente configurável (testnet), estado do modo de negociação, token de sessão, checagem de `Host`, leitura dos cabeçalhos de contagem de ordens. Testes das funções puras (10/12/2026). **Mudança em relação ao plano:** em vez de um `signedRequest` em `binance/client.js`, um cliente **separado** (`server/trading/client.js`), para o cliente da conta principal continuar só GET e a escrita ter uma porta só. Assinatura Ed25519/RSA além de HMAC | Testnet |
+| **N2** ✅ | Boleta sticky + interruptor + validação pelos filtros (funções puras com testes) + `POST /api/v3/order/test`. Ainda **sem envio real** (10/12/2026). Interface verificada em navegador com o server real (modo Somente leitura) e com `/trading/*` simulado (boleta). Falta o teste contra a testnet de verdade, que depende de a pessoa criar a chave. Clicar no gráfico para preencher o preço ficou para a N7 | Testnet |
+| **N3** ✅ | Envio de ordens Limite, Mercado, Stop-limite e Limite-maker, com confirmação, idempotência e erros traduzidos (11/12/2026). Verificado na testnet pela rota e pela interface: limite aberta, mercado executada, só-maker recusada, ID duplicado recusado. **Não verificado:** a consulta depois de um resultado desconhecido (5xx/timeout), porque não dá para provocar na testnet. **Extra:** o aviso "executa na hora" passou a usar as melhores ofertas do livro (`bookTicker`), em vez do último preço | Testnet |
+| **N4** ✅ | Cancelar ordens (uma e todas do par), com lista própria das ordens abertas da conta de negociação na boleta (11/12/2026). **Junto, endurecimento pedido pela pessoa** ("se algo sair do padrão, é melhor dar erro"): revalidação no server, limite por ordem (`TRADING_MAX_ORDER_USDT`), uma escrita por vez, resposta conferida, trava após resultado desconhecido, cancelamento conferido. Cliente e serviço passaram a receber as dependências e ganharam testes contra uma Binance falsa. Verificado na testnet pela rota e pela interface | Testnet |
+| **N5** ✅ | *User data stream* da **conta de negociação** pela WebSocket API (11/12/2026). Formato confirmado numa sonda na testnet. Eventos repassados à página por SSE; **só disparam releituras**. Indicador "conta ao vivo" e atividade na boleta. **Mudança em relação ao plano:** a conta principal (Acumulação) **continua com o *polling***, porque a chave dela é só leitura e ela não negocia; o *stream* é da conta que negocia (testnet agora, subconta de Trade na N6). Verificado na testnet: ordem criada, executada e cancelada por fora da página aparecem sozinhas | Testnet |
+| **N6** ✅ | Produção na **subconta de Trade** (11/12/2026). **Decisões da pessoa:** liberar **só pela boleta**, porque a chave de negociação já é separada e a visão completa da Trade (P&L, histórico) fica no [plano de subcontas](subcontas.md); subconta com **e-mail virtual**. **Feito:** `TRADING_ENV=real`, limite por ordem obrigatório, conferência das permissões da chave (só leitura + trading Spot; qualquer outra = recusa) e de que a conta não é a principal (`uid`), ao ligar o modo e antes de cada ordem; selo e interruptor vermelhos. Subconta e chave criadas pela pessoa, e os 4 pontos não documentados confirmados ao vivo (ver [negociacao.md](../funcionalidades/negociacao.md#conta-real-subconta-de-trade)). A conta real usa grupos de negociação, o que levou à regra de `permissionSets`. Verificado na conta real: modo liga, boleta, tempo real "ao vivo"; ordem de teste recusada pelo app por saldo zero. Primeiras ordens reais criadas e canceladas pela pessoa, inclusive com "Cancelar todas". **Falta conferir:** P&L e preço médio da Trade depois da primeira compra executada | Real |
+| Revisão | 9 rodadas de revisão de código da branch inteira (11–12/12/2026), com ~50 correções e testes (550 no total). As últimas rodadas acharam casos cada vez mais raros. A última rodada de correções foi conferida só pelo diff, sem nova revisão completa (decisão da pessoa, pelo custo) |
 | **N7** | Extras: OCO/OTOCO, `cancelReplace` (arrastar ordem no gráfico), `amend/keepPriority`, log local | Real |
 
 Cada fase entra com docs atualizados no mesmo commit (regra 9 do AGENTS.md). Na fase que criar a funcionalidade, este plano vira o doc `docs/funcionalidades/negociacao.md` e ganha linha na tabela do AGENTS.md.
@@ -203,12 +218,12 @@ Cada fase entra com docs atualizados no mesmo commit (regra 9 do AGENTS.md). Na 
 
 ## Pendências a confirmar antes de implementar
 
-- [ ] Chaves Ed25519/RSA geradas por você podem negociar sem IP restrito? (Hoje: só HMAC confirmado, e exige IP restrito.)
-- [ ] O que `POST /api/v3/order/test` valida (filtros, saldo, cálculo de taxa com `computeCommissionRates`?).
-- [ ] Caminhos e parâmetros atuais de OTO, OTOCO e OPOCO, e o caminho do OCO descontinuado.
-- [ ] Limites de ordens Spot na seção "Rate limits" da API (10 s / dia) e nomes dos cabeçalhos de contagem.
-- [ ] Caminho vigente do *user data stream* (WebSocket API × *listenKey*).
-- [ ] Lembrar ou não o modo "Negociável" entre sessões.
+- [x] Chaves Ed25519/RSA geradas por você podem negociar sem IP restrito? **Sim, pela FAQ** (inferido do texto: a chave gerada por você é a alternativa à restrição de IP). Confirmar na prática ao criar a chave real (N6).
+- [ ] O que `POST /api/v3/order/test` valida (filtros? saldo?) e o peso dele. A página da documentação corta antes da seção. Verificar na testnet (N2).
+- [ ] Caminhos e parâmetros atuais de OTO, OTOCO e OPOCO, e o caminho do OCO descontinuado (só para a N7).
+- [x] Limites e cabeçalhos de contagem: ver [Fatos confirmados na N0](#fatos-confirmados-na-n0-10122026).
+- [x] Caminho vigente do *user data stream*: WebSocket API (`userDataStream.subscribe.signature`). O *listenKey* foi retirado.
+- [x] Lembrar ou não o modo "Negociável" entre sessões: **não**. O server sempre sobe em "Somente leitura" (decisão da pessoa: desativado por padrão).
 
 ## Fontes (consultadas em 10/12/2026)
 

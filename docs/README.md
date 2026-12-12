@@ -77,6 +77,8 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [funcionalidades/configuracoes.md](funcionalidades/configuracoes.md): modal Configurações (chaves Binance e Coinalyze).
 - [funcionalidades/abas-e-navegacao.md](funcionalidades/abas-e-navegacao.md): abas, URL `/site/<slug>`, Voltar/Avançar.
 - [funcionalidades/tempo-real.md](funcionalidades/tempo-real.md): tempo real (SSE `/live` + streams da Binance), interruptor "Ao vivo".
+- [funcionalidades/contas.md](funcionalidades/contas.md): conta exibida (Acumulação | Trade), escopo de conta por requisição.
+- [funcionalidades/negociacao.md](funcionalidades/negociacao.md): negociação Spot (desligada por padrão; chave separada, testnet), modo Negociável e boleta.
 
 **Gráfico de preço**
 - [grafico-de-preco/README.md](funcionalidades/grafico-de-preco/README.md): visão do módulo, `view`, `render()`, mapa de arquivos.
@@ -136,6 +138,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `server/services/fearGreed.js` | [fear-and-greed](funcionalidades/grafico-de-preco/fear-and-greed.md) |
 | `server/services/miningCost.js` | [custo-de-mineracao](funcionalidades/grafico-de-preco/custo-de-mineracao.md) |
 | `server/services/apiKeySettings.js`, `coinalyzeKeySettings.js` | [configuracoes](funcionalidades/configuracoes.md) |
+| `server/trading/*` (signing, guards, settings, errors, requester, client, service, middleware, state), `server/services/trading.js` | [negociacao](funcionalidades/negociacao.md) |
 | `public/index.html`, `index.js`, `index.css` | [frontend](arquitetura/frontend.md) |
 | `public/api/binance.js` | [api](referencia/api.md), [frontend](arquitetura/frontend.md) |
 | `public/core/state.js`, `events.js` | [eventos-e-estado](referencia/eventos-e-estado.md) |
@@ -153,4 +156,6 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `public/components/executed/*` | [ordens-executadas](funcionalidades/ordens-executadas.md) |
 | `public/components/simulation/*` | [simulacao-de-valorizacao](funcionalidades/simulacao-de-valorizacao.md) |
 | `public/components/settings/*` | [configuracoes](funcionalidades/configuracoes.md) |
+| `public/core/trading.js`, `public/components/order-ticket/*` | [negociacao](funcionalidades/negociacao.md) |
+| `server/lib/accountScope.js`, `server/lib/accountCredentials.js`, `public/core/viewAccount.js` | [contas](funcionalidades/contas.md) |
 | `public/components/price-chart/**` | [grafico-de-preco/README](funcionalidades/grafico-de-preco/README.md) (com o mapa arquivo → subdoc) |

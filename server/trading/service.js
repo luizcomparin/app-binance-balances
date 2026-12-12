@@ -1,0 +1,546 @@
+// Regras de negócio da negociação, com as dependências recebidas (request, contexto, estado): testável
+// sem rede e sem .env. A instância usada pelo app é montada em services/trading.js.
+// Tudo o que mexe com dinheiro está coberto por test/server/tradingService.test.js. Princípio: se algo sair do
+// esperado, ERRO (nunca seguir em silêncio):
+//   - modo "Negociável" desligado → nada passa;
+//   - uma operação de escrita por vez (outra simultânea = erro 409);
+//   - a ordem é REVALIDADA no server com os filtros do par, o preço, o livro, o saldo e o limite por ordem
+//     (TRADING_MAX_ORDER_USDT); valor fora do passo do par é recusado, nunca arredondado em silêncio;
+//   - a resposta da Binance tem de conferir com o que foi enviado (par, lado, tipo, id, quantidade, preço);
+//   - nunca reenvia: resultado desconhecido → consulta pelo clientOrderId; sem confirmação, TRAVA novas ordens
+//     até a ordem ser esclarecida (consulta seguinte que a encontre, ou que confirme que não existe);
+//   - cancelamento confere o status CANCELED de cada ordem;
+//   - CONTA REAL: ao ligar o modo e antes de cada ordem, confere as permissões da chave (só leitura + trading
+//     Spot; saque, transferências, margem, futuros etc. = recusa) e que a conta NÃO é a principal (uid diferente).
+import { TradingError } from "./errors.js";
+import { canTradeSymbol, checkTradingAccount, checkTradingKeyRestrictions, normalizeOrderInput } from "./guards.js";
+import { parseFilters, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
+
+const QUOTE = "USDT";
+const ORDER_ID = /^\d{1,20}$/;
+const SYMBOL = /^[A-Z0-9]{2,20}$/;
+const EXCHANGE_INFO_TTL_MS = 10 * 60 * 1000;
+const REAL_CHECK_TTL_MS = 60 * 1000; // conferência da chave/conta real reaproveitada por 1 min entre ordens
+
+const hintOf = (key) => (key ? `…${key.slice(-4)}` : null);
+// resposta de LISTA de ordens (OCO etc.): tem listOrderStatus. Ordem comum também traz orderListId (-1), então
+// orderListId NÃO serve para distinguir
+const isListResponse = (o) => o?.listOrderStatus != null;
+const positive = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
+
+export function createTradingService({
+	request,
+	lastOrderCounts = () => ({}),
+	getContext,
+	isEnabled,
+	setEnabled,
+	cache = (key, ttl, fn) => fn(),
+	sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+	now = () => Date.now(),
+	getMainAccountUid = async () => {
+		throw new Error("conta principal não informada");
+	},
+	reconcileTries = 3,
+	reconcileWaitMs = 1000,
+	unresolvedGraceMs = 10000, // "não existe" só vale depois desse tempo (a Binance pode demorar a registrar)
+}) {
+	let busy = false;
+	// ordem com resultado desconhecido: { symbol, clientOrderId, params (o que foi enviado), at, reason, needsAck }
+	// needsAck = só sai com a confirmação explícita da pessoa (acknowledgeUnresolved), nunca sozinha
+	let unresolved = null;
+
+	// ---- status e modo ----
+
+	function status() {
+		const ctx = getContext();
+		return {
+			env: ctx.env,
+			configured: ctx.configured,
+			keyType: ctx.keyType,
+			keyHint: hintOf(ctx.apiKey),
+			enabled: isEnabled(),
+			maxOrderUsdt: ctx.maxOrderUsdt ?? null,
+			unresolved: unresolved && {
+				symbol: unresolved.symbol,
+				clientOrderId: unresolved.clientOrderId,
+				reason: unresolved.reason,
+				needsAck: unresolved.needsAck,
+			},
+			error: ctx.error ?? ctx.tradingError ?? null, // qualquer um impede negociar
+		};
+	}
+
+	// cada pedido de troca de modo ganha um número; um "ligar" que terminou as conferências depois de outro pedido
+	// (ex.: um "desligar" no meio) não liga: o último pedido vale
+	let modeRequest = 0;
+	// número do pedido mais recente que "bloqueia" ligar: um desligar, ou um ligar que FALHOU nas conferências.
+	// Um "ligar" só vale se nenhum desses veio depois dele (dois "ligar" bem-sucedidos no meio não se anulam)
+	let lastBlockingRequest = 0;
+
+	async function setMode(body) {
+		if (typeof body?.enabled !== "boolean") throw new TradingError("Informe enabled: true ou false.");
+		const mine = ++modeRequest;
+		if (!body.enabled) {
+			lastBlockingRequest = mine;
+			setEnabled(false);
+			return status();
+		}
+		try {
+			const account = await request("GET", "/api/v3/account", { omitZeroBalances: true });
+			if (account?.canTrade !== true) {
+				throw new TradingError("Esta chave não pode negociar: ligue a permissão de trading Spot no gerenciamento de API.", { status: 409 });
+			}
+			if (getContext().env === "real") await checkRealAccount(account);
+		} catch (err) {
+			lastBlockingRequest = Math.max(lastBlockingRequest, mine);
+			// a conferência falhou: se o modo já estava ligado (outra aba), ele DESLIGA (a chave/conta não passou agora)
+			if (isEnabled()) {
+				setEnabled(false);
+				err.message = `${err.message} O modo Negociável foi desligado.`;
+			}
+			throw err;
+		}
+		if (lastBlockingRequest > mine) {
+			throw new TradingError("O modo foi alterado enquanto a chave era conferida: nada foi ligado. Tente de novo.", { status: 409 });
+		}
+		setEnabled(true);
+		return status();
+	}
+
+	// Conta real: permissões da chave + conta diferente da principal. Qualquer problema (ou falha ao conferir) = erro.
+	async function checkRealAccount(account) {
+		const [restrictions, mainUid] = await Promise.all([
+			request("GET", "/sapi/v1/account/apiRestrictions"),
+			getMainAccountUid().catch((err) => {
+				throw new TradingError(`Não foi possível ler a conta principal para conferir a conta de negociação: ${err.message}`, { status: 409 });
+			}),
+		]);
+		const problems = [...checkTradingKeyRestrictions(restrictions), ...checkTradingAccount(account, mainUid)];
+		if (problems.length) throw new TradingError(`Negociação na conta real recusada: ${problems.join("; ")}.`, { status: 409 });
+	}
+
+	function requireEnabled() {
+		if (!isEnabled()) {
+			throw new TradingError("O app está em \"Somente leitura\". Ligue o modo Negociável no topo para continuar.", { status: 403 });
+		}
+	}
+
+	async function exclusive(fn) {
+		if (busy) throw new TradingError("Outra operação de negociação está em andamento: aguarde a resposta dela.", { status: 409 });
+		busy = true;
+		try {
+			return await fn();
+		} finally {
+			busy = false;
+		}
+	}
+
+	// ---- dados do par, do mercado e da conta (cada um conferido: dado estranho = erro) ----
+
+	function symbolOf(asset) {
+		const a = String(asset ?? "").toUpperCase();
+		if (!/^[A-Z0-9]{1,20}$/.test(a)) throw new TradingError("Moeda inválida.");
+		return `${a}${QUOTE}`;
+	}
+
+	function assetOfSymbol(symbol) {
+		if (!SYMBOL.test(symbol) || !symbol.endsWith(QUOTE) || symbol.length <= QUOTE.length) {
+			throw new TradingError(`Só pares em ${QUOTE} são aceitos.`);
+		}
+		return symbol.slice(0, -QUOTE.length);
+	}
+
+	async function symbolInfo(symbol) {
+		const { env } = getContext();
+		const info = await cache(`trading:${env}:exchangeInfo:${symbol}`, EXCHANGE_INFO_TTL_MS, () =>
+			request("GET", "/api/v3/exchangeInfo", { symbol }, { signed: false })
+		).catch((err) => {
+			if (err.binanceCode === "-1121") throw new TradingError(`O par ${symbol} não existe no ambiente ${env}.`, { status: 404 });
+			throw err;
+		});
+		const sym = info?.symbols?.[0];
+		if (!sym || sym.symbol !== symbol) throw new TradingError(`O par ${symbol} não existe no ambiente ${env}.`, { status: 404 });
+		if (sym.quoteAsset !== QUOTE) throw new TradingError(`O par ${symbol} não é cotado em ${QUOTE}.`);
+		if (!Array.isArray(sym.filters)) throw new TradingError(`Resposta inválida da Binance para os filtros de ${symbol}.`, { status: 502 });
+		return sym;
+	}
+
+	async function marketOf(symbol) {
+		const [ticker, book] = await Promise.all([
+			request("GET", "/api/v3/ticker/price", { symbol }, { signed: false }),
+			request("GET", "/api/v3/ticker/bookTicker", { symbol }, { signed: false }),
+		]);
+		if (!positive(ticker?.price)) throw new TradingError(`Preço inválido recebido da Binance para ${symbol}.`, { status: 502 });
+		return {
+			price: Number(ticker.price),
+			bestBid: positive(book?.bidPrice) ? Number(book.bidPrice) : null,
+			bestAsk: positive(book?.askPrice) ? Number(book.askPrice) : null,
+		};
+	}
+
+	async function accountOf() {
+		const account = await request("GET", "/api/v3/account", { omitZeroBalances: true });
+		if (!Array.isArray(account?.balances)) throw new TradingError("Resposta inválida da Binance para os saldos da conta.", { status: 502 });
+		const balanceOf = (a) => {
+			const b = account.balances.find((x) => x.asset === a);
+			const free = Number(b?.free ?? 0);
+			const locked = Number(b?.locked ?? 0);
+			if (!Number.isFinite(free) || !Number.isFinite(locked)) throw new TradingError(`Saldo inválido recebido da Binance para ${a}.`, { status: 502 });
+			return { free, locked };
+		};
+		return { canTrade: account.canTrade === true, balanceOf, raw: account };
+	}
+
+	// A conta pode negociar o par (grupos de negociação)? Dado ausente ou malformado = erro
+	function symbolAllowed(account, sym) {
+		try {
+			return canTradeSymbol(account?.permissions, sym.permissionSets);
+		} catch (err) {
+			throw new TradingError(`Não foi possível conferir a permissão para ${sym.symbol}: ${err.message}.`, { status: 502 });
+		}
+	}
+
+	// ---- boleta ----
+
+	async function ticket(asset) {
+		requireEnabled();
+		const { env, maxOrderUsdt } = getContext();
+		const symbol = symbolOf(asset);
+		const sym = await symbolInfo(symbol);
+		const [market, account] = await Promise.all([marketOf(symbol), accountOf()]);
+		return {
+			env,
+			symbol,
+			status: sym.status,
+			baseAsset: sym.baseAsset,
+			quoteAsset: sym.quoteAsset,
+			orderTypes: sym.orderTypes,
+			filters: sym.filters,
+			...market,
+			canTrade: account.canTrade,
+			symbolAllowed: symbolAllowed(account.raw, sym),
+			maxOrderUsdt: maxOrderUsdt ?? null,
+			balances: { [sym.baseAsset]: account.balanceOf(sym.baseAsset), [sym.quoteAsset]: account.balanceOf(sym.quoteAsset) },
+		};
+	}
+
+	// ---- validação no server (a mesma da boleta, com dados buscados aqui) ----
+
+	async function validateOnServer(params) {
+		assetOfSymbol(params.symbol);
+		const sym = await symbolInfo(params.symbol);
+		if (sym.status !== "TRADING") throw new TradingError(`O par ${params.symbol} não está negociando agora (status ${sym.status}).`, { status: 409 });
+		if (Array.isArray(sym.orderTypes) && !sym.orderTypes.includes(params.type)) {
+			throw new TradingError(`O par ${params.symbol} não aceita ordens do tipo ${params.type}.`);
+		}
+		const [market, account] = await Promise.all([marketOf(params.symbol), accountOf()]);
+		if (!account.canTrade) throw new TradingError("A conta de negociação não pode negociar agora (canTrade = false).", { status: 409 });
+		if (!symbolAllowed(account.raw, sym)) {
+			throw new TradingError(`A conta de negociação não tem permissão para negociar ${params.symbol}.`, { status: 409 });
+		}
+		// conta real: a chave pode ter ganhado uma permissão no site depois de o modo ser ligado
+		if (getContext().env === "real") await cache(`trading:real:check`, REAL_CHECK_TTL_MS, () => checkRealAccount(account.raw));
+		const { maxOrderUsdt } = getContext();
+		if (!positive(maxOrderUsdt)) throw new TradingError("Limite por ordem (TRADING_MAX_ORDER_USDT) não configurado.", { status: 409 });
+
+		const input = {
+			side: params.side,
+			type: params.type,
+			price: params.price ?? null,
+			stopPrice: params.stopPrice ?? null,
+			quantity: params.quantity ?? null,
+			quoteQty: params.quoteOrderQty ?? null,
+		};
+		const r = validateOrder(input, parseFilters(sym.filters), {
+			refPrice: market.price,
+			bestBid: market.bestBid,
+			bestAsk: market.bestAsk,
+			baseFree: account.balanceOf(sym.baseAsset).free,
+			quoteFree: account.balanceOf(sym.quoteAsset).free,
+			maxNotional: maxOrderUsdt,
+		});
+		if (r.errors.length) throw new TradingError(r.errors.join(" "));
+		// o arredondamento ao passo do par tem de ser neutro: se mudou algo, o valor estava fora do passo
+		for (const field of ["price", "stopPrice", "quantity", "quoteOrderQty"]) {
+			if (params[field] != null && Number(r.order?.[field]) !== Number(params[field])) {
+				throw new TradingError(`Valor fora do passo do par em "${field}" (${params[field]}): atualize a boleta e tente de novo.`);
+			}
+		}
+		return r;
+	}
+
+	// ---- ordens ----
+
+	async function testOrder(body) {
+		requireEnabled();
+		const { params, error } = normalizeOrderInput(body);
+		if (error) throw new TradingError(error);
+		await validateOnServer(params);
+		requireEnabled(); // o modo pode ter sido desligado durante a validação
+		const commission = await request("POST", "/api/v3/order/test", { ...params, computeCommissionRates: true });
+		return { ok: true, env: getContext().env, order: params, commission, orderCounts: lastOrderCounts() };
+	}
+
+	// O que a Binance devolveu tem de ser a ordem que mandamos
+	function orderMismatches(o, params) {
+		if (!o || typeof o !== "object") return ["resposta vazia"];
+		const problems = [];
+		if (o.symbol !== params.symbol) problems.push("par");
+		if (o.clientOrderId !== params.newClientOrderId) problems.push("identificador");
+		if (o.side !== params.side) problems.push("lado");
+		if (o.type !== params.type) problems.push("tipo");
+		if (!ORDER_ID.test(String(o.orderId ?? ""))) problems.push("orderId");
+		if (params.quantity != null && Number(o.origQty) !== Number(params.quantity)) problems.push("quantidade");
+		if (params.price != null && Number(o.price) !== Number(params.price)) problems.push("preço");
+		if (params.stopPrice != null && Number(o.stopPrice) !== Number(params.stopPrice)) problems.push("disparo");
+		return problems;
+	}
+
+	function lock(params, reason, { needsAck }) {
+		unresolved = { symbol: params.symbol, clientOrderId: params.newClientOrderId, params, at: now(), reason, needsAck };
+	}
+
+	// Procura a ordem pelo clientOrderId: { found: ordem } | { missing: true } (-2013) | { failed: erro }
+	async function lookup(symbol, clientOrderId) {
+		try {
+			return { found: await request("GET", "/api/v3/order", { symbol, origClientOrderId: clientOrderId }) };
+		} catch (err) {
+			return err.binanceCode === "-2013" ? { missing: true } : { failed: err };
+		}
+	}
+
+	/**
+	 * Tenta esclarecer a ordem travada sozinho. Só libera quando há CERTEZA: a ordem encontrada é exatamente a
+	 * enviada, ou a Binance confirma (passado o prazo) que ela não existe. Ordem encontrada que não confere passa a
+	 * exigir a confirmação da pessoa. Devolve true se não há mais trava.
+	 */
+	async function resolveUnresolved() {
+		if (!unresolved) return true;
+		if (unresolved.needsAck) return false;
+		const snapshot = unresolved;
+		const { symbol, clientOrderId, params, at } = snapshot;
+		const r = await lookup(symbol, clientOrderId);
+		// durante a consulta a trava pode ter mudado ("Já conferi", ou outra ordem travou): a conclusão desta consulta
+		// só vale para a trava que ela consultou
+		if (unresolved !== snapshot) return !unresolved;
+		if (r.found) {
+			const problems = orderMismatches(r.found, params);
+			if (!problems.length) unresolved = null; // é a ordem enviada: aparece nas ordens/histórico
+			else unresolved = { ...unresolved, needsAck: true, reason: `a ordem existe, mas não confere (${problems.join(", ")})` };
+		} else if (r.missing && now() - at >= unresolvedGraceMs) unresolved = null; // confirmado que não existe
+		return !unresolved;
+	}
+
+	/** A pessoa conferiu a ordem travada (na Binance/na lista) e libera novas ordens. Só para a ordem travada atual. */
+	function acknowledgeUnresolved(body) {
+		requireEnabled();
+		if (!unresolved) throw new TradingError("Não há ordem travada para liberar.", { status: 409 });
+		if (String(body?.clientOrderId ?? "") !== unresolved.clientOrderId) {
+			throw new TradingError("Identificador diferente da ordem travada: recarregue a lista e confira de novo.", { status: 409 });
+		}
+		unresolved = null;
+		return status();
+	}
+
+	async function placeOrder(body) {
+		requireEnabled();
+		return exclusive(async () => {
+			if (!(await resolveUnresolved())) {
+				throw new TradingError(
+					unresolved.needsAck
+						? `Há uma ordem travada (${unresolved.clientOrderId}: ${unresolved.reason}). Confira-a e clique em "Já conferi" no aviso da boleta antes de enviar outra.`
+						: `Há uma ordem com resultado desconhecido (${unresolved.clientOrderId}). Confira as ordens abertas (↻ na lista) antes de enviar outra.`,
+					{ status: 409, clientOrderId: unresolved.clientOrderId }
+				);
+			}
+			if (body?.clientOrderId == null) throw new TradingError("Falta o identificador da ordem (clientOrderId).");
+			const { params, error } = normalizeOrderInput(body);
+			if (error) throw new TradingError(error);
+			await validateOnServer(params);
+
+			const { env } = getContext();
+			const id = params.newClientOrderId;
+			let order;
+			let reconciled = false;
+			try {
+				requireEnabled(); // o modo pode ter sido desligado durante a validação (várias consultas): aí nada sai
+				order = await request("POST", "/api/v3/order", params);
+			} catch (err) {
+				if (err.kind !== "unknown") throw err;
+				// resultado desconhecido: consulta (nunca reenvia)
+				for (let i = 0; i < reconcileTries && !order; i++) {
+					await sleep(reconcileWaitMs);
+					const r = await lookup(params.symbol, id);
+					if (r.found) order = r.found;
+					else if (r.failed) break;
+				}
+				if (!order) {
+					lock(params, "sem confirmação da Binance", { needsAck: false });
+					throw new TradingError(
+						"A Binance não confirmou a ordem e ela não apareceu na consulta: talvez não tenha sido criada. Novas ordens ficam travadas até ela ser conferida (↻ na lista de ordens abertas).",
+						{ status: 502, kind: "unknown", clientOrderId: id }
+					);
+				}
+				reconciled = true;
+			}
+			const problems = orderMismatches(order, params);
+			if (problems.length) {
+				lock(params, `resposta não confere (${problems.join(", ")})`, { needsAck: true });
+				throw new TradingError(
+					`A resposta da Binance não confere com a ordem enviada (${problems.join(", ")}). Novas ordens ficam travadas até você conferir a ordem e clicar em "Já conferi" no aviso da boleta.`,
+					{ status: 502, kind: "unknown", clientOrderId: id }
+				);
+			}
+			return { ok: true, env, order, reconciled, orderCounts: lastOrderCounts() };
+		});
+	}
+
+	// ---- ordens abertas e cancelamento ----
+
+	function toOpenOrder(o) {
+		return {
+			orderId: String(o.orderId),
+			clientOrderId: o.clientOrderId,
+			fromApp: String(o.clientOrderId ?? "").startsWith("app-"),
+			symbol: o.symbol,
+			side: o.side,
+			type: o.type,
+			status: o.status,
+			price: Number(o.price),
+			stopPrice: Number(o.stopPrice) || null,
+			origQty: Number(o.origQty),
+			executedQty: Number(o.executedQty),
+			time: Number(o.time),
+		};
+	}
+
+	async function openOrders(asset) {
+		requireEnabled();
+		const symbol = symbolOf(asset);
+		await resolveUnresolved().catch(() => {});
+		const list = await request("GET", "/api/v3/openOrders", { symbol });
+		if (!Array.isArray(list)) throw new TradingError("Resposta inválida da Binance para as ordens abertas.", { status: 502 });
+		if (list.some((o) => o?.symbol !== symbol || !ORDER_ID.test(String(o?.orderId ?? "")))) {
+			throw new TradingError("A Binance devolveu ordens que não são deste par.", { status: 502 });
+		}
+		const orders = list.map(toOpenOrder).sort((a, b) => b.time - a.time);
+		return { env: getContext().env, symbol, orders, unresolved: status().unresolved };
+	}
+
+	async function cancelOrder(body) {
+		requireEnabled();
+		const symbol = String(body?.symbol ?? "").toUpperCase();
+		assetOfSymbol(symbol);
+		const orderId = String(body?.orderId ?? "");
+		if (!ORDER_ID.test(orderId)) throw new TradingError("Identificador da ordem inválido.");
+		return exclusive(async () => {
+			let res;
+			let reconciled = false;
+			try {
+				requireEnabled(); // o modo pode ter sido desligado enquanto esperava a vez
+				res = await request("DELETE", "/api/v3/order", { symbol, orderId });
+			} catch (err) {
+				if (err.kind !== "unknown") throw err;
+				await sleep(reconcileWaitMs);
+				const current = await request("GET", "/api/v3/order", { symbol, orderId }).catch(() => null);
+				if (current?.status !== "CANCELED") {
+					throw new TradingError(
+						`A Binance não confirmou o cancelamento${current ? ` (a ordem está ${current.status})` : ""}. Confira as ordens abertas.`,
+						{ status: 502, kind: "unknown" }
+					);
+				}
+				res = current;
+				reconciled = true;
+			}
+			// perna de uma lista (OCO etc.): a Binance cancela a lista inteira e responde no formato de lista; vale se a
+			// lista acabou (ALL_DONE) e a ordem pedida está entre as canceladas
+			const report =
+				isListResponse(res) && Array.isArray(res?.orderReports)
+					? res.listOrderStatus === "ALL_DONE" && res.symbol === symbol
+						? res.orderReports.find((r) => String(r?.orderId) === orderId && r?.status === "CANCELED" && r?.symbol === symbol)
+						: null
+					: res?.symbol === symbol && String(res?.orderId) === orderId && res?.status === "CANCELED"
+						? res
+						: null;
+			if (!report) {
+				throw new TradingError("A resposta da Binance ao cancelamento não confere com a ordem pedida. Confira as ordens abertas.", { status: 502, kind: "unknown" });
+			}
+			// na resposta do cancelamento, clientOrderId é o do PEDIDO de cancelamento; o da ordem vem em origClientOrderId
+			const order = toOpenOrder({ ...report, clientOrderId: report.origClientOrderId ?? report.clientOrderId });
+			return { ok: true, env: getContext().env, order, reconciled };
+		});
+	}
+
+	/**
+	 * Cancela TODAS as ordens abertas do par. expectedOrderIds = as ordens que a pessoa viu ao confirmar: o server
+	 * confere que são exatamente as abertas agora; se a lista mudou (ordem nova, executada...), recusa sem cancelar.
+	 */
+	async function cancelAll(asset, body) {
+		requireEnabled();
+		const symbol = symbolOf(asset);
+		const expected = body?.expectedOrderIds;
+		if (!Array.isArray(expected) || !expected.length || expected.length > 1000 || !expected.every((id) => ORDER_ID.test(String(id)))) {
+			throw new TradingError("Informe as ordens vistas na lista (expectedOrderIds).");
+		}
+		return exclusive(async () => {
+			const open = await request("GET", "/api/v3/openOrders", { symbol });
+			if (!Array.isArray(open)) throw new TradingError("Resposta inválida da Binance para as ordens abertas.", { status: 502 });
+			const openIds = new Set(open.map((o) => String(o?.orderId)));
+			const seen = new Set(expected.map(String));
+			if (openIds.size !== seen.size || [...seen].some((id) => !openIds.has(id))) {
+				throw new TradingError(
+					`A lista de ordens abertas mudou desde que você confirmou (agora ${openIds.size}, na tela ${seen.size}): nada foi cancelado. Confira e tente de novo.`,
+					{ status: 409 }
+				);
+			}
+			let res;
+			try {
+				requireEnabled(); // o modo pode ter sido desligado durante a conferência da lista
+				res = await request("DELETE", "/api/v3/openOrders", { symbol });
+			} catch (err) {
+				if (err.binanceCode === "-2011") throw new TradingError("Não há ordens abertas neste par para cancelar.", { status: 409, kind: "rejected" });
+				if (err.kind !== "unknown") throw err;
+				await sleep(reconcileWaitMs);
+				const left = await request("GET", "/api/v3/openOrders", { symbol }).catch(() => null);
+				if (!Array.isArray(left) || left.length) {
+					throw new TradingError(
+						`A Binance não confirmou o cancelamento${Array.isArray(left) ? ` (ainda há ${left.length} ordem(ns) aberta(s))` : ""}. Confira as ordens abertas.`,
+						{ status: 502, kind: "unknown" }
+					);
+				}
+				// não sobrou nenhuma aberta, mas sem a resposta não dá para saber se foram SÓ as da tela (uma ordem criada no
+				// intervalo também teria sido cancelada): isso não passa como "ok"
+				throw new TradingError(
+					"A Binance não confirmou o cancelamento. Não há mais ordens abertas no par, mas não dá para saber se só as da tela foram canceladas: confira o histórico de ordens.",
+					{ status: 502, kind: "unknown" }
+				);
+			}
+			if (!Array.isArray(res)) throw new TradingError("Resposta inválida da Binance ao cancelamento.", { status: 502, kind: "unknown" });
+			// ordens simples voltam com status CANCELED; listas (OCO...) com listOrderStatus ALL_DONE
+			const bad = res.filter((o) =>
+				isListResponse(o)
+					? o.listOrderStatus !== "ALL_DONE" || o.symbol !== symbol
+					: o?.status !== "CANCELED" || o?.symbol !== symbol
+			);
+			if (bad.length) {
+				throw new TradingError(`A Binance não confirmou o cancelamento de ${bad.length} ordem(ns). Confira as ordens abertas.`, { status: 502, kind: "unknown" });
+			}
+			// o que foi cancelado de fato x o que a pessoa viu: uma ordem criada entre a conferência e o cancelamento (no
+			// site, por outro programa) também é cancelada pela Binance; isso não pode passar como "ok"
+			if (res.some((o) => isListResponse(o) && !Array.isArray(o?.orderReports))) {
+				throw new TradingError("A Binance cancelou uma lista de ordens sem informar quais: confira as ordens.", { status: 502, kind: "unknown" });
+			}
+			const canceledIds = res.flatMap((o) => (isListResponse(o) ? o.orderReports.map((r) => String(r?.orderId)) : [String(o?.orderId)]));
+			const extras = canceledIds.filter((id) => !seen.has(id));
+			if (extras.length) {
+				throw new TradingError(
+					`Cancelamento feito, mas a Binance também cancelou ${extras.length} ordem(ns) que não estava(m) na tela (${extras.join(", ")}): confira as ordens.`,
+					{ status: 502, kind: "unknown" }
+				);
+			}
+			return { ok: true, env: getContext().env, canceled: canceledIds.length, reconciled: false }; // pernas de OCO contam uma a uma
+		});
+	}
+
+	return { status, setMode, requireEnabled, ticket, testOrder, placeOrder, openOrders, cancelOrder, cancelAll, acknowledgeUnresolved };
+}

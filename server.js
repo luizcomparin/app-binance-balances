@@ -61,7 +61,17 @@ registerRoutes(app);
 
 // Só no próprio computador (127.0.0.1 e ::1): outras máquinas da rede não alcançam a API, que expõe dados
 // da conta. "localhost" pode resolver para ::1 ou 127.0.0.1, por isso escuta nos dois; sem IPv6, segue no IPv4.
-app.listen(PORT, "127.0.0.1", () => {
+// O Express 5 entrega o erro do listen (ex.: porta já em uso) a este callback: sem tratá-lo, o banner saía
+// como se o server tivesse subido e o processo ficava vivo (só o livereload) sem servir o site.
+app.listen(PORT, "127.0.0.1", (err) => {
+	if (err) {
+		console.error(
+			err.code === "EADDRINUSE"
+				? `Erro: a porta ${PORT} já está em uso por outro programa. Feche-o ou troque PORT no .env.`
+				: `Erro ao abrir a porta ${PORT}: ${err.message}`
+		);
+		process.exit(1);
+	}
 	const base = `http://localhost:${PORT}`;
 	console.log(`🚀 Dashboard: ${base}/site${LIVERELOAD ? "  (livereload ligado)" : ""}
 API (só neste computador):
@@ -80,6 +90,7 @@ API (só neste computador):
    • ${base}/mining-cost                 custo de mineração do BTC (energia; hashrate da mempool.space)
    • ${base}/settings/api-key            status da chave da Binance (POST troca)
    • ${base}/settings/coinalyze-key      status da chave da Coinalyze (POST troca)
+   • ${base}/trading/status              negociação: ambiente, chave e modo (sempre começa em Somente leitura)
    • ${base}/raw  ·  /avg-buy-prices     dados crus da conta / compatibilidade
 `);
 });

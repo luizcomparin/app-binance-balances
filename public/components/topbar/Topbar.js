@@ -1,13 +1,15 @@
 // Topbar: botão "Atualizar" (recarrega tudo o que a tela mostra), botão "Limpar cache" (apaga o cache
 // do server e recarrega a página, o que zera o cache da página), o "Atualizado há X min" e o interruptor
-// "Ao vivo" (tempo real, core/live.js).
-import { on, BALANCES_UPDATED, LIVE_STATUS } from "../../core/events.js";
+// "Ao vivo" (tempo real, core/live.js) e o interruptor "Somente leitura" ⇄ "Negociável" (core/trading.js).
+import { on, BALANCES_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED } from "../../core/events.js";
 import { isLiveEnabled, liveStatus, setLiveEnabled } from "../../core/live.js";
+import { isTradingEnabled, setTradingEnabled, tradingStatus } from "../../core/trading.js";
 import { loadBalances } from "../balances/BalancesPanel.js";
 import { loadOrders } from "../orders/OrdersPanel.js";
 import { refreshExecutedOrders } from "../executed/ExecutedOrdersPanel.js";
 import { refreshPriceChart } from "../price-chart/PriceChartPanel.js";
-import { clearServerCache } from "../../api/binance.js";
+import { clearServerCache, fetchAccounts } from "../../api/binance.js";
+import { setViewAccount, viewAccount } from "../../core/viewAccount.js";
 
 const TICK_MS = 30 * 1000; // de quanto em quanto tempo o texto "há X min" é refeito
 
@@ -31,6 +33,110 @@ export function initTopbar() {
     renderLastUpdate();
   });
   renderLiveToggle(liveStatus());
+
+  document.getElementById("trading-toggle")?.addEventListener("click", toggleTrading);
+  on(TRADING_MODE_CHANGED, renderTradingToggle);
+  renderTradingToggle(tradingStatus());
+
+  initAccountSwitch();
+}
+
+// ---- Conta exibida: Acumulação (principal) | Trade (subconta) ----
+// A disponibilidade vem do server (GET /accounts). Conta indisponível fica desabilitada com o motivo; se a conta
+// exibida estiver indisponível, o botão dela fica em erro (os painéis mostram o erro do server).
+async function initAccountSwitch() {
+  const box = document.getElementById("account-switch");
+  if (!box) return;
+  const current = viewAccount();
+  document.body.classList.toggle("view-trade", current === "trade");
+  const buttons = [...box.querySelectorAll("button[data-account]")];
+  for (const btn of buttons) {
+    const active = btn.dataset.account === current;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+    btn.disabled = !active; // até /accounts dizer se a outra conta está disponível
+    btn.addEventListener("click", () => {
+      if (btn.dataset.account === viewAccount()) return;
+      try {
+        setViewAccount(btn.dataset.account);
+      } catch (err) {
+        alert(`Não foi possível trocar de conta: ${err.message}`); // ex.: armazenamento do navegador bloqueado
+      }
+    });
+  }
+  let accounts;
+  try {
+    accounts = await fetchAccounts();
+  } catch (err) {
+    box.title = `Não foi possível ler as contas: ${err.message}`;
+    return;
+  }
+  for (const btn of buttons) {
+    const info = accounts.find((a) => a.id === btn.dataset.account);
+    if (!info) {
+      // resposta incompleta do server: o botão fica desabilitado com o motivo (nunca habilitado sem saber)
+      btn.disabled = btn.dataset.account !== current;
+      btn.classList.toggle("is-error", true);
+      btn.title = `Conta ${btn.dataset.account} ausente na resposta do server (/accounts).`;
+      continue;
+    }
+    const active = info.id === current;
+    btn.disabled = !info.available && !active;
+    btn.classList.toggle("is-error", active && !info.available);
+    btn.title = info.available
+      ? active
+        ? `Mostrando a conta ${info.label}.`
+        : `Mostrar a conta ${info.label} (recarrega a página).`
+      : `Conta ${info.label} indisponível: ${info.reason}`;
+  }
+}
+
+const ENV_LABELS = { testnet: "testnet", real: "conta real" };
+
+// Somente leitura (padrão) ⇄ Negociável. Ligar pede confirmação; desligar é imediato.
+async function toggleTrading() {
+  const btn = document.getElementById("trading-toggle");
+  const s = tradingStatus();
+  const enabling = !isTradingEnabled();
+  if (enabling) {
+    const env = ENV_LABELS[s.env] || s.env;
+    const ok = confirm(
+      `Ligar o modo Negociável (${env})?\n\n` +
+        (s.env === "real" ? "ATENÇÃO: CONTA REAL. As ordens usam DINHEIRO DE VERDADE da subconta de negociação.\n\n" : "") +
+        "A boleta de compra e venda aparece na parte de baixo da tela e o app passa a poder enviar ordens com a chave de negociação. " +
+        "O modo desliga sozinho quando o server reinicia."
+    );
+    if (!ok) return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    await setTradingEnabled(enabling);
+    // negociando, os preços e a vela do gráfico também precisam estar ao vivo: liga o "Ao vivo" junto (desligar o
+    // Negociável não mexe nele)
+    if (enabling && isTradingEnabled() && !isLiveEnabled()) setLiveEnabled(true);
+  } catch (err) {
+    alert(`Não foi possível ${enabling ? "ligar" : "desligar"} o modo Negociável: ${err.message}`);
+  } finally {
+    renderTradingToggle(tradingStatus());
+  }
+}
+
+function renderTradingToggle(s) {
+  const btn = document.getElementById("trading-toggle");
+  if (!btn) return;
+  const on = Boolean(s.enabled);
+  const env = ENV_LABELS[s.env] || s.env || "";
+  btn.setAttribute("aria-pressed", String(on));
+  btn.classList.toggle("is-trading", on);
+  btn.classList.toggle("is-real", on && s.env === "real");
+  btn.querySelector(".refresh-label").textContent = on ? `Negociável${env ? ` (${env})` : ""}` : "Somente leitura";
+  btn.disabled = !on && (!s.configured || Boolean(s.error));
+  if (on) btn.title = `Modo Negociável ligado (${env}): a boleta está aberta embaixo. Clique para voltar a Somente leitura.`;
+  else if (s.error) btn.title = `Somente leitura. Negociação indisponível: ${s.error}`;
+  else if (!s.configured) btn.title = "Somente leitura. Para negociar, configure a chave de negociação (TRADING_* no .env; ver docs/funcionalidades/negociacao.md).";
+  else btn.title = `Somente leitura. Clique para ligar o modo Negociável (${env}).`;
+  btn.classList.toggle("is-read-error", Boolean(s.readError));
+  if (s.readError) btn.title = `${s.readError}. Estado mostrado: o último conhecido (${on ? "Negociável" : "Somente leitura"}); recarregue a página.`;
 }
 
 const LIVE_TITLES = {
