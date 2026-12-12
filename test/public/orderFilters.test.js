@@ -1,7 +1,7 @@
 // Filtros do par e validação da boleta (public/components/order-ticket/orderFilters.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decimalsOf, floorToStep, parseFilters, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
+import { balancePercent, decimalsOf, floorToStep, parseFilters, stepBy, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
 
 // formato do exchangeInfo da Binance (BTCUSDT)
 const FILTERS = parseFilters([
@@ -153,4 +153,22 @@ test("floorToStep: valor que já está no passo nunca perde um passo (aritmétic
 			assert.equal(floorToStep(text, step), text, `${text} / ${step}`);
 		}
 	}
+});
+
+test("stepBy: anda um passo exato do par, sem ficar negativo", () => {
+	assert.equal(stepBy(47464.73, "0.01000000", 1), "47464.74");
+	assert.equal(stepBy(47464.73, "0.01000000", -1), "47464.72");
+	assert.equal(stepBy(0.2, "0.1", 1), "0.3"); // 0.2 + 0.1 = 0.30000000000000004
+	assert.equal(stepBy(0, "0.00001000", 1), "0.00001");
+	assert.equal(stepBy(0, "0.00001000", -1), "0.00000");
+	assert.equal(stepBy(7, "5", -1), "5"); // fora do passo: desce ao múltiplo logo abaixo
+	assert.equal(stepBy(7, "5", 1), "10");
+	assert.equal(stepBy(1.5, "0", 1), "1.5"); // passo 0 = sem regra
+});
+
+test("balancePercent: parte do saldo usada, entre 0 e 100", () => {
+	assert.equal(balancePercent(250, 1000), 25);
+	assert.equal(balancePercent(2000, 1000), 100);
+	assert.equal(balancePercent(null, 1000), 0);
+	assert.equal(balancePercent(10, 0), 0);
 });

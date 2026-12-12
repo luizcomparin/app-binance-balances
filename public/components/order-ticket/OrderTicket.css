@@ -56,52 +56,99 @@
   font-size: 14px;
 }
 
-.order-ticket.is-collapsed .ot-body,
-.order-ticket.is-collapsed .ot-orders {
+.order-ticket.is-collapsed .ot-main {
   display: none;
+}
+
+/* estrutura da boleta Spot da Binance: campos empilhados numa coluna; avisos e ordens abertas ao lado */
+.ot-main {
+  display: grid;
+  grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+  gap: 12px 24px;
+  margin-top: 10px;
+  max-height: calc(100vh - 80px); /* janela baixa: rola dentro da boleta */
+  overflow: hidden auto;
 }
 
 .ot-body {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px 12px;
-  margin: 10px 0 0;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.ot-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 24px;
+  border-left: 1px solid var(--border);
 }
 
 .ot-sides {
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
+  display: flex;
+  background: var(--card-alt);
+  border-radius: 8px;
 }
 
 .ot-side {
-  border-radius: 0;
-  padding: 10px 16px;
+  flex: 1;
+  border-radius: 8px;
+  padding: 8px 16px;
   background: transparent;
   color: var(--muted);
 }
 
-.ot-side:hover {
+.ot-side:hover,
+.ot-type:hover,
+.ot-steppers button:hover,
+.ot-pcts button:hover {
   transform: none;
 }
 
+.ot-side.is-active {
+  color: #fff;
+}
+
 .ot-side.buy.is-active {
-  background: rgba(82, 255, 168, 0.18);
-  color: #52ffa8;
+  background: #2ebd85;
 }
 
 .ot-side.sell.is-active {
-  background: rgba(255, 93, 115, 0.18);
-  color: #ff5d73;
+  background: #f6465d;
 }
 
+.ot-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+
+.ot-type {
+  padding: 4px 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ot-type:hover,
+.ot-type.is-active {
+  color: var(--text);
+}
+
+.ot-type.is-active {
+  box-shadow: inset 0 -2px 0 #f0b90b;
+}
+
+/* campo: rótulo à esquerda, valor e unidade à direita, setas na borda */
 .ot-field {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -109,34 +156,211 @@
   display: none;
 }
 
-.ot-field input,
-.ot-field select {
-  width: 150px;
-  height: 38px;
-  padding: 0 10px;
-  background: var(--card-alt);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: var(--text);
-  font: inherit;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 13px;
+.ot-field:hover,
+.ot-field:focus-within {
+  border-color: #f0b90b;
 }
 
-.ot-field input:focus,
-.ot-field select:focus {
+.ot-field label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 12px;
+  cursor: text;
+}
+
+.ot-field label > span {
+  white-space: nowrap;
+}
+
+.ot-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: none;
+  border: none;
   outline: none;
-  border-color: rgba(77, 212, 255, 0.55);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ot-field input::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.ot-field .ot-unit {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.ot-field.is-static {
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.ot-steppers {
+  display: flex;
+  flex-direction: column;
+  width: 28px;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.ot-steppers button {
+  flex: 1;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ot-steppers button + button {
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.ot-steppers button:hover {
+  color: var(--text);
+}
+
+/* barra de % do saldo: trilho com losangos em 0/25/50/75/100 */
+.ot-slider {
+  --thumb: 14px;
+}
+
+.ot-slider input {
+  --pct: 0;
+  display: block;
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background:
+    linear-gradient(90deg, var(--text) calc(var(--pct) * 1%), rgba(255, 255, 255, 0.22) 0) center / calc(100% - var(--thumb)) 2px no-repeat;
+  cursor: pointer;
+}
+
+.ot-slider input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.ot-slider input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  background: var(--card);
+  border: 2px solid var(--text);
+  border-radius: 2px;
+  transform: rotate(45deg) scale(0.8);
+}
+
+.ot-slider input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  background: var(--card);
+  border: 2px solid var(--text);
+  border-radius: 2px;
+  transform: rotate(45deg) scale(0.8);
+}
+
+.ot-slider input:focus-visible {
+  outline: 1px solid #f0b90b;
+  border-radius: 4px;
 }
 
 .ot-pcts {
-  display: inline-flex;
-  gap: 4px;
+  position: relative;
+  height: 16px;
+  margin: 0 calc(var(--thumb) / 2);
 }
 
 .ot-pcts button {
-  padding: 9px 10px;
+  position: absolute;
+  top: 0;
+  width: 40px;
+  margin-left: -20px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* losango do atalho, sobre o trilho */
+.ot-pcts button::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  background: var(--card);
+  border: 1px solid var(--muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.ot-pcts button:hover {
+  color: var(--text);
+}
+
+.ot-pcts [data-pct="0.25"] {
+  left: 25%;
+}
+
+.ot-pcts [data-pct="0.5"] {
+  left: 50%;
+}
+
+.ot-pcts [data-pct="0.75"] {
+  left: 75%;
+}
+
+/* o último alinha o texto à borda do campo (não vaza da coluna); o losango continua no fim do trilho */
+.ot-pcts [data-pct="1"] {
+  left: 100%;
+  margin-left: calc(var(--thumb) / 2 - 40px);
+  text-align: right;
+}
+
+.ot-pcts [data-pct="1"]::before {
+  left: calc(100% - var(--thumb) / 2);
+}
+
+.ot-avail {
+  margin: 0;
   font-size: 12px;
+}
+
+.ot-avail > div {
+  display: flex;
+  justify-content: space-between;
+  line-height: 20px;
+}
+
+.ot-avail dt {
+  color: var(--muted);
+}
+
+.ot-avail dd {
+  margin: 0;
+  font-weight: 600;
 }
 
 .ot-actions button:disabled {
@@ -147,13 +371,11 @@
 }
 
 .ot-summary {
-  flex-basis: 100%;
   margin: 2px 0 0;
   font-size: 13px;
 }
 
 .ot-messages {
-  flex-basis: 100%;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -181,7 +403,6 @@
 }
 
 .ot-note {
-  flex-basis: 100%;
   margin: 0;
   font-size: 11px;
   color: var(--muted);
@@ -194,21 +415,26 @@
 }
 
 .ot-actions {
-  display: inline-flex;
+  display: flex;
   gap: 8px;
+}
+
+.ot-actions .ot-send {
+  flex: 1;
 }
 
 .ot-send {
   min-width: 140px;
-  color: #0a0e1d;
+  border-radius: 8px;
+  color: #fff;
 }
 
 .ot-send.buy {
-  background: #52ffa8;
+  background: #2ebd85;
 }
 
 .ot-send.sell {
-  background: #ff5d73;
+  background: #f6465d;
 }
 
 .ot-send:disabled {
@@ -218,7 +444,6 @@
 }
 
 .ot-confirm {
-  flex-basis: 100%;
   border: 1px solid rgba(240, 185, 11, 0.6);
   background: rgba(240, 185, 11, 0.08);
   border-radius: 12px;
@@ -242,7 +467,6 @@
 
 /* ordens abertas da conta de negociação */
 .ot-orders {
-  margin-top: 10px;
   border-top: 1px solid var(--border);
   padding-top: 8px;
   font-size: 13px;
@@ -349,4 +573,16 @@
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* tela estreita: uma coluna só, com avisos e ordens abaixo do formulário */
+@media (max-width: 900px) {
+  .ot-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ot-aside {
+    padding-left: 0;
+    border-left: none;
+  }
 }

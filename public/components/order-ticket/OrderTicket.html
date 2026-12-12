@@ -13,93 +13,132 @@
     <button type="button" class="ghost ot-icon-btn" id="ot-collapse" title="Recolher a boleta" aria-label="Recolher a boleta" aria-expanded="true">▾</button>
   </header>
 
-  <form class="ot-body" id="ot-form" autocomplete="off" novalidate>
-    <div class="ot-sides" role="radiogroup" aria-label="Lado">
-      <button type="button" class="ot-side buy is-active" data-side="BUY" role="radio" aria-checked="true">Comprar</button>
-      <button type="button" class="ot-side sell" data-side="SELL" role="radio" aria-checked="false">Vender</button>
-    </div>
+  <!-- duas colunas: formulário (estrutura da boleta Spot da Binance) | confirmação, avisos e ordens abertas -->
+  <div class="ot-main">
+    <form class="ot-body" id="ot-form" autocomplete="off" novalidate>
+      <div class="ot-sides" role="radiogroup" aria-label="Lado">
+        <button type="button" class="ot-side buy is-active" data-side="BUY" role="radio" aria-checked="true">Comprar</button>
+        <button type="button" class="ot-side sell" data-side="SELL" role="radio" aria-checked="false">Vender</button>
+      </div>
 
-    <label class="ot-field">
-      <span>Tipo</span>
-      <select id="ot-type">
-        <option value="LIMIT">Limite</option>
-        <option value="MARKET">Mercado</option>
-        <option value="STOP_LOSS_LIMIT">Stop-limite</option>
-        <option value="LIMIT_MAKER">Limite (só maker)</option>
-      </select>
-    </label>
+      <div class="ot-types" role="radiogroup" aria-label="Tipo">
+        <button type="button" class="ot-type is-active" data-type="LIMIT" role="radio" aria-checked="true">Limite</button>
+        <button type="button" class="ot-type" data-type="MARKET" role="radio" aria-checked="false">Mercado</button>
+        <button type="button" class="ot-type" data-type="STOP_LOSS_LIMIT" role="radio" aria-checked="false">Stop-limite</button>
+        <button type="button" class="ot-type" data-type="LIMIT_MAKER" role="radio" aria-checked="false">Limite (só maker)</button>
+      </div>
 
-    <label class="ot-field" id="ot-stop-field" hidden>
-      <span>Disparo (stop)</span>
-      <input type="text" inputmode="decimal" id="ot-stop" placeholder="0.00" />
-    </label>
+      <div class="ot-field" id="ot-stop-field" hidden>
+        <label>
+          <span>Disparo (stop)</span>
+          <input type="text" inputmode="decimal" id="ot-stop" placeholder="0.00" />
+          <span class="ot-unit">USDT</span>
+        </label>
+        <div class="ot-steppers">
+          <button type="button" tabindex="-1" data-step-for="ot-stop" data-dir="1" aria-label="Aumentar o disparo">▴</button>
+          <button type="button" tabindex="-1" data-step-for="ot-stop" data-dir="-1" aria-label="Diminuir o disparo">▾</button>
+        </div>
+      </div>
 
-    <label class="ot-field" id="ot-price-field">
-      <span>Preço (USDT)</span>
-      <input type="text" inputmode="decimal" id="ot-price-input" placeholder="0.00" />
-    </label>
+      <div class="ot-field" id="ot-price-field">
+        <label>
+          <span>Preço</span>
+          <input type="text" inputmode="decimal" id="ot-price-input" placeholder="0.00" />
+          <span class="ot-unit">USDT</span>
+        </label>
+        <div class="ot-steppers">
+          <button type="button" tabindex="-1" data-step-for="ot-price-input" data-dir="1" aria-label="Aumentar o preço">▴</button>
+          <button type="button" tabindex="-1" data-step-for="ot-price-input" data-dir="-1" aria-label="Diminuir o preço">▾</button>
+        </div>
+      </div>
+      <div class="ot-field is-static" id="ot-market-field" hidden>
+        <span>Preço</span>
+        <span>Preço de mercado</span>
+      </div>
 
-    <label class="ot-field">
-      <span id="ot-qty-label">Quantidade</span>
-      <input type="text" inputmode="decimal" id="ot-qty" placeholder="0" />
-    </label>
+      <div class="ot-field">
+        <label>
+          <span>Quantidade</span>
+          <input type="text" inputmode="decimal" id="ot-qty" placeholder="0" />
+          <span class="ot-unit" id="ot-qty-unit"></span>
+        </label>
+        <div class="ot-steppers">
+          <button type="button" tabindex="-1" data-step-for="ot-qty" data-dir="1" aria-label="Aumentar a quantidade">▴</button>
+          <button type="button" tabindex="-1" data-step-for="ot-qty" data-dir="-1" aria-label="Diminuir a quantidade">▾</button>
+        </div>
+      </div>
 
-    <label class="ot-field">
-      <span>Total (USDT)</span>
-      <input type="text" inputmode="decimal" id="ot-total" placeholder="0.00" />
-    </label>
+      <!-- parte do saldo disponível: barra contínua + atalhos -->
+      <div class="ot-slider">
+        <input type="range" id="ot-slider" min="0" max="100" step="1" value="0" disabled aria-label="Parte do saldo disponível (%)" />
+        <div class="ot-pcts" aria-label="Parte do saldo disponível">
+          <button type="button" data-pct="0.25">25%</button>
+          <button type="button" data-pct="0.5">50%</button>
+          <button type="button" data-pct="0.75">75%</button>
+          <button type="button" data-pct="1">100%</button>
+        </div>
+      </div>
 
-    <div class="ot-pcts" aria-label="Parte do saldo disponível">
-      <button type="button" class="ghost" data-pct="0.25">25%</button>
-      <button type="button" class="ghost" data-pct="0.5">50%</button>
-      <button type="button" class="ghost" data-pct="0.75">75%</button>
-      <button type="button" class="ghost" data-pct="1">100%</button>
-    </div>
+      <div class="ot-field">
+        <label>
+          <span>Total</span>
+          <input type="text" inputmode="decimal" id="ot-total" placeholder="0.00" />
+          <span class="ot-unit">USDT</span>
+        </label>
+      </div>
 
-    <div class="ot-actions">
-      <button type="button" class="ghost" id="ot-validate" disabled title="Ordem de teste da Binance: valida sem mandar ao livro">Validar</button>
-      <button type="submit" class="ot-send buy" id="ot-send" disabled>Comprar</button>
-    </div>
+      <dl class="ot-avail">
+        <div><dt>Disponível</dt><dd id="ot-avail">--</dd></div>
+        <div title="Pelo saldo disponível, sem considerar a taxa nem o limite por ordem"><dt id="ot-max-label">Compra máx.</dt><dd id="ot-max">--</dd></div>
+      </dl>
 
-    <p class="ot-summary" id="ot-summary"></p>
+      <div class="ot-actions">
+        <button type="submit" class="ot-send buy" id="ot-send" disabled>Comprar</button>
+        <button type="button" class="ghost" id="ot-validate" disabled title="Ordem de teste da Binance: valida sem mandar ao livro">Validar</button>
+      </div>
+    </form>
 
-    <!-- confirmação antes de enviar: qualquer mudança nos campos fecha o painel -->
-    <div class="ot-confirm" id="ot-confirm" hidden>
-      <p class="ot-confirm-title" id="ot-confirm-title"></p>
-      <ul class="ot-messages" id="ot-confirm-warnings"></ul>
-      <div class="ot-confirm-actions">
-        <button type="button" class="ot-send buy" id="ot-confirm-yes">Confirmar</button>
-        <button type="button" class="ghost" id="ot-confirm-no">Voltar</button>
+    <div class="ot-aside">
+      <p class="ot-summary" id="ot-summary"></p>
+
+      <!-- confirmação antes de enviar: qualquer mudança nos campos fecha o painel -->
+      <div class="ot-confirm" id="ot-confirm" hidden>
+        <p class="ot-confirm-title" id="ot-confirm-title"></p>
+        <ul class="ot-messages" id="ot-confirm-warnings"></ul>
+        <div class="ot-confirm-actions">
+          <button type="button" class="ot-send buy" id="ot-confirm-yes">Confirmar</button>
+          <button type="button" class="ghost" id="ot-confirm-no">Voltar</button>
+        </div>
+      </div>
+
+      <!-- avisos do par (sem permissão, fora de negociação): ficam enquanto o par estiver aberto -->
+      <ul class="ot-messages" id="ot-pair-notices"></ul>
+      <ul class="ot-messages" id="ot-messages"></ul>
+      <ul class="ot-messages" id="ot-result" aria-live="polite"></ul>
+      <p class="ot-note">Enviar pede confirmação e cria a ordem de verdade no ambiente indicado no selo. "Validar" só testa (nada vai para o livro).</p>
+
+      <!-- ordens abertas da conta de negociação no par (preenchido por OrderTicket.js) -->
+      <div class="ot-orders" id="ot-orders">
+        <div class="ot-orders-head">
+          <strong id="ot-orders-title">Ordens abertas</strong>
+          <button type="button" class="ghost ot-icon-btn" id="ot-orders-refresh" title="Buscar de novo as ordens abertas (e conferir uma ordem com resultado desconhecido)" aria-label="Atualizar ordens abertas">↻</button>
+          <span class="ot-spacer"></span>
+          <button type="button" class="ghost ot-cancel-all" id="ot-cancel-all" hidden title="Cancela TODAS as ordens abertas deste par na conta de negociação, inclusive as feitas fora do app (pede um segundo clique)">Cancelar todas</button>
+        </div>
+        <!-- ordem travada (resultado desconhecido / resposta que não confere): texto + "Já conferi" (dois cliques) -->
+        <div class="ot-unresolved" id="ot-unresolved" hidden>
+          <span id="ot-unresolved-text"></span>
+          <button type="button" class="ghost ot-cancel" id="ot-unresolved-ack" title="Libera novas ordens. Use só depois de conferir a ordem (pede um segundo clique).">Já conferi</button>
+        </div>
+        <div class="ot-orders-scroll">
+          <table class="ot-orders-table">
+            <tbody id="ot-orders-body"></tbody>
+          </table>
+        </div>
+        <ul class="ot-messages" id="ot-orders-result" aria-live="polite"></ul>
+        <!-- atividade da conta em tempo real (ordens do par: aberta, executada, cancelada...) -->
+        <ul class="ot-messages ot-activity" id="ot-activity" aria-live="polite"></ul>
       </div>
     </div>
-
-    <!-- avisos do par (sem permissão, fora de negociação): ficam enquanto o par estiver aberto -->
-    <ul class="ot-messages" id="ot-pair-notices"></ul>
-    <ul class="ot-messages" id="ot-messages"></ul>
-    <ul class="ot-messages" id="ot-result" aria-live="polite"></ul>
-    <p class="ot-note">Enviar pede confirmação e cria a ordem de verdade no ambiente indicado no selo. "Validar" só testa (nada vai para o livro).</p>
-  </form>
-
-  <!-- ordens abertas da conta de negociação no par (preenchido por OrderTicket.js) -->
-  <div class="ot-orders" id="ot-orders">
-    <div class="ot-orders-head">
-      <strong id="ot-orders-title">Ordens abertas</strong>
-      <button type="button" class="ghost ot-icon-btn" id="ot-orders-refresh" title="Buscar de novo as ordens abertas (e conferir uma ordem com resultado desconhecido)" aria-label="Atualizar ordens abertas">↻</button>
-      <span class="ot-spacer"></span>
-      <button type="button" class="ghost ot-cancel-all" id="ot-cancel-all" hidden title="Cancela TODAS as ordens abertas deste par na conta de negociação, inclusive as feitas fora do app (pede um segundo clique)">Cancelar todas</button>
-    </div>
-    <!-- ordem travada (resultado desconhecido / resposta que não confere): texto + "Já conferi" (dois cliques) -->
-    <div class="ot-unresolved" id="ot-unresolved" hidden>
-      <span id="ot-unresolved-text"></span>
-      <button type="button" class="ghost ot-cancel" id="ot-unresolved-ack" title="Libera novas ordens. Use só depois de conferir a ordem (pede um segundo clique).">Já conferi</button>
-    </div>
-    <div class="ot-orders-scroll">
-      <table class="ot-orders-table">
-        <tbody id="ot-orders-body"></tbody>
-      </table>
-    </div>
-    <ul class="ot-messages" id="ot-orders-result" aria-live="polite"></ul>
-    <!-- atividade da conta em tempo real (ordens do par: aberta, executada, cancelada...) -->
-    <ul class="ot-messages ot-activity" id="ot-activity" aria-live="polite"></ul>
   </div>
 </section>

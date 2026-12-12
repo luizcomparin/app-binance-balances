@@ -76,6 +76,29 @@ export function floorToStep(value, step) {
 	return d ? `${digits.slice(0, -d)}.${digits.slice(-d)}` : digits;
 }
 
+/**
+ * Um passo acima (dir > 0) ou abaixo do valor, sempre num múltiplo do passo e nunca negativo (setas dos campos).
+ * Valor fora do passo: descer vai ao múltiplo logo abaixo. Passo 0 (sem regra) devolve o próprio valor.
+ */
+export function stepBy(value, step, dir) {
+	const base = floorToStep(value, step);
+	if (!(Number(step) > 0)) return base;
+	const d = decimalsOf(step);
+	const stepUnits = toUnits(String(step).trim(), d);
+	const units = toUnits(base, d);
+	let next = units + stepUnits;
+	if (!(dir > 0)) next = Number(value) > Number(base) ? units : units - stepUnits;
+	if (next < 0n) next = 0n;
+	const digits = next.toString().padStart(d + 1, "0");
+	return d ? `${digits.slice(0, -d)}.${digits.slice(-d)}` : digits;
+}
+
+/** Quanto do saldo disponível a ordem usa, de 0 a 100 (posição da barra de %). */
+export function balancePercent(used, available) {
+	if (!(used > 0) || !(available > 0)) return 0;
+	return Math.min(100, (used / available) * 100);
+}
+
 const LARGE_SHARE = 0.5; // acima disso do saldo disponível, a boleta avisa
 
 const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;

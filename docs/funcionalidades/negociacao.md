@@ -40,6 +40,10 @@ storage: []
 - **Barra fixa na margem inferior** (`position: sticky; bottom: 0`).
   - É o último slot de `.app` em `AppShell.html`, então gruda no fundo da janela durante a rolagem e não cobre o fim da página.
   - Só aparece com o modo ligado. Pode ser recolhida (▾/▴), o que esconde também a lista de ordens.
+- **Estrutura visual da boleta Spot da Binance**, em duas colunas (`.ot-main`; uma só abaixo de 900 px):
+  - à esquerda, o formulário empilhado (`#ot-form`): Comprar/Vender (um lado por vez), tipos em abas, campos com rótulo à esquerda e unidade à direita, barra de % do saldo, disponível/máximo e os botões;
+  - à direita (`.ot-aside`), resumo, confirmação, avisos, resultado e ordens abertas. Assim os avisos não empurram os botões.
+  - Em janela baixa, a boleta rola por dentro.
 - **Avisos do par** (`#ot-pair-notices`, `pairNotices`):
   - a conta sem permissão para o par, ou o par fora de negociação, mostra um erro que **fica** enquanto o par estiver aberto, sem ser apagado pela validação dos campos;
   - Validar e Enviar ficam bloqueados (`pairTradable`), e o server também recusa.
@@ -49,9 +53,10 @@ storage: []
 - **Campos:**
   - Comprar/Vender;
   - tipo: Limite, Mercado, Stop-limite e Limite (só maker). **Compra a mercado é sempre pelo Total em USDT**: por quantidade, o gasto real depende da execução (livro raso, deslize) e poderia passar do limite por ordem. Boleta, validação e server recusam compra a mercado por quantidade. Venda a mercado pode ser por quantidade;
-  - disparo (só no stop-limite) e preço (escondido a mercado);
+  - disparo (só no stop-limite) e preço (a mercado, o campo vira "Preço de mercado"). As setas ▴/▾ de disparo, preço e quantidade andam um passo do par (`stepBy`);
   - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro. A ordem a mercado usa o passo de quantidade de mercado (`MARKET_LOT_SIZE`), como a validação e o server;
-  - atalhos 25/50/75/100% do saldo (compra: do USDT; venda: da moeda);
+  - barra de % do saldo (`#ot-slider`, 0 a 100) com atalhos 25/50/75/100% (compra: do USDT; venda: da moeda). Ela acompanha o que for digitado (`balancePercent`), e 0% limpa quantidade e total;
+  - **Disponível** e **Compra/Venda máx.** do lado escolhido (`renderAvailable`): pelo saldo e pelo preço do campo, sem considerar a taxa nem o limite por ordem. O mínimo do par aparece dentro do campo Total;
   - aceita vírgula decimal. Um número ambíguo (ex.: "1,000.5") vira inválido, não é adivinhado.
 - **Validação local** (`orderFilters.js`, puro; a mesma função roda de novo no server):
   - `parseFilters` lê os filtros do `exchangeInfo`;

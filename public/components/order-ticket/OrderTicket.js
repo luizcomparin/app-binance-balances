@@ -18,7 +18,7 @@ import {
 } from "../../api/binance.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { getChartAsset } from "../price-chart/PriceChartPanel.js";
-import { floorToStep, parseFilters, validateOrder } from "./orderFilters.js";
+import { balancePercent, floorToStep, parseFilters, stepBy, validateOrder } from "./orderFilters.js";
 import {
   describeExecution,
   describeOpenOrder,
@@ -45,6 +45,7 @@ const ticket = {
   ctx: null, // resposta de /trading/ticket/:asset
   filters: null,
   side: "BUY",
+  type: "LIMIT",
   lastEdited: "qty", // "qty" | "total": qual dos dois campos manda no outro
   reqId: 0,
   result: null, // último validateOrder
@@ -54,6 +55,7 @@ const ticket = {
   ordersReq: 0,
   ordersSymbol: null, // par da lista de ordens que está NA TELA (o "Cancelar todas" age só sobre ele)
   ordersState: "idle", // "loading" | "loaded" | "error": a lista vazia só diz "nenhuma ordem" quando carregou
+  applyingPct: null, // % do saldo sendo aplicada pela barra/atalhos
   cancelling: false, // cancelamento em andamento: trava os botões de cancelar
 };
 
@@ -97,10 +99,11 @@ export function initOrderTicket() {
   });
 
   root.querySelectorAll(".ot-side").forEach((btn) => btn.addEventListener("click", () => setSide(btn.dataset.side)));
-  $("ot-type").addEventListener("change", () => {
-    renderTypeFields();
-    recompute();
-  });
+  root.querySelectorAll(".ot-type").forEach((btn) => btn.addEventListener("click", () => setType(btn.dataset.type)));
+  root.querySelectorAll("[data-step-for]").forEach((btn) =>
+    btn.addEventListener("click", () => stepField(btn.dataset.stepFor, Number(btn.dataset.dir)))
+  );
+  $("ot-slider").addEventListener("input", (e) => applyPct(Number(e.target.value) / 100));
   $("ot-price-input").addEventListener("input", () => syncLinked());
   $("ot-stop").addEventListener("input", recompute);
   $("ot-qty").addEventListener("input", () => {
@@ -283,9 +286,13 @@ function renderPairNotices() {
 
 function renderHead() {
   const ctx = ticket.ctx;
+  const min = ctx && ticket.filters?.minNotional;
+  $("ot-total").placeholder = min ? `Mínimo ${formatQty(min)}` : "0.00";
   $("ot-price").textContent = ctx ? `${formatPrice(ctx.price)} USDT` : "--";
   if (!ctx) {
+    $("ot-qty-unit").textContent = ticket.asset || "";
     $("ot-balances").textContent = "";
+    renderAvailable();
     $("ot-book").textContent = "";
     renderPairNotices();
     return;
@@ -295,7 +302,7 @@ function renderHead() {
   const quote = ctx.balances[ctx.quoteAsset] || { free: 0 };
   $("ot-symbol").textContent = `${ctx.baseAsset} / ${ctx.quoteAsset}`;
   $("ot-balances").textContent = `Disponível: ${formatQty(base.free)} ${ctx.baseAsset} · ${fmtUsdt(quote.free)} ${ctx.quoteAsset}`;
-  $("ot-qty-label").textContent = `Quantidade (${ctx.baseAsset})`;
+  $("ot-qty-unit").textContent = ctx.baseAsset;
   renderPairNotices();
 }
 
@@ -314,22 +321,45 @@ function setSide(side) {
   recompute();
 }
 
+function setType(type) {
+  ticket.type = type;
+  document.querySelectorAll("#order-ticket .ot-type").forEach((btn) => {
+    const active = btn.dataset.type === type;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-checked", String(active));
+  });
+  renderTypeFields();
+  recompute();
+}
+
+// setas ▴/▾ do campo: um passo do par (tickSize no preço e no disparo, passo da quantidade na quantidade)
+function stepField(id, dir) {
+  if (!ticket.ctx || !ticket.filters) return;
+  const input = $(id);
+  const isQty = id === "ot-qty";
+  if (input.value.trim() && readNumber(id) === null) return; // texto inválido: não adivinha
+  const current = readNumber(id) ?? (isQty ? 0 : ticket.ctx.price);
+  input.value = stepBy(current, isQty ? qtyStep() : ticket.filters.tickSize, dir);
+  input.dispatchEvent(new Event("input")); // mesmo caminho da digitação
+}
+
 function renderTypeFields() {
-  const type = $("ot-type").value;
+  const { type } = ticket;
   $("ot-price-field").hidden = type === "MARKET";
+  $("ot-market-field").hidden = type !== "MARKET";
   $("ot-stop-field").hidden = type !== "STOP_LOSS_LIMIT";
 }
 
 // preço de referência para converter quantidade ⇄ total: o preço digitado (ordens com preço) ou o último preço
 // (o preço digitado já arredondado ao passo do par, como será enviado)
 function calcPrice() {
-  if ($("ot-type").value === "MARKET") return ticket.ctx?.price || 0;
+  if (ticket.type === "MARKET") return ticket.ctx?.price || 0;
   const p = readNumber("ot-price-input");
   return p && ticket.filters ? Number(floorToStep(p, ticket.filters.tickSize)) : p || 0;
 }
 
 // passo da quantidade como a validação e o server usam: ordem a mercado = MARKET_LOT_SIZE
-const qtyStep = () => ($("ot-type").value === "MARKET" ? ticket.filters.marketStepSize : ticket.filters.stepSize);
+const qtyStep = () => (ticket.type === "MARKET" ? ticket.filters.marketStepSize : ticket.filters.stepSize);
 
 // quantidade e total andam juntos: quem foi editado por último manda no outro
 function syncLinked() {
@@ -346,9 +376,50 @@ function syncLinked() {
   recompute();
 }
 
+// saldo disponível do lado escolhido, o máximo que ele compra/vende e a posição da barra de %
+function renderAvailable() {
+  const { ctx, filters } = ticket;
+  const buy = ticket.side === "BUY";
+  const slider = $("ot-slider");
+  const ready = Boolean(ctx && filters);
+  slider.disabled = !ready;
+  $("ot-max-label").textContent = buy ? "Compra máx." : "Venda máx.";
+  let percent = 0;
+  if (ready) {
+    const free = ctx.balances[buy ? ctx.quoteAsset : ctx.baseAsset]?.free || 0;
+    const price = calcPrice();
+    $("ot-avail").textContent = buy ? `${fmtUsdt(free)} ${ctx.quoteAsset}` : `${formatQty(free)} ${ctx.baseAsset}`;
+    $("ot-max").textContent = !(price > 0)
+      ? "--"
+      : buy
+        ? `${formatQty(Number(floorToStep(free / price, qtyStep())))} ${ctx.baseAsset}`
+        : `${fmtUsdt(free * price)} ${ctx.quoteAsset}`;
+    percent = balancePercent(readNumber(buy ? "ot-total" : "ot-qty"), free);
+  } else {
+    $("ot-avail").textContent = "--";
+    $("ot-max").textContent = "--";
+  }
+  // durante o arraste a barra fica onde a pessoa pôs (o arredondamento ao passo do par a faria pular)
+  if (ticket.applyingPct == null) slider.value = String(Math.round(percent));
+  slider.style.setProperty("--pct", slider.value);
+}
+
 function applyPct(pct) {
+  if (!ticket.ctx || !ticket.filters) return;
+  ticket.applyingPct = pct;
+  $("ot-slider").value = String(pct * 100);
+  fillFromBalance(pct);
+  ticket.applyingPct = null;
+}
+
+function fillFromBalance(pct) {
   const ctx = ticket.ctx;
-  if (!ctx || !ticket.filters) return;
+  if (!(pct > 0)) {
+    $("ot-qty").value = "";
+    $("ot-total").value = "";
+    recompute();
+    return;
+  }
   const price = calcPrice();
   if (ticket.side === "BUY") {
     const free = ctx.balances[ctx.quoteAsset]?.free || 0;
@@ -364,7 +435,7 @@ function applyPct(pct) {
 }
 
 function currentInput() {
-  const type = $("ot-type").value;
+  const { type } = ticket;
   // compra a mercado: SEMPRE pelo Total em USDT (o server recusa por quantidade); venda a mercado: pelo último editado
   const byTotal = type === "MARKET" && (ticket.side === "BUY" || ticket.lastEdited === "total");
   return {
@@ -382,6 +453,7 @@ function recompute() {
   closeConfirm();
   const ctx = ticket.ctx;
   renderSendButton();
+  renderAvailable();
   if (!ctx || !ticket.filters) {
     ticket.result = null;
     renderButtons();
@@ -510,6 +582,7 @@ async function sendOrder() {
     // a ordem foi feita: limpa quantidade/total (evita reenviar a mesma sem querer) e atualiza saldos
     $("ot-qty").value = "";
     $("ot-total").value = "";
+    renderAvailable(); // barra de % volta a zero
     ticket.sending = false;
     await loadTicket({ silent: true });
   } catch (err) {
