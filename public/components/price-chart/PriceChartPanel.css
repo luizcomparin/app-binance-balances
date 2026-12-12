@@ -1307,22 +1307,61 @@
   font-size: 11px;
 }
 
-.pc-tpl-item .pc-tpl-pin,
-.pc-tpl-item .pc-tpl-tool {
+/* moeda fixa do layout: só informa (fixar e soltar ficam na engrenagem) */
+.pc-tpl-pinned {
   flex-shrink: 0;
-  color: #8a93b2;
-  font-size: 12px;
-  opacity: 0.55;
-}
-
-.pc-tpl-item .pc-tpl-pin.on {
+  margin-left: auto;
   color: var(--accent);
-  opacity: 1;
+  font-size: 12px;
 }
 
-.pc-tpl-item button:hover {
+.pc-tpl-item .pc-tpl-gear {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.pc-tpl-item button:hover,
+.pc-tpl-item .pc-tpl-gear[aria-expanded="true"] {
   background: rgba(255, 255, 255, 0.08);
-  opacity: 1;
+}
+
+.pc-tpl-item .pc-tpl-gear:hover,
+.pc-tpl-item .pc-tpl-gear[aria-expanded="true"] {
+  color: #e5ecff;
+}
+
+/* dropdown da engrenagem: posicionado junto dela por placeSettings (chartTemplates.js) */
+.pc-tpl-settings {
+  z-index: 26;
+  gap: 2px;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px;
+}
+
+.pc-tpl-settings button {
+  padding: 8px 10px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pc-tpl-settings button[hidden] {
+  display: none;
+}
+
+.pc-tpl-settings button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pc-tpl-settings .pc-tpl-delete {
+  color: #ff6b81;
 }
 
 .pc-tpl-form {

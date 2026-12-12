@@ -28,9 +28,12 @@ O menu tem:
   - lista de moedas: BTC, XRP, ETH, SOL, LTC, BNB e USDT/BRL, além das da carteira. Quem já usava o Padrão antes de a lista entrar nele a recebe uma única vez, sem marcar "modificado" (`addDefaultWatchlist`).
 
   O resto fica no padrão de cada módulo. Um navegador **sem nenhuma configuração do gráfico nem layouts salvos** já abre com o Padrão ativo: `seedDefaultTemplate` grava as chaves quando `chartTemplates.js` carrega. Por isso ele precisa ser o **primeiro import** de `PriceChartPanel.js` (os outros módulos leem as próprias chaves ao serem importados). Quem já tem algo salvo não é afetado.
-- **Layouts salvos:** clicar aplica o layout (a página recarrega). O ativo tem ✓ e, se mudou, a etiqueta "modificado". Por linha:
-  - 📌 **moeda fixa:** desligado por padrão. Clicar fixa a moeda aberta agora, e o layout passa a trocar para ela ao ser aplicado. Clicar de novo solta.
-  - ✎ renomear e ✕ excluir. Excluir não muda o gráfico atual.
+- **Layouts salvos:** clicar aplica o layout (a página recarrega). O ativo tem ✓ e, se mudou, a etiqueta "modificado". Com moeda fixa, a linha mostra "📌 <moeda>" (só informa). O único botão da linha é a **engrenagem** ("Configurações"), que abre um dropdown com:
+  - 📌 **Abrir sempre em <moeda>:** desligado por padrão. Clicar fixa a moeda aberta agora, e o layout passa a trocar para ela ao ser aplicado. Fixado, o item vira "Não abrir sempre em <moeda>" e solta.
+  - ✎ **Renomear.**
+  - ✕ **Excluir:** pede confirmação. Não muda o gráfico atual.
+
+  O dropdown fecha ao escolher um item, clicar fora, rolar a lista ou apertar Esc (o Esc seguinte fecha o menu). Ele fica fora de `#price-chart-templates` no DOM, para a rolagem do menu não o cortar; `placeSettings` o posiciona junto da engrenagem (acima dela, se não couber embaixo).
 - **+ Salvar como novo layout:** pede o nome. A opção "Abrir sempre em <moeda>" vem desmarcada. O novo layout vira o ativo.
 - **Exportar / Importar:** baixa todos os layouts **e os estilos de desenho** (com o ★) num `.json` (backup, troca de computador) ou soma os de um arquivo exportado. Funciona mesmo sem layouts salvos, se houver estilos. Os desenhos em si só vão dentro dos layouts salvos. Estilos idênticos aos que já existem não são duplicados, e o ★ do arquivo só vale se não houver um escolhido aqui. Nomes repetidos ganham " (2)".
 
@@ -42,7 +45,7 @@ Ao aplicar outro layout com o ativo modificado, aparece uma confirmação antes 
   - funções puras (testadas): `isTemplateKey`, `snapshotPrefs`, `applyPrefs`, `seedDefaultTemplate`, `addDefaultWatchlist`, `samePrefs`, `normalizeStore`, `parseImport`, `exportPayload` (e `uniqueName`, em `uniqueName.js`);
   - menu: `initChartTemplates()`, chamado no fim de `initPriceChartPanel`;
   - `chartTimeframeSettled()`, chamado pelo `loadChart` (ver abaixo).
-- DOM (`PriceChartPanel.html`): `#price-chart-templates-wrap`, `-btn`, `-label`, `-dot`, `-quick-save`, `#price-chart-templates` (menu), `-list`, `-new`, `-form`, `-name`, `-asset`, `-export`, `-import`, `-file`.
+- DOM (`PriceChartPanel.html`): `#price-chart-templates-wrap`, `-btn`, `-label`, `-dot`, `-quick-save`, `#price-chart-templates` (menu), `-settings` (dropdown da engrenagem), `-list`, `-new`, `-form`, `-name`, `-asset`, `-export`, `-import`, `-file`.
 
 ## O que entra num layout
 
@@ -94,4 +97,5 @@ Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar 
 4. Aplique "Padrão (fábrica)": aparece a confirmação, a página recarrega em velas, D, 1 ano, com Volume, RSI, Liquidações, Fear & Greed, as EMAs 20/50/200 e sem desenhos.
 5. Abra outra moeda e aplique "Semanal": a página recarrega no BTC, com 4h (salvo no passo 3), RSI e o desenho.
 6. Com um layout salvo ativo e sem mudanças, dê zoom até o período mudar: o disquete habilita, sem ponto. Salve e recarregue: o período volta.
-7. Exporte, exclua o layout e importe o arquivo: ele volta.
+7. Na engrenagem do layout, fixe e solte a moeda, renomeie e clique em Excluir: cancelar a confirmação mantém o layout.
+8. Exporte, exclua o layout e importe o arquivo: ele volta.

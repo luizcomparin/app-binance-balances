@@ -235,6 +235,10 @@ try {
 let store = null;
 let els = null;
 let placePop = null;
+let settingsId = null; // layout com o dropdown da engrenagem aberto
+const GEAR =
+  '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+
 // período mudado pela rolagem do gráfico: não fica no localStorage (nem conta como "modificado"),
 // mas entra no layout ao salvar
 // beforeSave grava o período e a posição atuais; beforeApply para de gravar a posição (a página vai recarregar)
@@ -280,17 +284,10 @@ function renderMenu() {
   const asset = currentAsset();
   const item = (t, fixed) => {
     const active = t.id === store.active;
-    const pin = fixed
+    const pinned = t.asset ? `<span class="pc-tpl-pinned" title="Abre sempre em ${escapeHtml(t.asset)}">📌 ${escapeHtml(t.asset)}</span>` : "";
+    const gear = fixed
       ? ""
-      : `<button type="button" class="pc-tpl-pin${t.asset ? " on" : ""}" data-act="pin" data-id="${t.id}" title="${
-          t.asset
-            ? `Abre sempre em ${escapeHtml(t.asset)}. Clique para não trocar a moeda ao aplicar`
-            : `Abrir sempre em ${escapeHtml(asset || "na moeda atual")} ao aplicar este layout`
-        }">${t.asset ? `📌 ${escapeHtml(t.asset)}` : "📌"}</button>`;
-    const tools = fixed
-      ? ""
-      : `<button type="button" class="pc-tpl-tool" data-act="rename" data-id="${t.id}" title="Renomear">✎</button>
-         <button type="button" class="pc-tpl-tool" data-act="delete" data-id="${t.id}" title="Excluir">✕</button>`;
+      : `<button type="button" class="pc-tpl-gear" data-act="settings" data-id="${t.id}" title="Configurações" aria-label="Configurações do layout ${escapeHtml(t.name)}" aria-haspopup="menu" aria-controls="price-chart-templates-settings" aria-expanded="${t.id === settingsId}">${GEAR}</button>`;
     return `<li class="pc-tpl-item${active ? " active" : ""}">
       <button type="button" class="pc-tpl-apply" data-act="apply" data-id="${t.id}" title="${
         active ? "Layout ativo: clique para reaplicar (descarta as mudanças)" : "Aplicar (recarrega a página)"
@@ -298,8 +295,9 @@ function renderMenu() {
         <span class="pc-tpl-check" aria-hidden="true">${active ? "✓" : ""}</span>
         <span class="pc-tpl-name">${escapeHtml(t.name)}</span>
         ${active && modified ? '<span class="pc-tpl-mod">modificado</span>' : ""}
+        ${pinned}
       </button>
-      ${pin}${tools}
+      ${gear}
     </li>`;
   };
   els.list.innerHTML =
@@ -309,7 +307,46 @@ function renderMenu() {
   renderButton();
 }
 
+function gearOf(id) {
+  return [...els.list.querySelectorAll(".pc-tpl-gear")].find((b) => b.dataset.id === id);
+}
+
+// abaixo da engrenagem, alinhado à direita dela; sem espaço embaixo, abre acima
+function placeSettings(gear) {
+  const margin = 4;
+  const box = els.settings;
+  const g = gear.getBoundingClientRect();
+  const wrap = els.wrap.getBoundingClientRect();
+  const { clientWidth, clientHeight } = document.documentElement;
+  const below = g.bottom + margin;
+  const top = below + box.offsetHeight + margin > clientHeight ? g.top - margin - box.offsetHeight : below;
+  const left = Math.max(margin, Math.min(g.right, clientWidth - margin) - box.offsetWidth);
+  box.style.top = `${Math.max(margin, top) - wrap.top}px`;
+  box.style.left = `${left - wrap.left}px`;
+}
+
+function closeSettings() {
+  if (!settingsId) return;
+  gearOf(settingsId)?.setAttribute("aria-expanded", "false");
+  settingsId = null;
+  els.settings.hidden = true;
+}
+
+function openSettings(t, gear) {
+  closeSettings();
+  settingsId = t.id;
+  gear.setAttribute("aria-expanded", "true");
+  const asset = currentAsset();
+  const pin = els.settings.querySelector('[data-act="pin"]');
+  pin.hidden = !t.asset && !asset;
+  pin.textContent = t.asset ? `📌 Não abrir sempre em ${t.asset}` : `📌 Abrir sempre em ${asset}`;
+  pin.title = t.asset ? "Aplicar este layout deixa de trocar a moeda" : "Aplicar este layout passa a trocar para esta moeda";
+  els.settings.hidden = false;
+  placeSettings(gear);
+}
+
 function setOpen(open) {
+  closeSettings();
   els.pop.hidden = !open;
   els.btn.setAttribute("aria-expanded", String(open));
   if (open) {
@@ -395,18 +432,31 @@ function onListClick(e) {
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
   const { act, id } = btn.dataset;
-  const t = store.list.find((x) => x.id === id);
   if (act === "apply") applyTemplate(id);
-  else if (act === "pin" && t) {
+  else if (act === "settings") {
+    const t = store.list.find((x) => x.id === id);
+    if (settingsId === id) closeSettings();
+    else if (t) openSettings(t, btn);
+  }
+}
+
+function onSettingsClick(e) {
+  const act = e.target.closest("button[data-act]")?.dataset.act;
+  if (!act) return;
+  const id = settingsId;
+  const t = store.list.find((x) => x.id === id);
+  closeSettings();
+  if (!t) return;
+  if (act === "pin") {
     t.asset = t.asset ? null : currentAsset();
     persist();
-  } else if (act === "rename" && t) {
+  } else if (act === "rename") {
     const name = prompt("Novo nome do layout:", t.name);
     if (name && name.trim()) {
       t.name = uniqueName(name, store.list, t.id);
       persist();
     }
-  } else if (act === "delete" && t) {
+  } else if (act === "delete") {
     if (!confirm(`Excluir o layout "${t.name}"? As configurações atuais do gráfico não mudam.`)) return;
     store.list = store.list.filter((x) => x.id !== id);
     if (store.active === id) {
@@ -476,6 +526,8 @@ export function initChartTemplates(hooks) {
   if (!wrap) return;
   if (hooks) chartHooks = hooks;
   els = {
+    wrap,
+    settings: document.getElementById("price-chart-templates-settings"),
     btn: document.getElementById("price-chart-templates-btn"),
     label: document.getElementById("price-chart-templates-label"),
     dot: document.getElementById("price-chart-templates-dot"),
@@ -501,11 +553,23 @@ export function initChartTemplates(hooks) {
   els.btn.addEventListener("click", () => setOpen(els.pop.hidden));
   document.addEventListener("click", (e) => {
     if (!els.pop.hidden && !e.target.closest("#price-chart-templates-wrap")) setOpen(false);
+    else if (!e.target.closest("#price-chart-templates-settings, .pc-tpl-gear")) closeSettings();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !els.pop.hidden) setOpen(false);
+    if (e.key !== "Escape" || els.pop.hidden) return;
+    // primeiro fecha só o dropdown da engrenagem
+    if (settingsId) {
+      const gear = gearOf(settingsId);
+      closeSettings();
+      gear?.focus();
+    } else setOpen(false);
   });
   els.list.addEventListener("click", onListClick);
+  els.settings.addEventListener("click", onSettingsClick);
+  // o dropdown não acompanha a engrenagem: fecha quando ela sai do lugar
+  els.list.addEventListener("scroll", closeSettings, { passive: true });
+  els.pop.addEventListener("scroll", closeSettings, { passive: true });
+  window.addEventListener("resize", closeSettings);
   els.quickSave.addEventListener("click", quickSave);
   els.newBtn.addEventListener("click", () => {
     els.form.hidden = false;
