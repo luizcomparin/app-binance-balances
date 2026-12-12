@@ -261,14 +261,24 @@
   min-width: 300px;
   gap: 6px;
   padding: 8px;
-  /* a altura máxima vem de placeLayers (PriceChartPanel.js) */
+}
+
+/* camadas e layouts: rolagem própria; a altura máxima vem de keepPopInWindow (popPlacement.js) */
+.pc-layers-pop,
+.pc-templates-pop {
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.pc-layers-pop,
+.pc-templates-pop,
+.pc-tpl-list {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
 }
 
-.pc-layers-pop > * {
+.pc-layers-pop > *,
+.pc-templates-pop > * {
   flex-shrink: 0;
 }
 
@@ -1223,6 +1233,12 @@
   max-width: calc(100vw - 32px);
 }
 
+/* sem altura na janela, é a lista que encolhe: os botões de salvar, exportar e importar seguem à vista */
+.pc-templates-pop > .pc-tpl-list {
+  flex-shrink: 1;
+  min-height: 72px;
+}
+
 .pc-tpl-list {
   display: flex;
   flex-direction: column;
@@ -1236,6 +1252,7 @@
 
 .pc-tpl-item {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 2px;
   border-radius: 8px;

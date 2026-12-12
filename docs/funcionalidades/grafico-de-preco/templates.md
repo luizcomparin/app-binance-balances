@@ -1,7 +1,7 @@
 ---
 titulo: Layouts do gráfico
 resumo: Perfis salvos com todas as configurações do gráfico de preço (tempo gráfico, camadas, indicadores, painéis, engrenagens e desenhos), para trocar de "modelo de gráfico" com um clique; ficam no localStorage, com exportar/importar JSON.
-arquivos: [public/components/price-chart/chartTemplates.js, public/components/price-chart/uniqueName.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/PriceChartPanel.js]
+arquivos: [public/components/price-chart/chartTemplates.js, public/components/price-chart/uniqueName.js, public/components/price-chart/popPlacement.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/PriceChartPanel.js]
 rotas: []
 eventos: []
 storage: [priceChartTemplates]
@@ -16,6 +16,8 @@ storage: [priceChartTemplates]
 O botão **Layouts** fica na barra do gráfico, ao lado de "Ajustar zoom". Ele mostra o nome do layout ativo.
 
 Colado a ele fica o **atalho de salvar** (só o ícone de disquete): um clique grava as mudanças no layout ativo. É o único jeito de sobrescrever um layout, e o salvamento é sempre explícito: mexer no gráfico **não** altera o layout sozinho. Com mudanças não salvas, ele mostra um **ponto amarelo** no canto; sem mudanças, fica desabilitado (só rolar o gráfico também o habilita, sem o ponto: ver Casos de borda). Não aparece com o Padrão (ou nenhum layout) ativo; nesse caso, as mudanças no Padrão só aparecem na etiqueta "modificado" do menu. Antes de gravar, `quickSave()` relê os layouts do `localStorage`, para não apagar os salvos em outra aba; se o layout ativo mudou na outra aba, só atualiza o botão.
+
+O menu fica sempre dentro da janela (`keepPopInWindow`, em `popPlacement.js`): desliza para o lado se não couber na largura e, em telas baixas, a lista de layouts encolhe e rola, com os botões abaixo dela à vista.
 
 O menu tem:
 

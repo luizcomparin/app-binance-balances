@@ -17,6 +17,7 @@ import { isTabActive, showTab } from "../tabs/Tabs.js";
 import { getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
 import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimContext, updateSimAvailability } from "./buySimulator.js";
+import { keepPopInWindow } from "./popPlacement.js";
 import { initAssetPicker } from "./assetPicker.js";
 import { initWatchlist } from "./watchlist.js";
 import { initSignalsPanel, loadSignals } from "./signals/signalsPanel.js";
@@ -1702,27 +1703,13 @@ export function initPriceChartPanel() {
   // botão de engrenagem: abre/fecha a lista de camadas (marcar uma camada não fecha a lista)
   const layersBtn = document.getElementById("price-chart-layers-btn");
   const layersPop = document.getElementById("price-chart-layers");
+  const placeLayers = layersPop && keepPopInWindow(layersPop);
   function setLayersOpen(open) {
     if (!layersBtn || !layersPop) return;
     layersPop.hidden = !open;
     layersBtn.setAttribute("aria-expanded", String(open));
     placeLayers();
   }
-  // a lista abre alinhada ao botão; sem espaço à direita, desliza para a esquerda até caber na janela.
-  // A altura vai até a borda de baixo da janela (o resto rola dentro da lista), com um mínimo utilizável
-  function placeLayers() {
-    if (!layersPop || layersPop.hidden) return;
-    const margin = 8;
-    layersPop.style.left = "0px";
-    const { clientWidth, clientHeight } = document.documentElement;
-    const { top } = layersPop.getBoundingClientRect();
-    layersPop.style.maxHeight = `${Math.max(240, clientHeight - margin - Math.max(top, margin))}px`;
-    const { left, right } = layersPop.getBoundingClientRect();
-    const overflow = right + margin - clientWidth;
-    if (overflow > 0) layersPop.style.left = `${-Math.min(overflow, Math.max(0, left - margin))}px`;
-  }
-  window.addEventListener("resize", placeLayers);
-  window.addEventListener("scroll", placeLayers, { passive: true });
   layersBtn?.addEventListener("click", () => setLayersOpen(layersPop.hidden));
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#price-chart-layers-wrap")) setLayersOpen(false);

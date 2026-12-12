@@ -8,6 +8,7 @@
 
 import { cleanPosition, parsePosition, POSITION_STORAGE_KEY } from "./chartPosition.js";
 import { countStyles, importLibrary, readLibrary, STYLES_STORAGE_KEY } from "./drawingStyleLibrary.js";
+import { keepPopInWindow } from "./popPlacement.js";
 import { FACTORY_NAME, uniqueName } from "./uniqueName.js";
 
 export const TEMPLATES_STORAGE_KEY = "priceChartTemplates";
@@ -233,6 +234,7 @@ try {
 
 let store = null;
 let els = null;
+let placePop = null;
 // período mudado pela rolagem do gráfico: não fica no localStorage (nem conta como "modificado"),
 // mas entra no layout ao salvar
 // beforeSave grava o período e a posição atuais; beforeApply para de gravar a posição (a página vai recarregar)
@@ -314,6 +316,7 @@ function setOpen(open) {
     store = readStore();
     els.form.hidden = true;
     renderMenu();
+    placePop();
   }
 }
 
@@ -490,6 +493,7 @@ export function initChartTemplates(hooks) {
     importBtn: document.getElementById("price-chart-templates-import"),
     file: document.getElementById("price-chart-templates-file"),
   };
+  placePop = keepPopInWindow(els.pop);
   store = readStore();
   if (settledEarly) chartTimeframeSettled();
   renderButton();
