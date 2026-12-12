@@ -404,7 +404,17 @@ function renderAvailable() {
   }
   // durante o arraste a barra fica onde a pessoa pôs (o arredondamento ao passo do par a faria pular)
   if (ticket.applyingPct == null) slider.value = String(Math.round(percent));
-  slider.style.setProperty("--pct", slider.value);
+  renderSlider(Number(slider.value));
+}
+
+// desenho da barra: parte preenchida, losangos já passados e o balão com a %
+function renderSlider(value) {
+  const box = $("ot-slider-box");
+  box.style.setProperty("--pct", value);
+  $("ot-slider-tip").textContent = `${value}%`;
+  box.querySelectorAll("[data-mark]").forEach((m) => m.classList.toggle("is-passed", Number(m.dataset.mark) <= value));
+  // o atalho embaixo do marcador sai da frente, senão não daria para arrastá-lo
+  box.querySelectorAll("[data-pct]").forEach((b) => (b.hidden = Math.abs(Number(b.dataset.pct) * 100 - value) <= 3));
 }
 
 function applyPct(pct) {

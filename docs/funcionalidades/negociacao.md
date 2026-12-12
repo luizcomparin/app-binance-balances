@@ -57,7 +57,7 @@ storage: []
   - tipo: Limite, Mercado, Stop-limite e Limite (só maker). **Compra a mercado é sempre pelo Total em USDT**: por quantidade, o gasto real depende da execução (livro raso, deslize) e poderia passar do limite por ordem. Boleta, validação e server recusam compra a mercado por quantidade. Venda a mercado pode ser por quantidade;
   - disparo (só no stop-limite) e preço (a mercado, o campo vira "Preço de mercado"). As setas ▴/▾ de disparo, preço e quantidade andam um passo do par (`stepBy`);
   - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro. A ordem a mercado usa o passo de quantidade de mercado (`MARKET_LOT_SIZE`), como a validação e o server;
-  - barra de % do saldo (`#ot-slider`, 0 a 100) com atalhos 25/50/75/100% (compra: do USDT; venda: da moeda). Ela acompanha o que for digitado (`balancePercent`), e 0% limpa quantidade e total;
+  - barra de % do saldo (`#ot-slider`, 0 a 100; a % aparece num balão) com atalhos de 25/50/75/100% nos losangos (compra: do USDT; venda: da moeda). Ela acompanha o que for digitado (`balancePercent`), e 0% limpa quantidade e total;
   - **Disponível** e **Compra/Venda máx.** do lado escolhido (`renderAvailable`): pelo saldo e pelo preço do campo, sem considerar a taxa nem o limite por ordem. O mínimo do par aparece dentro do campo Total;
   - **TP/SL** e **Taxa estimada**: ver as seções abaixo;
   - aceita vírgula decimal. Um número ambíguo (ex.: "1,000.5") vira inválido, não é adivinhado.

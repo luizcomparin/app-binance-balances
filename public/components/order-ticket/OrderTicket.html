@@ -29,43 +29,52 @@
         </div>
       </div>
 
-      <div class="ot-field" id="ot-price-field">
-        <label>
+      <div class="ot-row">
+        <div class="ot-field" id="ot-price-field">
+          <label>
+            <span>Preço</span>
+            <input type="text" inputmode="decimal" id="ot-price-input" placeholder="0.00" />
+            <span class="ot-unit">USDT</span>
+          </label>
+          <div class="ot-steppers">
+            <button type="button" tabindex="-1" data-step-for="ot-price-input" data-dir="1" aria-label="Aumentar o preço">▴</button>
+            <button type="button" tabindex="-1" data-step-for="ot-price-input" data-dir="-1" aria-label="Diminuir o preço">▾</button>
+          </div>
+        </div>
+        <div class="ot-field is-static" id="ot-market-field" hidden>
           <span>Preço</span>
-          <input type="text" inputmode="decimal" id="ot-price-input" placeholder="0.00" />
-          <span class="ot-unit">USDT</span>
-        </label>
-        <div class="ot-steppers">
-          <button type="button" tabindex="-1" data-step-for="ot-price-input" data-dir="1" aria-label="Aumentar o preço">▴</button>
-          <button type="button" tabindex="-1" data-step-for="ot-price-input" data-dir="-1" aria-label="Diminuir o preço">▾</button>
+          <span>Preço de mercado</span>
         </div>
-      </div>
-      <div class="ot-field is-static" id="ot-market-field" hidden>
-        <span>Preço</span>
-        <span>Preço de mercado</span>
-      </div>
-
-      <div class="ot-field">
-        <label>
-          <span>Quantidade</span>
-          <input type="text" inputmode="decimal" id="ot-qty" placeholder="0" />
-          <span class="ot-unit" id="ot-qty-unit"></span>
-        </label>
-        <div class="ot-steppers">
-          <button type="button" tabindex="-1" data-step-for="ot-qty" data-dir="1" aria-label="Aumentar a quantidade">▴</button>
-          <button type="button" tabindex="-1" data-step-for="ot-qty" data-dir="-1" aria-label="Diminuir a quantidade">▾</button>
+        <div class="ot-field">
+          <label>
+            <span title="Quantidade">Qtd.</span>
+            <input type="text" inputmode="decimal" id="ot-qty" placeholder="0" aria-label="Quantidade" />
+            <span class="ot-unit" id="ot-qty-unit"></span>
+          </label>
+          <div class="ot-steppers">
+            <button type="button" tabindex="-1" data-step-for="ot-qty" data-dir="1" aria-label="Aumentar a quantidade">▴</button>
+            <button type="button" tabindex="-1" data-step-for="ot-qty" data-dir="-1" aria-label="Diminuir a quantidade">▾</button>
+          </div>
         </div>
       </div>
 
-      <!-- parte do saldo disponível: barra contínua + atalhos -->
-      <div class="ot-slider">
+      <!-- parte do saldo disponível: losangos (desenho) | barra | atalhos clicáveis sobre os losangos | balão com a % -->
+      <div class="ot-slider" id="ot-slider-box">
+        <div class="ot-marks" aria-hidden="true">
+          <i data-mark="0"></i>
+          <i data-mark="25"></i>
+          <i data-mark="50"></i>
+          <i data-mark="75"></i>
+          <i data-mark="100"></i>
+        </div>
         <input type="range" id="ot-slider" min="0" max="100" step="1" value="0" disabled aria-label="Parte do saldo disponível (%)" />
-        <div class="ot-pcts" aria-label="Parte do saldo disponível">
-          <button type="button" data-pct="0.25">25%</button>
-          <button type="button" data-pct="0.5">50%</button>
-          <button type="button" data-pct="0.75">75%</button>
-          <button type="button" data-pct="1">100%</button>
+        <div class="ot-pcts">
+          <button type="button" data-pct="0.25" title="25%" aria-label="25% do saldo disponível"></button>
+          <button type="button" data-pct="0.5" title="50%" aria-label="50% do saldo disponível"></button>
+          <button type="button" data-pct="0.75" title="75%" aria-label="75% do saldo disponível"></button>
+          <button type="button" data-pct="1" title="100%" aria-label="100% do saldo disponível"></button>
         </div>
+        <span class="ot-slider-tip" id="ot-slider-tip" aria-hidden="true">0%</span>
       </div>
 
       <div class="ot-field">
@@ -82,7 +91,7 @@
         <span>TP/SL</span>
         <span class="ot-muted" id="ot-tpsl-hint"></span>
       </label>
-      <div class="ot-tpsl-fields" id="ot-tpsl-fields" hidden>
+      <div class="ot-row" id="ot-tpsl-fields" hidden>
         <div class="ot-field">
           <label>
             <span>TP</span>

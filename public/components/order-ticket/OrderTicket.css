@@ -62,7 +62,7 @@
 /* estrutura da boleta Spot da Binance: campos empilhados numa coluna; avisos e ordens abertas ao lado */
 .ot-main {
   display: grid;
-  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
   gap: 8px 16px;
   max-height: calc(100vh - 40px); /* janela baixa: rola dentro da boleta */
   overflow: hidden auto;
@@ -234,37 +234,46 @@
   color: var(--text);
 }
 
-/* barra de % do saldo: trilho com losangos em 0/25/50/75/100 */
+/* barra de % do saldo, como a da Binance. O centro do marcador vai de --thumb/2 a 100% − --thumb/2: trilho, losangos
+   e balão usam a mesma conta */
 .ot-slider {
-  --thumb: 12px;
+  --thumb: 14px;
+  --pct: 0;
+  position: relative;
+  height: 20px;
 }
 
 .ot-slider input {
-  --pct: 0;
+  position: relative;
   display: block;
   width: 100%;
-  height: 14px;
+  height: 100%;
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
-  background:
-    linear-gradient(90deg, var(--text) calc(var(--pct) * 1%), rgba(255, 255, 255, 0.22) 0) center / calc(100% - var(--thumb)) 2px no-repeat;
+  background: none;
   cursor: pointer;
 }
 
 .ot-slider input:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
 }
 
+.ot-slider input:focus-visible {
+  outline: 1px solid #f0b90b;
+  border-radius: 4px;
+}
+
+/* o * { box-sizing } do app não alcança o marcador: sem isto ele fica mais largo e sai do centro */
 .ot-slider input::-webkit-slider-thumb {
   -webkit-appearance: none;
+  box-sizing: border-box;
   width: var(--thumb);
   height: var(--thumb);
   background: var(--card);
   border: 2px solid var(--text);
   border-radius: 2px;
-  transform: rotate(45deg) scale(0.8);
+  transform: rotate(45deg) scale(0.85);
 }
 
 .ot-slider input::-moz-range-thumb {
@@ -274,72 +283,105 @@
   background: var(--card);
   border: 2px solid var(--text);
   border-radius: 2px;
-  transform: rotate(45deg) scale(0.8);
+  transform: rotate(45deg) scale(0.85);
 }
 
-.ot-slider input:focus-visible {
-  outline: 1px solid #f0b90b;
-  border-radius: 4px;
+/* trilho e losangos, atrás do marcador */
+.ot-marks {
+  position: absolute;
+  inset: 0 calc(var(--thumb) / 2);
+  background: linear-gradient(90deg, var(--text) calc(var(--pct) * 1%), #4a5672 0) center / 100% 1px no-repeat;
 }
 
+.ot-marks i {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--card);
+  border: 1px solid #4a5672;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.ot-marks i.is-passed {
+  background: var(--text);
+  border-color: var(--text);
+}
+
+/* área clicável de cada losango (valor exato, sem depender da mira) */
 .ot-pcts {
-  position: relative;
-  height: 12px;
-  margin: 0 calc(var(--thumb) / 2);
+  position: absolute;
+  inset: 0 calc(var(--thumb) / 2);
+  pointer-events: none;
 }
 
 .ot-pcts button {
   position: absolute;
   top: 0;
-  width: 40px;
-  margin-left: -20px;
+  width: 14px;
+  height: 100%;
+  margin-left: -7px;
   padding: 0;
   background: none;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 12px;
+  pointer-events: auto;
 }
 
-/* losango do atalho, sobre o trilho */
-.ot-pcts button::before {
-  content: "";
-  position: absolute;
-  top: -10px;
-  left: 50%;
-  width: 6px;
-  height: 6px;
-  margin-left: -3px;
-  background: var(--card);
-  border: 1px solid var(--muted);
-  transform: rotate(45deg);
-  pointer-events: none;
+.ot-pcts button[hidden] {
+  display: none;
 }
 
-.ot-pcts button:hover {
-  color: var(--text);
-}
-
+.ot-marks [data-mark="25"],
 .ot-pcts [data-pct="0.25"] {
   left: 25%;
 }
 
+.ot-marks [data-mark="50"],
 .ot-pcts [data-pct="0.5"] {
   left: 50%;
 }
 
+.ot-marks [data-mark="75"],
 .ot-pcts [data-pct="0.75"] {
   left: 75%;
 }
 
-/* o último alinha o texto à borda do campo (não vaza da coluna); o losango continua no fim do trilho */
+.ot-marks [data-mark="100"],
 .ot-pcts [data-pct="1"] {
   left: 100%;
-  margin-left: calc(var(--thumb) / 2 - 40px);
-  text-align: right;
 }
 
-.ot-pcts [data-pct="1"]::before {
-  left: calc(100% - var(--thumb) / 2);
+.ot-marks [data-mark="0"] {
+  left: 0;
+}
+
+/* balão com a %: aparece ao passar o mouse, arrastar ou focar */
+.ot-slider-tip {
+  position: absolute;
+  bottom: calc(100% - 1px);
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--pct) / 100);
+  z-index: 2;
+  padding: 1px 5px;
+  background: var(--text);
+  border-radius: 3px;
+  color: #0b1021;
+  font-size: 11px;
+  font-weight: 600;
+  transform: translateX(-50%);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.ot-slider:hover .ot-slider-tip,
+.ot-slider:focus-within .ot-slider-tip {
+  visibility: visible;
+}
+
+.ot-slider:has(input:disabled) {
+  opacity: 0.5;
+}
+
+.ot-slider:has(input:disabled) .ot-slider-tip {
+  visibility: hidden;
 }
 
 .ot-check {
@@ -363,17 +405,17 @@
   cursor: not-allowed;
 }
 
-.ot-tpsl-fields {
+.ot-row {
   display: flex;
   gap: 5px;
 }
 
-.ot-tpsl-fields .ot-field {
+.ot-row .ot-field {
   flex: 1;
   min-width: 0;
 }
 
-.ot-tpsl-fields[hidden] {
+.ot-row[hidden] {
   display: none;
 }
 
