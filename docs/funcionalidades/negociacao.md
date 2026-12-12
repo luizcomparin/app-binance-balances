@@ -40,7 +40,8 @@ storage: []
 
 - **Barra fixa na margem inferior** (`position: sticky; bottom: 0`).
   - É o último slot de `.app` em `AppShell.html`, então gruda no fundo da janela durante a rolagem e não cobre o fim da página.
-  - Só aparece com o modo ligado. Pode ser recolhida (▾/▴), o que esconde também a lista de ordens.
+  - Só aparece com o modo ligado. Pode ser recolhida (▾/▴ no canto): sobra só a linha "Ordens abertas · par · ambiente".
+  - **Sem cabeçalho próprio** (pedido da pessoa, para ocupar menos altura): o par e o ambiente ficam no título das ordens abertas, em vermelho na conta real, e o ↻ ao lado relê preço, saldos e ordens.
 - **Estrutura visual da boleta Spot da Binance**, em duas colunas (`.ot-main`; uma só abaixo de 900 px):
   - à esquerda, o formulário empilhado (`#ot-form`): Comprar/Vender (um lado por vez), tipos em abas, campos com rótulo à esquerda e unidade à direita, barra de % do saldo, disponível/máximo e os botões;
   - à direita (`.ot-aside`), resumo, confirmação, avisos, resultado e ordens abertas. Assim os avisos não empurram os botões.
@@ -50,7 +51,7 @@ storage: []
   - Validar e Enviar ficam bloqueados (`pairTradable`), e o server também recusa.
 - **Moeda do gráfico sem par em USDT** (o gráfico USDT/BRL, aberto também por BRL; `ticketAssetFor`): a boleta continua no par anterior e avisa.
 - **Ao trocar de moeda, a boleta do par anterior é descartada na hora** (`clearTicketContext`): sem validação, sem confirmação e com Comprar/Vender desabilitados até a boleta do par novo carregar. Nunca há uma ordem do par antigo com o cabeçalho já no novo. A mensagem de resultado usa o par da ordem enviada.
-- **Acompanha a moeda do gráfico de preço:** `openPriceChart` emite `CHART_ASSET_CHANGED`, e `getChartAsset()` dá a moeda inicial. Busca `GET /trading/ticket/<MOEDA>` (par `MOEDA/USDT` no ambiente de negociação). Mostra o selo do ambiente (**TESTNET**), o último preço, o livro (melhor compra / melhor venda) e o saldo disponível da conta de negociação.
+- **Acompanha a moeda do gráfico de preço:** `openPriceChart` emite `CHART_ASSET_CHANGED`, e `getChartAsset()` dá a moeda inicial. Busca `GET /trading/ticket/<MOEDA>` (par `MOEDA/USDT` no ambiente de negociação). O último preço preenche o campo Preço; o livro (melhor compra / melhor venda) e os saldos alimentam a validação, o disponível e a taxa.
 - **Campos:**
   - Comprar/Vender;
   - tipo: Limite, Mercado, Stop-limite e Limite (só maker). **Compra a mercado é sempre pelo Total em USDT**: por quantidade, o gasto real depende da execução (livro raso, deslize) e poderia passar do limite por ordem. Boleta, validação e server recusam compra a mercado por quantidade. Venda a mercado pode ser por quantidade;
@@ -134,8 +135,7 @@ storage: []
 - **Os eventos só disparam releituras.** A lista de ordens e os saldos continuam vindo das consultas REST, já validadas. Um evento só faz a boleta recarregar (agrupado em 400 ms), nunca é usado como número.
   - Ordem do par aberto vira uma **linha de atividade** (`#ot-activity`, últimas 5, `describeExecution`). Exemplos: "Ordem 123 aberta…", "Ordem 123 executada: compra de 0,00031 BTC a 46.967,25 (total … a preço médio …)", "cancelada", "expirou", "rejeitada: saldo insuficiente".
   - Isso mostra também execuções que acontecem depois (uma ordem limite que executa com a página aberta) e ordens feitas fora do app.
-- **Indicador** no cabeçalho da boleta (`#ot-stream`, `describeStreamStatus`):
-  - "conta ao vivo" (verde);
+- **Indicador** ao lado do título das ordens abertas (`#ot-stream`, `describeStreamStatus`), visível só quando o tempo real **não** está funcionando:
   - "conectando a conta…" (âmbar);
   - "sem tempo real da conta" (vermelho, com o motivo no `title`): nesse caso, use o ↻.
 - **Reconexão sem perder nada:** a cada (re)inscrição o server manda `resync`, e a página recarrega tudo (eventos do intervalo não chegam). Evento com formato inesperado vira `invalid`: recarrega e mostra um aviso na atividade.
@@ -177,7 +177,7 @@ A negociação real acontece **só numa subconta de Trade**, criada com e-mail v
   - Na conta real, a conta traz grupos de negociação (ex.: `TRD_GRP_066`), não `"SPOT"`.
   - Dado ausente ou malformado = erro.
   - A boleta mostra um erro se o par não for permitido (`symbolAllowed`).
-- Na página: selo **CONTA REAL** vermelho na boleta, interruptor vermelho e confirmação com "ATENÇÃO: CONTA REAL… DINHEIRO DE VERDADE".
+- Na página: título das ordens abertas com **CONTA REAL** em vermelho na boleta, interruptor vermelho e confirmação com "ATENÇÃO: CONTA REAL… DINHEIRO DE VERDADE".
 
 **Passo a passo no site (a pessoa faz):**
 1. Criar a subconta (Sub Accounts → Account Management → Create Sub Account, com **e-mail virtual**).
@@ -286,7 +286,7 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
 - Sem chave de negociação: `GET /trading/status` mostra `configured: false, enabled: false`. Rotas de escrita sem token, com `Host` falso ou com `Origin` de outro site → 403. O resto do app funciona como antes.
 - Página **sem** chave de negociação: o interruptor mostra "Somente leitura" desabilitado, com o motivo no `title`. A boleta não aparece.
 - Página **com** a chave da testnet no `.env`:
-  1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET, o par do gráfico, o preço, o livro e os saldos da testnet.
+  1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET e o par do gráfico no título das ordens abertas, o preço no campo e o saldo da testnet.
   2. Preencha uma compra limite e confira o arredondamento, o total e o resumo. Clique em **Validar** e espere "A Binance aceitou a ordem de teste".
   3. Clique em **Comprar BTC**, confira a confirmação, mude a quantidade (a confirmação fecha), envie de novo e confirme.
      - Um limite abaixo do livro deve mostrar "Compra aberta no livro" e aparecer na lista de ordens abertas.
@@ -295,5 +295,5 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   5. Na lista, clique em **Cancelar** uma vez (vira "Confirmar?" e volta sozinho em 4 s) e depois duas vezes (cancela). **Cancelar todas** pede o segundo clique com a contagem.
   6. **TP/SL** (na testnet): compra limite abaixo do preço, com os dois disparos. Confira a confirmação, as três ordens na lista e cancele uma (todas saem). Depois, uma compra que executa na hora: o TP e o SL devem ficar ativos. Passe para Vender ou Mercado: a caixa trava com o motivo.
   7. Troque a moeda no gráfico (a boleta e a lista acompanham), role a página (a boleta continua no fundo) e desligue (ela some).
-  8. Tempo real da conta: o indicador mostra "conta ao vivo". Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
+  8. Tempo real da conta: nenhum aviso de tempo real aparece ao lado do título das ordens abertas. Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
 - Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Somente leitura.

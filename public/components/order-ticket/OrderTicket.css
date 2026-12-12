@@ -8,43 +8,13 @@
   background: rgba(17, 23, 46, 0.97);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(240, 185, 11, 0.45);
-  border-radius: 16px 16px 0 0;
+  border-radius: 12px 12px 0 0;
   box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.45);
-  padding: 10px 16px 12px;
+  padding: 8px 12px;
 }
 
 .order-ticket[hidden] {
   display: none;
-}
-
-.ot-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-
-.ot-env {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #0a0e1d;
-  background: #f0b90b;
-  border-radius: 6px;
-  padding: 2px 8px;
-}
-
-.ot-symbol {
-  font-size: 15px;
-}
-
-.ot-price {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-}
-
-.ot-balances {
-  color: var(--muted);
 }
 
 .ot-spacer {
@@ -52,50 +22,79 @@
 }
 
 .ot-icon-btn {
-  padding: 4px 10px;
-  font-size: 14px;
+  padding: 2px 8px;
+  font-size: 12px;
 }
 
+/* botão de recolher no canto, fora do fluxo; a primeira linha da coluna da direita deixa espaço para ele */
+.ot-collapse {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  z-index: 1;
+}
+
+.ot-summary,
+.ot-confirm,
+.ot-aside > .ot-messages,
+.order-ticket.is-collapsed .ot-orders-head {
+  margin-right: 40px;
+}
+
+/* recolhida: sobra só a linha das ordens abertas (par e ambiente) */
 .order-ticket.is-collapsed .ot-main {
+  display: block;
+}
+
+.order-ticket.is-collapsed .ot-body,
+.order-ticket.is-collapsed .ot-aside > :not(.ot-orders),
+.order-ticket.is-collapsed .ot-orders > :not(.ot-orders-head),
+.order-ticket.is-collapsed .ot-cancel-all {
   display: none;
+}
+
+.order-ticket.is-collapsed .ot-aside,
+.order-ticket.is-collapsed .ot-orders {
+  padding: 0;
+  border: none;
 }
 
 /* estrutura da boleta Spot da Binance: campos empilhados numa coluna; avisos e ordens abertas ao lado */
 .ot-main {
   display: grid;
-  grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
-  gap: 12px 24px;
-  margin-top: 10px;
-  max-height: calc(100vh - 80px); /* janela baixa: rola dentro da boleta */
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  gap: 8px 16px;
+  max-height: calc(100vh - 40px); /* janela baixa: rola dentro da boleta */
   overflow: hidden auto;
 }
 
 .ot-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   margin: 0;
 }
 
 .ot-aside {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  padding-left: 24px;
+  padding-left: 16px;
   border-left: 1px solid var(--border);
 }
 
 .ot-sides {
   display: flex;
   background: var(--card-alt);
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .ot-side {
   flex: 1;
-  border-radius: 8px;
-  padding: 8px 16px;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 12px;
   background: transparent;
   color: var(--muted);
 }
@@ -126,11 +125,11 @@
 }
 
 .ot-type {
-  padding: 4px 0;
+  padding: 2px 0;
   border-radius: 0;
   background: none;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .ot-type:hover,
@@ -145,10 +144,10 @@
 /* campo: rótulo à esquerda, valor e unidade à direita, setas na borda */
 .ot-field {
   display: flex;
-  height: 40px;
+  height: 28px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: 6px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -165,9 +164,9 @@
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 0 12px;
+  padding: 0 8px;
   cursor: text;
 }
 
@@ -185,7 +184,7 @@
   outline: none;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -205,7 +204,7 @@
 .ot-field.is-static {
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: 0 8px;
   border-color: transparent;
   background: rgba(255, 255, 255, 0.05);
 }
@@ -213,7 +212,7 @@
 .ot-steppers {
   display: flex;
   flex-direction: column;
-  width: 28px;
+  width: 22px;
   border-left: 1px solid rgba(255, 255, 255, 0.18);
 }
 
@@ -223,7 +222,7 @@
   border-radius: 0;
   background: none;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 9px;
   line-height: 1;
 }
 
@@ -237,14 +236,14 @@
 
 /* barra de % do saldo: trilho com losangos em 0/25/50/75/100 */
 .ot-slider {
-  --thumb: 14px;
+  --thumb: 12px;
 }
 
 .ot-slider input {
   --pct: 0;
   display: block;
   width: 100%;
-  height: 18px;
+  height: 14px;
   margin: 0;
   appearance: none;
   -webkit-appearance: none;
@@ -285,7 +284,7 @@
 
 .ot-pcts {
   position: relative;
-  height: 16px;
+  height: 12px;
   margin: 0 calc(var(--thumb) / 2);
 }
 
@@ -297,15 +296,15 @@
   padding: 0;
   background: none;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 10px;
+  line-height: 12px;
 }
 
 /* losango do atalho, sobre o trilho */
 .ot-pcts button::before {
   content: "";
   position: absolute;
-  top: -12px;
+  top: -10px;
   left: 50%;
   width: 6px;
   height: 6px;
@@ -346,15 +345,15 @@
 .ot-check {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: fit-content;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
 }
 
 .ot-check input {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   margin: 0;
   accent-color: #f0b90b;
 }
@@ -366,8 +365,12 @@
 
 .ot-tpsl-fields {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  gap: 5px;
+}
+
+.ot-tpsl-fields .ot-field {
+  flex: 1;
+  min-width: 0;
 }
 
 .ot-tpsl-fields[hidden] {
@@ -376,13 +379,13 @@
 
 .ot-avail {
   margin: 0;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .ot-avail > div {
   display: flex;
   justify-content: space-between;
-  line-height: 20px;
+  line-height: 15px;
 }
 
 .ot-avail dt {
@@ -402,19 +405,20 @@
 }
 
 .ot-summary {
-  margin: 2px 0 0;
-  font-size: 13px;
+  margin-top: 0;
+  margin-bottom: 0;
+  font-size: 12px;
 }
 
 .ot-messages {
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .ot-messages li {
-  padding: 2px 0;
+  padding: 1px 0;
 }
 
 .ot-messages .is-error {
@@ -435,19 +439,20 @@
 
 .ot-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 10px;
   color: var(--muted);
-}
-
-.ot-book {
-  color: var(--muted);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
 }
 
 .ot-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
+}
+
+.ot-actions button,
+.ot-confirm-actions button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 
 .ot-actions .ot-send {
@@ -477,8 +482,8 @@
 .ot-confirm {
   border: 1px solid rgba(240, 185, 11, 0.6);
   background: rgba(240, 185, 11, 0.08);
-  border-radius: 12px;
-  padding: 10px 12px;
+  border-radius: 8px;
+  padding: 6px 10px;
 }
 
 .ot-confirm[hidden] {
@@ -486,21 +491,22 @@
 }
 
 .ot-confirm-title {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .ot-confirm-actions {
   display: flex;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 /* ordens abertas da conta de negociação */
 .ot-orders {
   border-top: 1px solid var(--border);
-  padding-top: 8px;
-  font-size: 13px;
+  padding-top: 4px;
+  font-size: 12px;
 }
 
 .ot-orders-head {
@@ -511,8 +517,9 @@
 
 .ot-cancel-all,
 .ot-cancel {
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
 }
 
 .ot-cancel-all[hidden] {
@@ -551,7 +558,7 @@
 }
 
 .ot-orders-table td {
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -571,15 +578,11 @@
 
 /* indicador do tempo real da conta de negociação */
 .ot-stream {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .ot-stream::before {
   content: "● ";
-}
-
-.ot-stream.is-ok {
-  color: #52ffa8;
 }
 
 .ot-stream.is-warning {
@@ -591,13 +594,16 @@
 }
 
 .ot-activity {
-  font-size: 12px;
+  font-size: 11px;
 }
 
-/* conta real: selo vermelho (dinheiro de verdade) */
-.ot-env.is-real {
-  background: #ff5d73;
-  color: #fff;
+/* conta real: título em vermelho (dinheiro de verdade) */
+#ot-orders-title.is-real {
+  color: #ff5d73;
+}
+
+.ot-stream[hidden] {
+  display: none;
 }
 
 .ot-unresolved:not([hidden]) {
@@ -615,5 +621,10 @@
   .ot-aside {
     padding-left: 0;
     border-left: none;
+  }
+
+  /* numa coluna só, o botão de recolher fica ao lado do Comprar/Vender */
+  .ot-sides {
+    margin-right: 32px;
   }
 }

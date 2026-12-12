@@ -119,10 +119,6 @@ export function initOrderTicket() {
     syncLinked();
   });
   root.querySelectorAll("[data-pct]").forEach((btn) => btn.addEventListener("click", () => applyPct(Number(btn.dataset.pct))));
-  $("ot-refresh").addEventListener("click", () => {
-    loadTicket();
-    loadOpenOrders();
-  });
   $("ot-collapse").addEventListener("click", toggleCollapsed);
   $("ot-validate").addEventListener("click", sendTestOrder);
   $("ot-form").addEventListener("submit", (e) => {
@@ -131,7 +127,10 @@ export function initOrderTicket() {
   });
   $("ot-confirm-yes").addEventListener("click", sendOrder);
   $("ot-confirm-no").addEventListener("click", closeConfirm);
-  $("ot-orders-refresh").addEventListener("click", () => loadOpenOrders());
+  $("ot-orders-refresh").addEventListener("click", () => {
+    loadTicket();
+    loadOpenOrders();
+  });
   $("ot-cancel-all").addEventListener("click", (e) => armThen(e.currentTarget, cancelAll));
   $("ot-unresolved-ack").addEventListener("click", (e) => armThen(e.currentTarget, acknowledgeUnresolved));
   $("ot-orders-body").addEventListener("click", (e) => {
@@ -207,6 +206,7 @@ function renderStream(s) {
   el.textContent = d.text;
   el.title = d.title;
   el.className = `ot-stream is-${d.kind}`;
+  el.hidden = d.kind === "ok"; // só ocupa espaço quando há problema
 }
 
 function onStatus(status) {
@@ -214,8 +214,7 @@ function onStatus(status) {
   const enabled = Boolean(status.enabled);
   const wasHidden = root.hidden;
   root.hidden = !enabled;
-  $("ot-env").textContent = ENV_BADGES[status.env] || String(status.env || "").toUpperCase();
-  $("ot-env").classList.toggle("is-real", status.env === "real");
+  $("ot-orders-title").classList.toggle("is-real", status.env === "real");
   if (!enabled) {
     closeConfirm();
     ticket.ctx = null;
@@ -235,7 +234,6 @@ function onStatus(status) {
 async function loadTicket({ resetPrice = false, silent = false } = {}) {
   const id = ++ticket.reqId;
   const asset = ticket.asset || DEFAULT_ASSET;
-  $("ot-symbol").textContent = `${asset} / USDT`;
   if (!silent) {
     showMessages([{ kind: "info", text: "Carregando o par no ambiente de negociação..." }]);
     showResult([]);
@@ -297,22 +295,14 @@ function renderHead() {
   const ctx = ticket.ctx;
   const min = ctx && ticket.filters?.minNotional;
   $("ot-total").placeholder = min ? `Mínimo ${formatQty(min)}` : "0.00";
-  $("ot-price").textContent = ctx ? `${formatPrice(ctx.price)} USDT` : "--";
   if (!ctx) {
     $("ot-qty-unit").textContent = ticket.asset || "";
-    $("ot-balances").textContent = "";
     renderAvailable();
     renderBracket();
     renderFee();
-    $("ot-book").textContent = "";
     renderPairNotices();
     return;
   }
-  $("ot-book").textContent = ctx.bestBid && ctx.bestAsk ? `livro ${formatPrice(ctx.bestBid)} / ${formatPrice(ctx.bestAsk)}` : "";
-  const base = ctx.balances[ctx.baseAsset] || { free: 0 };
-  const quote = ctx.balances[ctx.quoteAsset] || { free: 0 };
-  $("ot-symbol").textContent = `${ctx.baseAsset} / ${ctx.quoteAsset}`;
-  $("ot-balances").textContent = `Disponível: ${formatQty(base.free)} ${ctx.baseAsset} · ${fmtUsdt(quote.free)} ${ctx.quoteAsset}`;
   $("ot-qty-unit").textContent = ctx.baseAsset;
   renderPairNotices();
 }
