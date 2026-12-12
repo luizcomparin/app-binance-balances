@@ -17,8 +17,8 @@ import {
   postTestOrder,
 } from "../../api/binance.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { getChartAsset } from "../price-chart/PriceChartPanel.js";
-import { balancePercent, floorToStep, parseFilters, stepBy, validateOrder } from "./orderFilters.js";
+import { cancelChartPricePick, getChartAsset, pickChartPrice } from "../price-chart/PriceChartPanel.js";
+import { balancePercent, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "./orderFilters.js";
 import { estimateFee } from "./orderFees.js";
 import {
   bracketBlocked,
@@ -83,6 +83,7 @@ export function initOrderTicket() {
   on(TRADING_STREAM_CHANGED, renderStream);
   on(TRADING_ACCOUNT_EVENT, onAccountEvent);
   on(CHART_ASSET_CHANGED, (chartAsset) => {
+    cancelChartPricePick(); // o clique seria no preço de outra moeda
     const asset = ticketAssetFor(chartAsset);
     if (!asset) {
       // ex.: gráfico USDT/BRL: não existe <MOEDA>/USDT para negociar; a boleta fica no par que estava, e avisa
@@ -108,6 +109,7 @@ export function initOrderTicket() {
   );
   $("ot-slider").addEventListener("input", (e) => applyPct(Number(e.target.value) / 100));
   $("ot-price-input").addEventListener("input", () => syncLinked());
+  $("ot-price-pick").addEventListener("click", togglePricePick);
   for (const id of ["ot-stop", "ot-tp", "ot-sl"]) $(id).addEventListener("input", recompute);
   $("ot-tpsl").addEventListener("change", recompute);
   $("ot-qty").addEventListener("input", () => {
@@ -216,6 +218,7 @@ function onStatus(status) {
   root.hidden = !enabled;
   $("ot-orders-title").classList.toggle("is-real", status.env === "real");
   if (!enabled) {
+    cancelChartPricePick();
     closeConfirm();
     ticket.ctx = null;
     ticket.reqId++; // descarta respostas em andamento
@@ -323,6 +326,7 @@ function setSide(side) {
 }
 
 function setType(type) {
+  if (type === "MARKET") cancelChartPricePick(); // a mercado não tem campo de preço
   ticket.type = type;
   document.querySelectorAll("#order-ticket .ot-type").forEach((btn) => {
     const active = btn.dataset.type === type;
@@ -331,6 +335,31 @@ function setType(type) {
   });
   renderTypeFields();
   recompute();
+}
+
+// mira do campo Preço: o próximo clique no gráfico preenche o preço (só o campo; nada é enviado). Clicar de novo desiste
+function togglePricePick() {
+  const btn = $("ot-price-pick");
+  if (btn.classList.contains("is-active")) return cancelChartPricePick();
+  if (!ticket.ctx || !ticket.filters) return; // par ainda carregando ou com erro (já avisado na boleta)
+  const mark = (on) => {
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  };
+  // gráfico em outro par (USDT/BRL): o preço clicado não seria o da boleta
+  if (getChartAsset() && ticketAssetFor(getChartAsset()) !== ticket.asset) {
+    showMessages([{ kind: "error", text: `Para escolher o preço no gráfico, abra nele ${ticket.asset}/USDT.` }]);
+    return;
+  }
+  const started = pickChartPrice((price) => {
+    mark(false);
+    if (price === null || !ticket.filters) return;
+    const input = $("ot-price-input");
+    input.value = roundToStep(price, ticket.filters.tickSize);
+    input.dispatchEvent(new Event("input")); // mesmo caminho da digitação
+  }, $("order-ticket").getBoundingClientRect().top);
+  mark(started);
+  if (!started) showMessages([{ kind: "error", text: "O gráfico ainda não carregou: tente de novo em instantes." }]);
 }
 
 // setas ▴/▾ do campo: um passo do par (tickSize no preço e no disparo, passo da quantidade na quantidade)
@@ -871,6 +900,7 @@ function showOrdersResult(items) {
 function toggleCollapsed() {
   const root = $("order-ticket");
   const collapsed = root.classList.toggle("is-collapsed");
+  if (collapsed) cancelChartPricePick();
   const btn = $("ot-collapse");
   btn.textContent = collapsed ? "▴" : "▾";
   btn.title = collapsed ? "Abrir a boleta" : "Recolher a boleta";

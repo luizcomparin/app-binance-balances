@@ -95,6 +95,14 @@ export function stepBy(value, step, dir) {
 	return d ? `${digits.slice(0, -d)}.${digits.slice(-d)}` : digits;
 }
 
+/** Múltiplo do passo mais PRÓXIMO do valor, nunca zero (preço clicado no gráfico, que cai entre dois passos). */
+export function roundToStep(value, step) {
+	const below = floorToStep(value, step);
+	if (!(Number(value) > 0) || !(Number(step) > 0)) return below;
+	const above = stepBy(below, step, 1);
+	return Number(below) > 0 && Number(value) - Number(below) < Number(above) - Number(value) ? below : above;
+}
+
 /** Quanto do saldo disponível a ordem usa, de 0 a 100 (posição da barra de %). */
 export function balancePercent(used, available) {
 	if (!(used > 0) || !(available > 0)) return 0;

@@ -1,7 +1,7 @@
 // Filtros do par e validação da boleta (public/components/order-ticket/orderFilters.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { balancePercent, decimalsOf, floorToStep, parseFilters, stepBy, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
+import { balancePercent, decimalsOf, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
 
 // formato do exchangeInfo da Binance (BTCUSDT)
 const FILTERS = parseFilters([
@@ -153,6 +153,17 @@ test("floorToStep: valor que já está no passo nunca perde um passo (aritmétic
 			assert.equal(floorToStep(text, step), text, `${text} / ${step}`);
 		}
 	}
+});
+
+test("roundToStep: múltiplo mais próximo do passo, nunca zero", () => {
+	assert.equal(roundToStep(47751.1689, "0.01000000"), "47751.17");
+	assert.equal(roundToStep(47751.1612, "0.01000000"), "47751.16");
+	assert.equal(roundToStep(47751.17, "0.01000000"), "47751.17");
+	assert.equal(roundToStep(0.00001234, "0.00000100"), "0.000012");
+	assert.equal(roundToStep(0.001, "0.01"), "0.01");
+	assert.equal(roundToStep(0, "0.01"), "0");
+	assert.equal(roundToStep(-5, "0.01"), "0");
+	assert.equal(roundToStep(1.5, "0"), "1.5");
 });
 
 test("stepBy: anda um passo exato do par, sem ficar negativo", () => {

@@ -56,6 +56,10 @@ storage: []
   - Comprar/Vender;
   - tipo: Limite, Mercado, Stop-limite e Limite (só maker). **Compra a mercado é sempre pelo Total em USDT**: por quantidade, o gasto real depende da execução (livro raso, deslize) e poderia passar do limite por ordem. Boleta, validação e server recusam compra a mercado por quantidade. Venda a mercado pode ser por quantidade;
   - disparo (só no stop-limite) e preço (a mercado, o campo vira "Preço de mercado"). As setas ▴/▾ de disparo, preço e quantidade andam um passo do par (`stepBy`);
+  - **mira no campo Preço** (`#ot-price-pick`, `togglePricePick`): o próximo clique no painel de preço do gráfico preenche o campo, no passo do par mais próximo (`roundToStep`). Só preenche; validar e enviar continuam iguais.
+    - Abre a aba do gráfico e o traz para a tela, se preciso (`pickChartPrice`, em `PriceChartPanel.js`; o clique é de `chart/pricePick.js`). Enquanto espera, o clique não mexe em desenhos nem na régua.
+    - Desistem da escolha: Esc, botão direito, clicar de novo na mira, trocar de moeda ou de aba, escolher uma ferramenta de desenho, passar para Mercado, recolher a boleta ou desligar o modo.
+    - Com o gráfico em outro par (USDT/BRL) ou ainda sem velas, avisa e não começa;
   - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro. A ordem a mercado usa o passo de quantidade de mercado (`MARKET_LOT_SIZE`), como a validação e o server;
   - barra de % do saldo (`#ot-slider`, 0 a 100; a % aparece num balão) com atalhos de 25/50/75/100% nos losangos (compra: do USDT; venda: da moeda). Ela acompanha o que for digitado (`balancePercent`), e 0% limpa quantidade e total;
   - **Disponível** e **Compra/Venda máx.** do lado escolhido (`renderAvailable`): pelo saldo e pelo preço do campo, sem considerar a taxa nem o limite por ordem. O mínimo do par aparece dentro do campo Total;
@@ -288,12 +292,13 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
 - Página **com** a chave da testnet no `.env`:
   1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET e o par do gráfico no título das ordens abertas, o preço no campo e o saldo da testnet.
   2. Preencha uma compra limite e confira o arredondamento, o total e o resumo. Clique em **Validar** e espere "A Binance aceitou a ordem de teste".
-  3. Clique em **Comprar BTC**, confira a confirmação, mude a quantidade (a confirmação fecha), envie de novo e confirme.
+  3. Clique na mira do campo Preço e depois no gráfico: o campo recebe o preço clicado, e o total acompanha. Repita e cancele com Esc.
+  4. Clique em **Comprar BTC**, confira a confirmação, mude a quantidade (a confirmação fecha), envie de novo e confirme.
      - Um limite abaixo do livro deve mostrar "Compra aberta no livro" e aparecer na lista de ordens abertas.
      - Uma venda a mercado pequena deve mostrar "Venda executada … a preço médio".
-  4. Teste valor abaixo do mínimo, saldo insuficiente, acima do limite por ordem e só-maker cruzando o livro.
-  5. Na lista, clique em **Cancelar** uma vez (vira "Confirmar?" e volta sozinho em 4 s) e depois duas vezes (cancela). **Cancelar todas** pede o segundo clique com a contagem.
-  6. **TP/SL** (na testnet): compra limite abaixo do preço, com os dois disparos. Confira a confirmação, as três ordens na lista e cancele uma (todas saem). Depois, uma compra que executa na hora: o TP e o SL devem ficar ativos. Passe para Vender ou Mercado: a caixa trava com o motivo.
-  7. Troque a moeda no gráfico (a boleta e a lista acompanham), role a página (a boleta continua no fundo) e desligue (ela some).
-  8. Tempo real da conta: nenhum aviso de tempo real aparece ao lado do título das ordens abertas. Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
+  5. Teste valor abaixo do mínimo, saldo insuficiente, acima do limite por ordem e só-maker cruzando o livro.
+  6. Na lista, clique em **Cancelar** uma vez (vira "Confirmar?" e volta sozinho em 4 s) e depois duas vezes (cancela). **Cancelar todas** pede o segundo clique com a contagem.
+  7. **TP/SL** (na testnet): compra limite abaixo do preço, com os dois disparos. Confira a confirmação, as três ordens na lista e cancele uma (todas saem). Depois, uma compra que executa na hora: o TP e o SL devem ficar ativos. Passe para Vender ou Mercado: a caixa trava com o motivo.
+  8. Troque a moeda no gráfico (a boleta e a lista acompanham), role a página (a boleta continua no fundo) e desligue (ela some).
+  9. Tempo real da conta: nenhum aviso de tempo real aparece ao lado do título das ordens abertas. Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
 - Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Somente leitura.

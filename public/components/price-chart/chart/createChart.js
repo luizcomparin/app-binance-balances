@@ -20,6 +20,7 @@ import { LiquidationBubbles } from "./liquidationBubbles.js";
 import { createFuturesPanes } from "./futuresPanes.js";
 import { createMeasureTool } from "./measureTool.js";
 import { createDrawings } from "./drawings.js";
+import { createPricePick } from "./pricePick.js";
 import { createDrawingToolbar } from "./drawingToolbar.js";
 import { createDrawingSettings } from "../drawingSettings.js";
 import { defaultStyle } from "../drawingStyleLibrary.js";
@@ -146,10 +147,11 @@ export function createPriceChart(els, handlers = {}) {
     getSeries: () => s.series,
     getPoints: () => s.points,
     getInterval: () => s.interval,
-    isBusy: () => measure.busy(),
+    isBusy: () => measure.busy() || pricePick.active(),
     isLog: () => !!s.logScale,
     onToolChange: (tool) => {
       toolbar.setActive(tool);
+      if (tool) pricePick.cancel(); // vai desenhar: o clique passa a ser do desenho
       handlers.onDrawingTool?.(tool);
     },
     getOrders: () => handlers.getMyOrders?.() || [],
@@ -169,8 +171,11 @@ export function createPriceChart(els, handlers = {}) {
     getSeries: () => s.series,
     getPoints: () => s.points,
     getInterval: () => s.interval,
-    isBlocked: () => drawings.isSnapping(),
+    isBlocked: () => drawings.isSnapping() || pricePick.active(),
   });
+
+  // escolha de preço pela boleta; criada por último: nos cliques, desenhos e régua ainda a veem ativa e não agem
+  const pricePick = createPricePick(chart, { container, wrap, getSeries: () => s.series, getPoints: () => s.points });
 
   // resumo das ordens abertas fora da faixa de preço visível
   const offTop = document.createElement("div");
@@ -783,7 +788,7 @@ export function createPriceChart(els, handlers = {}) {
     crosshairY = param.point && !param.paneIndex ? param.point.y : null;
     futures.crosshair(param.point && param.logical !== undefined ? Math.round(param.logical) : null);
     // medindo ou desenhando: o ponto seguinte segue o mouse (sem tooltip da vela)
-    if (measure.move(param) || drawings.move(param)) return tooltip.hide();
+    if (measure.move(param) || drawings.move(param) || pricePick.active()) return tooltip.hide();
     if (!s.series || !s.points || !param.point || param.time === undefined) return tooltip.hide();
     if (param.paneIndex) return tooltip.hide(); // mouse nos painéis de futuros: só os títulos mostram os valores
 
@@ -826,6 +831,14 @@ export function createPriceChart(els, handlers = {}) {
 
   return {
     fit,
+
+    /** próximo clique no painel de preço devolve o preço: onEnd(preço | null se cancelado). false = sem velas ainda */
+    pickPrice(onEnd) {
+      drawings.setTool(null);
+      measure.clear();
+      return pricePick.start(onEnd);
+    },
+    cancelPickPrice: () => pricePick.cancel(),
 
     update(opts) {
       s.opts = opts;
@@ -982,6 +995,7 @@ export function createPriceChart(els, handlers = {}) {
 
     // limpa ao trocar de moeda (sem destruir o gráfico)
     clear() {
+      pricePick.cancel();
       chart.priceScale("right", 0).setAutoScale(true); // a faixa de preço manual é da moeda anterior
       if (s.series) {
         for (const line of s.priceLines) s.series.removePriceLine(line);

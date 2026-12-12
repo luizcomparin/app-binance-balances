@@ -1730,6 +1730,7 @@ export function initPriceChartPanel() {
   on(TAB_CHANGED, (tab) => {
     if (tab !== PANEL_TAB) {
       picker?.close();
+      cancelChartPricePick();
       return;
     }
     if (!view.asset) {
@@ -1776,6 +1777,28 @@ function openInitialAsset(balancesLoaded = false) {
 
 // moeda aberta no gráfico (null antes da primeira) — usada pela boleta de negociação
 export const getChartAsset = () => view.asset || null;
+
+/**
+ * Escolhe um preço com um clique no gráfico (boleta de negociação): abre a aba, traz o gráfico para a tela se ele
+ * estiver fora dela e chama onEnd(preço na cotação do gráfico | null se cancelado). visibleBottom = y da janela em
+ * que a área livre termina (a boleta cobre o resto). false = gráfico sem velas carregadas (nada começa).
+ */
+export function pickChartPrice(onEnd, visibleBottom = window.innerHeight) {
+  showTab(PANEL_TAB);
+  if (!view.points || !chart?.pickPrice(onEnd)) return false;
+  const wrap = document.getElementById("price-chart-canvas-wrap");
+  const r = wrap.getBoundingClientRect();
+  const top = document.querySelector(".pc-top")?.offsetHeight ?? 0; // cabeçalho fixo cobre isto
+  const visible = Math.min(r.bottom, visibleBottom) - r.top;
+  if (r.top < top || visible < Math.min(r.height, visibleBottom - top) / 2) {
+    wrap.style.scrollMarginTop = `${top}px`;
+    wrap.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  return true;
+}
+
+/** Desiste da escolha em andamento (se houver) */
+export const cancelChartPricePick = () => chart?.cancelPickPrice();
 
 export function openPriceChart(asset) {
   asset = chartAssetOf(asset); // BRL abre no USDT/BRL

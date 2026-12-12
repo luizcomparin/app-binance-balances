@@ -209,6 +209,29 @@
   background: rgba(255, 255, 255, 0.05);
 }
 
+/* mira: escolher o preço com um clique no gráfico */
+.ot-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+  border-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  background: none;
+  color: var(--muted);
+}
+
+.ot-pick:hover {
+  transform: none;
+  color: var(--text);
+}
+
+.ot-pick.is-active {
+  background: #f0b90b;
+  color: #0b1024;
+}
+
 .ot-steppers {
   display: flex;
   flex-direction: column;
