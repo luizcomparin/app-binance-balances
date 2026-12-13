@@ -16,6 +16,10 @@ let watch = ""; // "LTC,SOL": moedas adicionadas à lista do gráfico
 let openedWatch = ""; // as que a conexão aberta acompanha
 let watchTimer = null;
 let status = "off";
+// recarregar ou sair da página corta a conexão e dispara "error" antes de a página sumir: não é queda (uma queda
+// desliga a negociação, core/liveTrading.js). Se a saída for cancelada, volta a valer depois de LEAVING_MS
+const LEAVING_MS = 3000;
+let leaving = false;
 
 function readEnabled() {
   try {
@@ -27,6 +31,13 @@ function readEnabled() {
 
 export function initLive() {
   document.addEventListener("visibilitychange", reconcile);
+  window.addEventListener("beforeunload", () => {
+    leaving = true;
+    setTimeout(() => {
+      leaving = false;
+      if (source && source.readyState !== EventSource.OPEN) setStatus("reconnecting"); // caiu nesse meio tempo
+    }, LEAVING_MS);
+  });
   reconcile();
 }
 
@@ -115,7 +126,7 @@ function open() {
   }
   // o EventSource reconecta sozinho (retry do server); até lá, mostra "reconectando"
   es.onerror = () => {
-    if (source === es) setStatus("reconnecting");
+    if (source === es && !leaving) setStatus("reconnecting");
   };
 }
 

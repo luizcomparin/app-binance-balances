@@ -3,13 +3,18 @@ import assert from "node:assert/strict";
 import { createLiveTradingRule } from "../../public/core/liveTrading.js";
 
 // live/trading = estado na página; server = estado real da negociação no server
-function setup({ live = true, trading = false, server = trading, onSet } = {}) {
-  const s = { live, trading, server, calls: [] };
+function setup({ live = true, status = "live", trading = false, server = trading, onSet } = {}) {
+  const s = { live, status, dropped: 0, waits: 0, trading, server, calls: [] };
   const rule = createLiveTradingRule({
     isLiveEnabled: () => s.live,
     setLiveEnabled: (on) => {
       s.calls.push(`live:${on}`);
       s.live = on;
+    },
+    liveStatus: () => s.status,
+    onDropped: () => s.dropped++,
+    wait: async () => {
+      s.waits++;
     },
     isTradingEnabled: () => s.trading,
     setTradingEnabled: async (on) => {
@@ -67,11 +72,50 @@ test("server reiniciado (pedido recusado, negociação já desligada): o Ao vivo
 
 test("negociação ligada com o Ao vivo desligado liga o Ao vivo; nos outros casos não mexe", () => {
   const on = setup({ live: false, trading: true });
-  on.rule.keepLiveWhileTrading();
+  on.rule.enforce();
   assert.equal(on.s.live, true);
   for (const state of [{ live: false }, { live: true }, { live: true, trading: true }]) {
     const { s, rule } = setup(state);
-    rule.keepLiveWhileTrading();
+    rule.enforce();
     assert.deepEqual(s.calls, []);
   }
+});
+
+test("conexão caiu: desliga a negociação e avisa, sem mexer no Ao vivo", async () => {
+  const { s, rule } = setup({ trading: true, status: "reconnecting" });
+  await rule.enforce();
+  assert.deepEqual(s.calls, ["trading:false"]);
+  assert.equal(s.dropped, 1);
+  assert.equal(s.live, true);
+});
+
+test("só reconnecting é queda; sem negociação ligada, a queda não faz nada", async () => {
+  for (const status of ["live", "connecting", "idle", "paused"]) {
+    const { s, rule } = setup({ trading: true, status });
+    await rule.enforce();
+    assert.deepEqual(s.calls, [], status);
+  }
+  const { s, rule } = setup({ status: "reconnecting" });
+  await rule.enforce();
+  assert.deepEqual(s.calls, []);
+  assert.equal(s.dropped, 0);
+});
+
+test("queda sem resposta do server: insiste até desligar, mesmo que a conexão volte, com uma tentativa por vez", async () => {
+  let tries = 0;
+  const { s, rule } = setup({
+    trading: true,
+    status: "reconnecting",
+    onSet: async (st) => {
+      rule.enforce(); // status novo no meio da tentativa não abre outra
+      st.status = "live";
+      if (++tries < 3) throw new Error("sem resposta");
+      st.server = st.trading = false;
+    },
+  });
+  await rule.enforce();
+  assert.equal(tries, 3);
+  assert.equal(s.waits, 2);
+  assert.equal(s.dropped, 1);
+  assert.equal(s.trading, false);
 });

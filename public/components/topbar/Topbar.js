@@ -21,7 +21,19 @@ let lastUpdate = null; // ms da última carteira recebida com sucesso
 let refreshing = null; // atualização em andamento (cliques repetidos esperam a mesma)
 
 // para negociar, sempre ao vivo
-const liveTrading = createLiveTradingRule({ isLiveEnabled, setLiveEnabled, isTradingEnabled, setTradingEnabled, refreshTradingStatus });
+const liveTrading = createLiveTradingRule({
+  isLiveEnabled,
+  setLiveEnabled,
+  liveStatus,
+  isTradingEnabled,
+  setTradingEnabled,
+  refreshTradingStatus,
+  onDropped: () => {
+    tradingDropped = true;
+    renderTradingToggle(tradingStatus());
+  },
+});
+let tradingDropped = false; // a negociação foi desligada porque a conexão caiu (o botão diz, até ligar de novo)
 
 const all = (selector) => [...document.querySelectorAll(selector)];
 const onClick = (selector, fn) => all(selector).forEach((el) => el.addEventListener("click", fn));
@@ -41,13 +53,15 @@ export function initTopbar() {
   on(LIVE_STATUS, (status) => {
     renderLiveToggle(status);
     renderLastUpdate();
+    liveTrading.enforce();
   });
   renderLiveToggle(liveStatus());
 
   onClick(".trading-toggle", toggleTrading);
   on(TRADING_MODE_CHANGED, (s) => {
+    if (s.enabled) tradingDropped = false;
     renderTradingToggle(s);
-    liveTrading.keepLiveWhileTrading();
+    liveTrading.enforce();
   });
   renderTradingToggle(tradingStatus());
 
@@ -110,6 +124,10 @@ const ENV_LABELS = { testnet: "testnet", real: "conta real" };
 async function toggleTrading() {
   const s = tradingStatus();
   const enabling = !isTradingEnabled();
+  if (enabling && liveTrading.isConnectionDown()) {
+    alert("Para negociar, o app precisa estar ao vivo, e a conexão caiu. Espere o \"Ao vivo\" reconectar e tente de novo.");
+    return;
+  }
   if (enabling) {
     const env = ENV_LABELS[s.env] || s.env;
     const ok = confirm(
@@ -122,7 +140,7 @@ async function toggleTrading() {
   }
   for (const btn of all(".trading-toggle")) btn.disabled = true;
   try {
-    await setTradingEnabled(enabling); // ligar liga o "Ao vivo" junto (keepLiveWhileTrading); desligar não mexe nele
+    await setTradingEnabled(enabling); // ligar liga o "Ao vivo" junto (liveTrading.enforce); desligar não mexe nele
   } catch (err) {
     alert(`Não foi possível ${enabling ? "ligar" : "desligar"} o modo Negociável: ${err.message}`);
   } finally {
@@ -140,12 +158,13 @@ function renderTradingButton(btn, s) {
   btn.setAttribute("aria-pressed", String(on));
   btn.classList.toggle("is-trading", on);
   btn.classList.toggle("is-real", on && s.env === "real");
-  btn.querySelector(".refresh-label").textContent = on ? `Negociável${env ? ` (${env})` : ""}` : "Negociação off";
+  btn.querySelector(".refresh-label").textContent = on ? `Negociável${env ? ` (${env})` : ""}` : `Negociação off${tradingDropped ? " (conexão caiu)" : ""}`;
   btn.disabled = !on && (!s.configured || Boolean(s.error));
   if (on) btn.title = `Modo Negociável ligado (${env}): a boleta está aberta embaixo. Clique para voltar a Negociação off.`;
   else if (s.error) btn.title = `Negociação off. Negociação indisponível: ${s.error}`;
   else if (!s.configured) btn.title = "Negociação off. Para negociar, configure a chave de negociação (TRADING_* no .env; ver docs/funcionalidades/negociacao.md).";
   else btn.title = `Negociação off. Clique para ligar o modo Negociável (${env}).`;
+  if (!on && tradingDropped) btn.title = `A conexão do "Ao vivo" caiu e a negociação foi desligada. ${btn.title}`;
   btn.classList.toggle("is-read-error", Boolean(s.readError));
   if (s.readError) btn.title = `${s.readError}. Estado mostrado: o último conhecido (${on ? "Negociável" : "Negociação off"}); recarregue a página.`;
 }

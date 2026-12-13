@@ -88,7 +88,7 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 			active = new Set();
 			apply();
 			onStatus("live");
-			lifeTimer = setTimeout(() => drop(socket), MAX_LIFETIME_MS);
+			lifeTimer = setTimeout(() => renew(socket), MAX_LIFETIME_MS);
 			lastMessageAt = Date.now();
 			watchdog = setInterval(() => {
 				if (Date.now() - lastMessageAt > SILENCE_MS) {
@@ -120,16 +120,20 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 		closed(socket);
 	}
 
+	// Renovação programada (antes das 24 h): reconecta na hora, com status "connecting". Não é queda, e
+	// "reconnecting" desligaria a negociação na página (public/core/liveTrading.js)
+	function renew(socket) {
+		if (ws !== socket) return;
+		socket.close();
+		release();
+		connect();
+	}
+
 	// a conexão acabou (fechou, caiu ou foi dada como morta): limpa e reconecta se ainda há streams pedidos.
 	// Só vale para a conexão atual (um "close" atrasado de uma conexão já descartada é ignorado)
 	function closed(socket) {
 		if (ws !== socket) return;
-		ws = null;
-		ready = false;
-		active = new Set();
-		queue.length = 0;
-		clearTimeout(lifeTimer);
-		clearInterval(watchdog);
+		release();
 		if (wanted.size) {
 			onStatus("reconnecting");
 			retryTimer = setTimeout(connect, reconnectDelay(attempt++));
@@ -137,6 +141,15 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 			attempt = 0;
 			onStatus("off");
 		}
+	}
+
+	function release() {
+		ws = null;
+		ready = false;
+		active = new Set();
+		queue.length = 0;
+		clearTimeout(lifeTimer);
+		clearInterval(watchdog);
 	}
 
 	return {

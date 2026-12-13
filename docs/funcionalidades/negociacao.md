@@ -34,7 +34,12 @@ storage: []
 - Ligar pede confirmação (`confirm`) e chama `POST /trading/mode`, que testa a chave. Em caso de erro, aparece um `alert` com a mensagem. Desligar é imediato.
 - Ligado, fica âmbar com o texto "Negociável (testnet)".
 - **Ligar o Negociável também liga o "Ao vivo"** ([tempo real](tempo-real.md)), se estiver desligado: preços e a vela do gráfico passam a se atualizar sozinhos. Desligar o Negociável não mexe no "Ao vivo".
-- **Para negociar, sempre ao vivo** (`core/liveTrading.js`): desligar o "Ao vivo" desliga a negociação antes, inclusive se ela foi ligada em outra aba. Se a negociação não desligar, o "Ao vivo" continua ligado e um aviso mostra o erro. Se a página abrir com a negociação já ligada no server e o "Ao vivo" desligado, ele é ligado. A regra trata do interruptor: queda de conexão e aba escondida não desligam a negociação.
+- **Para negociar, sempre ao vivo** (`core/liveTrading.js`): desligar o "Ao vivo" desliga a negociação antes, inclusive se ela foi ligada em outra aba. Se a negociação não desligar, o "Ao vivo" continua ligado e um aviso mostra o erro. Se a página abrir com a negociação já ligada no server e o "Ao vivo" desligado, ele é ligado.
+- **Conexão caiu, negociação desligada** (`core/liveTrading.js`): quando o "Ao vivo" passa a "reconectando" (página sem o server, ou server sem o stream da Binance), a negociação é desligada na hora.
+  - Sem resposta do server, a página tenta de novo a cada 3 s até confirmar, mesmo que a conexão volte antes.
+  - O botão mostra "Negociação off (conexão caiu)". Ela **não religa sozinha**, e ligar com a conexão caída é recusado com um aviso.
+  - As ordens já enviadas continuam na Binance.
+  - Não contam como queda: recarregar ou sair da página, aba escondida (pausa), troca de moeda no gráfico, a renovação programada do stream (a cada 23 h) e a queda só do canal da conta (*user data stream*).
 - `core/trading.js` guarda o status e o token da sessão (só em memória) e emite `TRADING_MODE_CHANGED`. Num 403, relê o status: o server pode ter reiniciado, o que gera token novo e volta o modo a Negociação off.
 
 ### Boleta (`#order-ticket`, `components/order-ticket/`)
