@@ -6,6 +6,7 @@ import {
   AVG_HELP,
   buildMarkers,
   COLORS,
+  drawOrderPreview,
   drawPriceLines,
   markerSizeScale,
   offscreenSummary,
@@ -68,6 +69,8 @@ export function createPriceChart(els, handlers = {}) {
     invertScale: false, // eixo invertido (quedas para cima): painel 0 + CVD, RSI e MACD (ver syncPriceScales)
     markersApi: null,
     priceLines: [],
+    orderPreview: null, // prévia da ordem da boleta: { price, side, title }
+    orderPreviewLine: null,
     points: null,
     interval: null,
     timeIndex: new Map(),
@@ -308,6 +311,7 @@ export function createPriceChart(els, handlers = {}) {
     s.series.attachPrimitive(measure.primitive);
     s.series.attachPrimitive(drawings.primitive);
     s.priceLines = [];
+    s.orderPreviewLine = null; // foi embora com a série antiga
     s.mode = mode;
     return true;
   }
@@ -691,8 +695,15 @@ export function createPriceChart(els, handlers = {}) {
   // linhas de preço, marcadores e legenda (tudo que depende de opts/hidden)
   function drawOverlays() {
     s.priceLines = drawPriceLines(s.series, s.priceLines, s.opts, s.hidden);
+    drawPreviewLine();
     drawMarkers();
     renderLegend(s.opts, s.hidden);
+  }
+
+  // prévia da ordem da boleta (só com velas na tela)
+  function drawPreviewLine() {
+    if (s.orderPreviewLine) s.series.removePriceLine(s.orderPreviewLine);
+    s.orderPreviewLine = s.orderPreview && s.points?.length ? drawOrderPreview(s.series, s.orderPreview) : null;
   }
 
   // Bolinhas das ordens executadas. A biblioteca guarda a posição (índice no eixo de tempo) de cada
@@ -839,6 +850,12 @@ export function createPriceChart(els, handlers = {}) {
       return pricePick.start(onEnd);
     },
     cancelPickPrice: () => pricePick.cancel(),
+
+    /** linha de prévia da ordem da boleta: { price, side, title } | null (tira) */
+    setOrderPreview(preview) {
+      s.orderPreview = preview;
+      drawPreviewLine();
+    },
 
     update(opts) {
       s.opts = opts;
@@ -1000,6 +1017,8 @@ export function createPriceChart(els, handlers = {}) {
       if (s.series) {
         for (const line of s.priceLines) s.series.removePriceLine(line);
         s.priceLines = [];
+        if (s.orderPreviewLine) s.series.removePriceLine(s.orderPreviewLine);
+        s.orderPreviewLine = null; // redesenhada no próximo update, se a prévia continuar valendo
         s.markersApi?.setMarkers([]);
         s.series.setData([]);
       }

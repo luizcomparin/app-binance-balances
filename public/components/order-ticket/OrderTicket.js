@@ -17,7 +17,7 @@ import {
   postTestOrder,
 } from "../../api/binance.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { cancelChartPricePick, getChartAsset, pickChartPrice } from "../price-chart/PriceChartPanel.js";
+import { cancelChartPricePick, getChartAsset, pickChartPrice, setChartOrderPreview } from "../price-chart/PriceChartPanel.js";
 import { balancePercent, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "./orderFilters.js";
 import { estimateFee } from "./orderFees.js";
 import { initOrderBook, setOrderBookCollapsed, setOrderBookPair } from "./OrderBook.js";
@@ -33,6 +33,7 @@ import {
   cancelAllTarget,
   fmtUsdt,
   newClientOrderId,
+  orderPreview,
   TYPE_LABELS,
   ticketAssetFor,
   pairNotices,
@@ -50,6 +51,7 @@ const ticket = {
   filters: null,
   side: "BUY",
   type: "LIMIT",
+  priceChosen: false, // a pessoa escolheu o preço (digitou, setas, mira ou livro); false = preço de mercado preenchido pelo app
   lastEdited: "qty", // "qty" | "total": qual dos dois campos manda no outro
   reqId: 0,
   result: null, // último validateOrder
@@ -86,6 +88,7 @@ export function initOrderTicket() {
   on(CHART_ASSET_CHANGED, (chartAsset) => {
     cancelChartPricePick(); // o clique seria no preço de outra moeda
     const asset = ticketAssetFor(chartAsset);
+    renderPreview(); // o gráfico pode ter saído do par da boleta, ou voltado a ele
     if (!asset) {
       // ex.: gráfico USDT/BRL: não existe <MOEDA>/USDT para negociar; a boleta fica no par que estava, e avisa
       if (isTradingEnabled()) showMessages([{ kind: "info", text: `O gráfico está em ${chartAsset === "USDT" ? "USDT/BRL" : chartAsset}: a boleta continua em ${ticket.asset || DEFAULT_ASSET}/USDT.` }]);
@@ -109,7 +112,10 @@ export function initOrderTicket() {
     btn.addEventListener("click", () => stepField(btn.dataset.stepFor, Number(btn.dataset.dir)))
   );
   $("ot-slider").addEventListener("input", (e) => applyPct(Number(e.target.value) / 100));
-  $("ot-price-input").addEventListener("input", () => syncLinked());
+  $("ot-price-input").addEventListener("input", () => {
+    ticket.priceChosen = true;
+    syncLinked();
+  });
   root.querySelectorAll("[data-pick-for]").forEach((btn) => btn.addEventListener("click", () => togglePricePick(btn)));
   for (const id of ["ot-stop", "ot-tp", "ot-sl"]) $(id).addEventListener("input", recompute);
   $("ot-tpsl").addEventListener("change", recompute);
@@ -227,6 +233,7 @@ function onStatus(status) {
     setOrderBookPair(null); // fecha a conexão do livro
     clearOrdersList(); // nada de lista velha (nem botão de cancelar) se o modo voltar
     renderUnresolved(null);
+    renderPreview();
     return;
   }
   if (wasHidden) {
@@ -264,6 +271,7 @@ async function loadTicket({ resetPrice = false, silent = false } = {}) {
     ticket.ctx = null;
     ticket.result = null;
     renderHead();
+    renderPreview();
     closeConfirm();
     $("ot-validate").disabled = true;
     $("ot-send").disabled = true;
@@ -288,6 +296,7 @@ function clearTicketContext() {
   renderHead();
   renderSendButton(); // rótulo já com o par novo (desabilitado até a boleta dele carregar)
   renderButtons();
+  renderPreview();
   $("ot-summary").textContent = "";
   showMessages([]);
 }
@@ -319,6 +328,19 @@ function renderHead() {
 function setPriceToMarket() {
   if (!ticket.ctx || !ticket.filters) return;
   $("ot-price-input").value = floorToStep(ticket.ctx.price, ticket.filters.tickSize);
+  ticket.priceChosen = false;
+}
+
+// linha no gráfico onde a ordem será criada. Só com a boleta à vista, o gráfico no mesmo par e a ordem começada
+// (preço escolhido ou quantidade preenchida): o preço de mercado que o app preenche sozinho não vira linha
+function renderPreview() {
+  const { ctx, filters } = ticket;
+  const root = $("order-ticket");
+  const quantity = filters ? Number(floorToStep(readNumber("ot-qty") || 0, qtyStep())) : 0;
+  const show =
+    ctx && filters && !root.hidden && !root.classList.contains("is-collapsed") &&
+    ticketAssetFor(getChartAsset()) === ctx.baseAsset && (ticket.priceChosen || quantity > 0);
+  setChartOrderPreview(show ? orderPreview({ side: ticket.side, type: ticket.type, price: calcPrice(), quantity, base: ctx.baseAsset }) : null);
 }
 
 function setSide(side) {
@@ -561,6 +583,7 @@ function recompute() {
   renderSendButton();
   renderAvailable();
   renderBracket();
+  renderPreview();
   if (!ctx || !ticket.filters) {
     renderFee();
     ticket.result = null;
@@ -700,6 +723,8 @@ async function sendOrder() {
     // a ordem foi feita: limpa quantidade/total (evita reenviar a mesma sem querer) e atualiza saldos
     $("ot-qty").value = "";
     $("ot-total").value = "";
+    ticket.priceChosen = false;
+    renderPreview(); // a ordem já existe: a prévia sai
     renderAvailable(); // barra de % volta a zero
     renderFee(currentInput());
     ticket.sending = false;
@@ -931,6 +956,7 @@ function toggleCollapsed() {
   const collapsed = root.classList.toggle("is-collapsed");
   if (collapsed) cancelChartPricePick();
   setOrderBookCollapsed(collapsed);
+  renderPreview();
   const btn = $("ot-collapse");
   btn.textContent = collapsed ? "▴" : "▾";
   btn.title = collapsed ? "Abrir a boleta" : "Recolher a boleta";

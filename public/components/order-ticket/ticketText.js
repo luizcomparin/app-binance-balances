@@ -62,6 +62,16 @@ export function describeOrderResult(res, base) {
 }
 
 /**
+ * Linha de prévia no gráfico da ordem sendo montada: { price, side, title } ("Prévia: compra 0,00022 BTC"), ou null
+ * se ela não tem preço próprio (a mercado) ou o preço ainda não é válido. price e quantity já no passo do par.
+ */
+export function orderPreview({ side, type, price, quantity, base }) {
+  if (type === "MARKET" || !(price > 0) || !Number.isFinite(price)) return null;
+  const qty = quantity > 0 ? ` ${formatQty(quantity)} ${base}` : "";
+  return { price, side, title: `Prévia: ${side === "SELL" ? "venda" : "compra"}${qty}` };
+}
+
+/**
  * TP/SL por extenso, para o resumo e a confirmação: "TP 52.000,00 (+6,1%) · SL 47.000,00 (−4,1%), venda a mercado",
  * com a distância até o preço da compra. "" sem TP/SL.
  */

@@ -1,7 +1,7 @@
 // Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId } from "../../public/components/order-ticket/ticketText.js";
+import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId, orderPreview } from "../../public/components/order-ticket/ticketText.js";
 
 test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", () => {
   const ids = new Set(Array.from({ length: 200 }, () => newClientOrderId()));
@@ -12,6 +12,19 @@ test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", 
 test("newClientOrderId: gerador quebrado = erro (nunca um id previsível)", () => {
   assert.throws(() => newClientOrderId(() => new Uint8Array(4)), /Gerador/);
   assert.throws(() => newClientOrderId(() => [1, 2, 3]), /Gerador/);
+});
+
+test("orderPreview: linha com lado, quantidade e preço", () => {
+  const o = { side: "BUY", type: "LIMIT", price: 35668.65, quantity: 0.00022, base: "BTC" };
+  assert.deepEqual(orderPreview(o), { price: 35668.65, side: "BUY", title: "Prévia: compra 0,00022 BTC" });
+  assert.equal(orderPreview({ ...o, side: "SELL", type: "STOP_LOSS_LIMIT" }).title, "Prévia: venda 0,00022 BTC");
+  assert.equal(orderPreview({ ...o, quantity: 0 }).title, "Prévia: compra");
+});
+
+test("orderPreview: a mercado ou sem preço válido = sem linha", () => {
+  const o = { side: "BUY", type: "LIMIT", price: 100, quantity: 1, base: "BTC" };
+  assert.equal(orderPreview({ ...o, type: "MARKET" }), null);
+  for (const price of [0, -1, null, undefined, NaN, Infinity]) assert.equal(orderPreview({ ...o, price }), null);
 });
 
 test("describeOrderResult: aberta, executada, parcial e reconciliada", () => {

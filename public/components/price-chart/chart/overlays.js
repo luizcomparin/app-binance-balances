@@ -102,6 +102,18 @@ export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven,
   return lines;
 }
 
+/** Prévia da ordem sendo montada na boleta ({ price, side, title }): linha tracejada na cor do lado. Devolve a linha. */
+export function drawOrderPreview(series, { price, side, title }) {
+  return series.createPriceLine({
+    price,
+    color: side === "SELL" ? COLORS.down : COLORS.up,
+    lineWidth: 1,
+    lineStyle: LWC.LineStyle.Dashed,
+    axisLabelVisible: true,
+    title,
+  });
+}
+
 // Suas ordens executadas visíveis (respeita o liga/desliga da legenda)
 export function visibleMyOrders(orders, hidden) {
   return [...(hidden.myBuys ? [] : orders.buys), ...(hidden.mySells ? [] : orders.sells)];

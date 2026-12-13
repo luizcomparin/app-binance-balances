@@ -1800,6 +1800,9 @@ export function pickChartPrice(onEnd, visibleBottom = window.innerHeight) {
 /** Desiste da escolha em andamento (se houver) */
 export const cancelChartPricePick = () => chart?.cancelPickPrice();
 
+/** Linha de prévia da ordem da boleta: { price (na cotação do gráfico), side, title } | null (tira) */
+export const setChartOrderPreview = (preview) => chart?.setOrderPreview(preview);
+
 export function openPriceChart(asset) {
   asset = chartAssetOf(asset); // BRL abre no USDT/BRL
   view.asset = asset;

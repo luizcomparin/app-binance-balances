@@ -61,6 +61,10 @@ storage: []
     - Abre a aba do gráfico e o traz para a tela, se preciso (`pickChartPrice`, em `PriceChartPanel.js`; o clique é de `chart/pricePick.js`). Enquanto espera, o clique não mexe em desenhos nem na régua.
     - Desistem da escolha: Esc, botão direito, clicar de novo na mira (a de outro campo passa a escolha para ele), trocar de moeda ou de aba, escolher uma ferramenta de desenho, o campo sair da tela (mudar o tipo ou desmarcar TP/SL; `cancelHiddenPick`), recolher a boleta ou desligar o modo.
     - Com o gráfico em outro par (USDT/BRL) ou ainda sem velas, avisa e não começa;
+  - **prévia no gráfico** (`renderPreview` → `orderPreview` em `ticketText.js` → `setChartOrderPreview` em `PriceChartPanel.js`): linha tracejada no preço da ordem, verde na compra e vermelha na venda, com a etiqueta "Prévia: compra 0,00022 BTC" e o preço no eixo. Acompanha cada mudança de preço, quantidade e lado.
+    - Aparece quando a pessoa escolhe o preço (digitando, nas setas, na mira ou no livro) ou preenche a quantidade; o preço de mercado que o app preenche sozinho não vira linha.
+    - Some a mercado, sem preço válido, com a ordem enviada, a boleta recolhida, o modo desligado ou o gráfico em outro par.
+    - Só o campo Preço tem linha (no stop-limite, o preço limite; disparo, TP e SL não). A linha não muda a escala do gráfico: um preço fora da faixa visível só aparece ao ajustar o eixo;
   - Quantidade e Total (USDT), ligados entre si: o último editado manda no outro. A ordem a mercado usa o passo de quantidade de mercado (`MARKET_LOT_SIZE`), como a validação e o server;
   - barra de % do saldo (`#ot-slider`, 0 a 100; a % aparece num balão) com atalhos de 25/50/75/100% nos losangos (compra: do USDT; venda: da moeda). Ela acompanha o que for digitado (`balancePercent`), e 0% limpa quantidade e total;
   - **Disponível** e **Compra/Venda máx.** do lado escolhido (`renderAvailable`): pelo saldo e pelo preço do campo, sem considerar a taxa nem o limite por ordem. O mínimo do par aparece dentro do campo Total;
@@ -294,6 +298,7 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET e o par do gráfico no título das ordens abertas, o preço no campo e o saldo da testnet.
   2. Preencha uma compra limite e confira o arredondamento, o total e o resumo. Clique em **Validar** e espere "A Binance aceitou a ordem de teste".
   3. Clique na mira do campo Preço e depois no gráfico: o campo recebe o preço clicado, e o total acompanha. Repita e cancele com Esc. Faça o mesmo no Disparo (stop-limite), no TP e no SL.
+     - Digite um preço: a linha de prévia aparece no gráfico e acompanha preço, quantidade e lado. Ela some em Mercado, ao recolher a boleta e depois de enviar a ordem.
   4. Clique em **Comprar BTC**, confira a confirmação, mude a quantidade (a confirmação fecha), envie de novo e confirme.
      - Um limite abaixo do livro deve mostrar "Compra aberta no livro" e aparecer na lista de ordens abertas.
      - Uma venda a mercado pequena deve mostrar "Venda executada … a preço médio".
