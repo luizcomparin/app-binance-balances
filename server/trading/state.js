@@ -1,4 +1,4 @@
-// Estado da negociação em memória. NUNCA é gravado: o server sempre sobe em "Somente leitura".
+// Estado da negociação em memória. NUNCA é gravado: o server sempre sobe em "Negociação off".
 import crypto from "node:crypto";
 
 let enabled = false;

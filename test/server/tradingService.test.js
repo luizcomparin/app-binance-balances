@@ -106,7 +106,7 @@ test("modo desligado: nenhuma operação passa e nada sai para a Binance", async
 		() => service.cancelOrder({ symbol: "BTCUSDT", orderId: "1" }),
 		() => service.cancelAll("BTC", ALL_FOR_DISABLED),
 	]) {
-		await assert.rejects(op(), (e) => e.status === 403 && /Somente leitura/.test(e.message));
+		await assert.rejects(op(), (e) => e.status === 403 && /Negociação off/.test(e.message));
 	}
 	assert.equal(b.calls.length, 0);
 });
@@ -682,7 +682,7 @@ test("resultado desconhecido: a consulta que acha a ordem IGUAL à enviada liber
 test("acknowledgeUnresolved: sem trava ou com o modo desligado = erro", async () => {
 	const b = fakeBinance();
 	assert.throws(() => makeService(b).service.acknowledgeUnresolved({ clientOrderId: "app-x1y2z3" }), /Não há ordem travada/);
-	assert.throws(() => makeService(b, { enabled: false }).service.acknowledgeUnresolved({ clientOrderId: "app-x1y2z3" }), /Somente leitura/);
+	assert.throws(() => makeService(b, { enabled: false }).service.acknowledgeUnresolved({ clientOrderId: "app-x1y2z3" }), /Negociação off/);
 });
 
 test("compra a mercado por quantidade: recusada antes de qualquer escrita", async () => {
@@ -708,10 +708,10 @@ test("desligar o modo durante a validação de uma ordem: a ordem NÃO sai", asy
 	const { service } = makeService(b);
 	const original = b.handlers["GET /api/v3/account"];
 	b.handlers["GET /api/v3/account"] = (p) => {
-		service.setMode({ enabled: false }); // a pessoa clicou em "Somente leitura" enquanto o server validava
+		service.setMode({ enabled: false }); // a pessoa clicou em "Negociação off" enquanto o server validava
 		return original(p);
 	};
-	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.status === 403 && /Somente leitura/.test(e.message));
+	await assert.rejects(service.placeOrder(LIMIT_BUY), (e) => e.status === 403 && /Negociação off/.test(e.message));
 	assert.equal(b.writes().length, 0);
 });
 
@@ -720,13 +720,13 @@ test("desligar o modo durante a ordem de teste ou a conferência do Cancelar tod
 	const ts = makeService(t).service;
 	const acc = t.handlers["GET /api/v3/account"];
 	t.handlers["GET /api/v3/account"] = (p) => (ts.setMode({ enabled: false }), acc(p));
-	await assert.rejects(ts.testOrder(LIMIT_BUY), /Somente leitura/);
+	await assert.rejects(ts.testOrder(LIMIT_BUY), /Negociação off/);
 	assert.equal(t.writes().length, 0);
 
 	const c = fakeBinance();
 	const cs = makeService(c).service;
 	c.handlers["GET /api/v3/openOrders"] = () => (cs.setMode({ enabled: false }), [{ symbol: "BTCUSDT", orderId: 1 }]);
-	await assert.rejects(cs.cancelAll("BTC", { expectedOrderIds: ["1"] }), /Somente leitura/);
+	await assert.rejects(cs.cancelAll("BTC", { expectedOrderIds: ["1"] }), /Negociação off/);
 	assert.equal(c.writes().length, 0);
 });
 

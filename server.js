@@ -90,7 +90,7 @@ API (só neste computador):
    • ${base}/mining-cost                 custo de mineração do BTC (energia; hashrate da mempool.space)
    • ${base}/settings/api-key            status da chave da Binance (POST troca)
    • ${base}/settings/coinalyze-key      status da chave da Coinalyze (POST troca)
-   • ${base}/trading/status              negociação: ambiente, chave e modo (sempre começa em Somente leitura)
+   • ${base}/trading/status              negociação: ambiente, chave e modo (sempre começa em Negociação off)
    • ${base}/raw  ·  /avg-buy-prices     dados crus da conta / compatibilidade
 `);
 });

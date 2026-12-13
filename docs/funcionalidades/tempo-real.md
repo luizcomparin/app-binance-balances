@@ -48,7 +48,7 @@ Também acompanham o tempo real:
 
 - `public/core/live.js`: um único `EventSource` em `/live` (`?chart=MOEDA&interval=1h` com o gráfico aberto).
   - `initLive()` (chamado no boot, depois de os componentes passarem a escutar os eventos) e o `visibilitychange`: abre ou fecha a conexão.
-  - `setLiveEnabled(on)` / `isLiveEnabled()`: o interruptor, salvo em `liveMode`.
+  - `setLiveEnabled(on)` / `isLiveEnabled()`: o interruptor, salvo em `liveMode`. Com a [negociação](negociacao.md) ligada, desligar o "Ao vivo" desliga a negociação antes (`core/liveTrading.js`).
   - `setLiveChart(asset, interval)`: chamado pelo `loadChart` do PriceChartPanel; troca de moeda ou de vela reabre a conexão pedindo o novo par.
   - `setLiveWatch(moedas)`: moedas adicionadas à watchlist (`&watch=SOL,LTC`). Mudança na lista reabre a conexão 0,8 s depois. Evento `quotes` → `WATCH_QUOTES_UPDATED`.
   - Evento `prices` do server → `applyLivePrices(payload)` (`core/wallet.js`) → `PRICES_UPDATED`. Evento `candle` → `CANDLE_UPDATED`. Eventos `account`, `futures` e `liquidations` → `ACCOUNT_CHANGED`, `FUTURES_UPDATED` e `LIQUIDATIONS_UPDATED`. Evento `status` → `LIVE_STATUS`.

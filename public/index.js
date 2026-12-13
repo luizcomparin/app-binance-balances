@@ -57,7 +57,7 @@ async function boot() {
   initTabs();
   // tempo real (preços e vela do gráfico), com todos os componentes já ouvindo os eventos
   initLive();
-  // negociação: só lê o status (o server sempre sobe em "Somente leitura"); não bloqueia o boot
+  // negociação: só lê o status (o server sempre sobe em "Negociação off"); não bloqueia o boot
   initTrading();
 
   // a carga depende da chave DA CONTA EXIBIDA: vendo a principal, sem a chave dela abre as Configurações e para;

@@ -291,7 +291,7 @@ async function loadTicket({ resetPrice = false, silent = false } = {}) {
     $("ot-send").disabled = true;
     $("ot-summary").textContent = "";
     showMessages([{ kind: "error", text: err.message }]);
-    if (err.status === 403) refreshTradingStatus(); // server reiniciou (voltou a Somente leitura) ou sessão nova
+    if (err.status === 403) refreshTradingStatus(); // server reiniciou (voltou a Negociação off) ou sessão nova
   }
 }
 

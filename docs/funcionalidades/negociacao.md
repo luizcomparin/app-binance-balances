@@ -1,7 +1,7 @@
 ---
 titulo: Negociação Spot (modo Negociável, boleta, ordens e cancelamento)
-resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Somente leitura"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas, de proteções nas rotas locais e de uma revalidação no server; se algo sair do padrão, erro em vez de seguir.
-arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, public/core/trading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/orderFees.js, public/components/order-ticket/ticketText.js]
+resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Negociação off"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas, de proteções nas rotas locais e de uma revalidação no server; se algo sair do padrão, erro em vez de seguir.
+arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, public/core/trading.js, public/core/liveTrading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/orderFees.js, public/components/order-ticket/ticketText.js]
 rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order, DELETE /trading/order, GET /trading/open-orders/:asset, DELETE /trading/open-orders/:asset, GET /trading/events, POST /trading/unresolved/ack]
 eventos: [TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED]
 storage: []
@@ -13,9 +13,9 @@ storage: []
 
 ## O que faz
 
-- O app **sempre sobe em "Somente leitura"**. A chave de leitura da conta principal (`BINANCE_API_KEY`) continua só leitura e nunca é usada para negociar.
+- O app **sempre sobe em "Negociação off"**. A chave de leitura da conta principal (`BINANCE_API_KEY`) continua só leitura e nunca é usada para negociar.
 - A negociação usa uma **chave separada** (`TRADING_*` no `.env`), hoje só da **testnet** da Binance (dinheiro fictício).
-- Ligar o modo "Negociável" testa a chave na Binance e exige que ela possa negociar (`canTrade`). O estado fica só em memória: reiniciar o server volta para "Somente leitura".
+- Ligar o modo "Negociável" testa a chave na Binance e exige que ela possa negociar (`canTrade`). O estado fica só em memória: reiniciar o server volta para "Negociação off".
 - Com o modo ligado:
   - dados da boleta: filtros do par, último preço, melhores ofertas do livro, saldos da conta de negociação e limite por ordem;
   - **ordem de teste** (`POST /api/v3/order/test`), que valida sem mandar ao livro e devolve as taxas;
@@ -27,14 +27,15 @@ storage: []
 
 ## Página
 
-### Interruptor "Somente leitura" ⇄ "Negociável" (`.trading-toggle`, `Topbar.js`)
+### Interruptor "Negociação off" ⇄ "Negociável" (`.trading-toggle`, `Topbar.js`)
 
-- Fica no topo, antes do "Ao vivo". Ao abrir a página, mostra sempre **Somente leitura**, porque o server sobe assim.
+- Fica no topo, antes do "Ao vivo". Ao abrir a página, mostra sempre **Negociação off**, porque o server sobe assim.
 - Fica **desabilitado** sem chave de negociação ou com erro de configuração. O `title` explica o motivo.
 - Ligar pede confirmação (`confirm`) e chama `POST /trading/mode`, que testa a chave. Em caso de erro, aparece um `alert` com a mensagem. Desligar é imediato.
 - Ligado, fica âmbar com o texto "Negociável (testnet)".
 - **Ligar o Negociável também liga o "Ao vivo"** ([tempo real](tempo-real.md)), se estiver desligado: preços e a vela do gráfico passam a se atualizar sozinhos. Desligar o Negociável não mexe no "Ao vivo".
-- `core/trading.js` guarda o status e o token da sessão (só em memória) e emite `TRADING_MODE_CHANGED`. Num 403, relê o status: o server pode ter reiniciado, o que gera token novo e volta o modo a Somente leitura.
+- **Para negociar, sempre ao vivo** (`core/liveTrading.js`): desligar o "Ao vivo" desliga a negociação antes, inclusive se ela foi ligada em outra aba. Se a negociação não desligar, o "Ao vivo" continua ligado e um aviso mostra o erro. Se a página abrir com a negociação já ligada no server e o "Ao vivo" desligado, ele é ligado. A regra trata do interruptor: queda de conexão e aba escondida não desligam a negociação.
+- `core/trading.js` guarda o status e o token da sessão (só em memória) e emite `TRADING_MODE_CHANGED`. Num 403, relê o status: o server pode ter reiniciado, o que gera token novo e volta o modo a Negociação off.
 
 ### Boleta (`#order-ticket`, `components/order-ticket/`)
 
@@ -156,7 +157,7 @@ storage: []
 - **Canal recusado pelo server** (`core/trading.js`):
   - a página relê o status e reabre o canal com espera crescente (2 s, 4 s…);
   - depois de **3 falhas seguidas**, para e mostra "sem tempo real da conta" com o motivo. Nunca fica num laço reabrindo. Desligar e ligar o modo zera o contador e tenta de novo.
-- **Falha ao ler o status** não é tratada como "Somente leitura": o interruptor mantém o **último estado conhecido** com um contorno tracejado vermelho e o erro no `title`.
+- **Falha ao ler o status** não é tratada como "Negociação off": o interruptor mantém o **último estado conhecido** com um contorno tracejado vermelho e o erro no `title`.
 - A **conta principal** (Acumulação) continua com o *polling* do [tempo real](tempo-real.md): a chave dela é só leitura, por decisão.
 
 ## Configuração (`.env`)
@@ -298,7 +299,7 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   | `test/public/ticketText.test.js` | Gerador de `clientOrderId`, textos de resultado, de ordens abertas, da atividade e do indicador |
 
 - Sem chave de negociação: `GET /trading/status` mostra `configured: false, enabled: false`. Rotas de escrita sem token, com `Host` falso ou com `Origin` de outro site → 403. O resto do app funciona como antes.
-- Página **sem** chave de negociação: o interruptor mostra "Somente leitura" desabilitado, com o motivo no `title`. A boleta não aparece.
+- Página **sem** chave de negociação: o interruptor mostra "Negociação off" desabilitado, com o motivo no `title`. A boleta não aparece.
 - **Conta real, vendo a Acumulação**, com o modo Negociável ligado: aviso no lugar da boleta e das ordens abertas, e o livro abre e se atualiza. Trocando para Trade, a boleta volta.
 - Página **com** a chave da testnet no `.env`:
   1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET e o par do gráfico no título das ordens abertas, o preço no campo e o saldo da testnet.
@@ -313,4 +314,4 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   7. **TP/SL** (na testnet): compra limite abaixo do preço, com os dois disparos. Confira a confirmação, as três ordens na lista e cancele uma (todas saem). Depois, uma compra que executa na hora: o TP e o SL devem ficar ativos. Passe para Vender ou Mercado: a caixa trava com o motivo.
   8. Troque a moeda no gráfico (a boleta e a lista acompanham), role a página (a boleta continua no fundo) e desligue (ela some).
   9. Tempo real da conta: nenhum aviso de tempo real aparece ao lado do título das ordens abertas. Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
-- Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Somente leitura.
+- Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Negociação off.

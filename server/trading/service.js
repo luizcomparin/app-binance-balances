@@ -132,7 +132,7 @@ export function createTradingService({
 
 	function requireEnabled() {
 		if (!isEnabled()) {
-			throw new TradingError("O app está em \"Somente leitura\". Ligue o modo Negociável no topo para continuar.", { status: 403 });
+			throw new TradingError("A negociação está desligada (\"Negociação off\"). Ligue o modo Negociável no topo para continuar.", { status: 403 });
 		}
 	}
 

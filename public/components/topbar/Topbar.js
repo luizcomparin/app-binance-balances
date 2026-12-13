@@ -1,11 +1,12 @@
 // Topbar: botão "Atualizar" (recarrega tudo o que a tela mostra), botão "Limpar cache" (apaga o cache
 // do server e recarrega a página, o que zera o cache da página), o "Atualizado há X min" e o interruptor
-// "Ao vivo" (tempo real, core/live.js) e o interruptor "Somente leitura" ⇄ "Negociável" (core/trading.js).
+// "Ao vivo" (tempo real, core/live.js) e o interruptor "Negociação off" ⇄ "Negociável" (core/trading.js).
 // Os botões (TopbarActions.html) aparecem duas vezes, no topo e na barra do rodapé (StatusBar.html): tudo aqui é
 // achado pela classe e vale para as duas cópias.
 import { on, BALANCES_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED } from "../../core/events.js";
 import { isLiveEnabled, liveStatus, setLiveEnabled } from "../../core/live.js";
-import { isTradingEnabled, setTradingEnabled, tradingStatus } from "../../core/trading.js";
+import { isTradingEnabled, refreshTradingStatus, setTradingEnabled, tradingStatus } from "../../core/trading.js";
+import { createLiveTradingRule } from "../../core/liveTrading.js";
 import { loadBalances } from "../balances/BalancesPanel.js";
 import { loadOrders } from "../orders/OrdersPanel.js";
 import { refreshExecutedOrders } from "../executed/ExecutedOrdersPanel.js";
@@ -18,6 +19,9 @@ const TICK_MS = 30 * 1000; // de quanto em quanto tempo o texto "há X min" é r
 
 let lastUpdate = null; // ms da última carteira recebida com sucesso
 let refreshing = null; // atualização em andamento (cliques repetidos esperam a mesma)
+
+// para negociar, sempre ao vivo
+const liveTrading = createLiveTradingRule({ isLiveEnabled, setLiveEnabled, isTradingEnabled, setTradingEnabled, refreshTradingStatus });
 
 const all = (selector) => [...document.querySelectorAll(selector)];
 const onClick = (selector, fn) => all(selector).forEach((el) => el.addEventListener("click", fn));
@@ -33,7 +37,7 @@ export function initTopbar() {
   });
   setInterval(renderLastUpdate, TICK_MS);
 
-  onClick(".live-toggle", () => setLiveEnabled(!isLiveEnabled()));
+  onClick(".live-toggle", toggleLive);
   on(LIVE_STATUS, (status) => {
     renderLiveToggle(status);
     renderLastUpdate();
@@ -41,7 +45,10 @@ export function initTopbar() {
   renderLiveToggle(liveStatus());
 
   onClick(".trading-toggle", toggleTrading);
-  on(TRADING_MODE_CHANGED, renderTradingToggle);
+  on(TRADING_MODE_CHANGED, (s) => {
+    renderTradingToggle(s);
+    liveTrading.keepLiveWhileTrading();
+  });
   renderTradingToggle(tradingStatus());
 
   initAccountSwitch();
@@ -99,7 +106,7 @@ async function initAccountSwitch() {
 
 const ENV_LABELS = { testnet: "testnet", real: "conta real" };
 
-// Somente leitura (padrão) ⇄ Negociável. Ligar pede confirmação; desligar é imediato.
+// Negociação off (padrão) ⇄ Negociável. Ligar pede confirmação; desligar é imediato.
 async function toggleTrading() {
   const s = tradingStatus();
   const enabling = !isTradingEnabled();
@@ -115,10 +122,7 @@ async function toggleTrading() {
   }
   for (const btn of all(".trading-toggle")) btn.disabled = true;
   try {
-    await setTradingEnabled(enabling);
-    // negociando, os preços e a vela do gráfico também precisam estar ao vivo: liga o "Ao vivo" junto (desligar o
-    // Negociável não mexe nele)
-    if (enabling && isTradingEnabled() && !isLiveEnabled()) setLiveEnabled(true);
+    await setTradingEnabled(enabling); // ligar liga o "Ao vivo" junto (keepLiveWhileTrading); desligar não mexe nele
   } catch (err) {
     alert(`Não foi possível ${enabling ? "ligar" : "desligar"} o modo Negociável: ${err.message}`);
   } finally {
@@ -136,18 +140,31 @@ function renderTradingButton(btn, s) {
   btn.setAttribute("aria-pressed", String(on));
   btn.classList.toggle("is-trading", on);
   btn.classList.toggle("is-real", on && s.env === "real");
-  btn.querySelector(".refresh-label").textContent = on ? `Negociável${env ? ` (${env})` : ""}` : "Somente leitura";
+  btn.querySelector(".refresh-label").textContent = on ? `Negociável${env ? ` (${env})` : ""}` : "Negociação off";
   btn.disabled = !on && (!s.configured || Boolean(s.error));
-  if (on) btn.title = `Modo Negociável ligado (${env}): a boleta está aberta embaixo. Clique para voltar a Somente leitura.`;
-  else if (s.error) btn.title = `Somente leitura. Negociação indisponível: ${s.error}`;
-  else if (!s.configured) btn.title = "Somente leitura. Para negociar, configure a chave de negociação (TRADING_* no .env; ver docs/funcionalidades/negociacao.md).";
-  else btn.title = `Somente leitura. Clique para ligar o modo Negociável (${env}).`;
+  if (on) btn.title = `Modo Negociável ligado (${env}): a boleta está aberta embaixo. Clique para voltar a Negociação off.`;
+  else if (s.error) btn.title = `Negociação off. Negociação indisponível: ${s.error}`;
+  else if (!s.configured) btn.title = "Negociação off. Para negociar, configure a chave de negociação (TRADING_* no .env; ver docs/funcionalidades/negociacao.md).";
+  else btn.title = `Negociação off. Clique para ligar o modo Negociável (${env}).`;
   btn.classList.toggle("is-read-error", Boolean(s.readError));
-  if (s.readError) btn.title = `${s.readError}. Estado mostrado: o último conhecido (${on ? "Negociável" : "Somente leitura"}); recarregue a página.`;
+  if (s.readError) btn.title = `${s.readError}. Estado mostrado: o último conhecido (${on ? "Negociável" : "Negociação off"}); recarregue a página.`;
+}
+
+// Ligar é imediato; desligar desliga a negociação antes (se ela não desligar, o "Ao vivo" continua ligado)
+async function toggleLive() {
+  if (!isLiveEnabled()) return setLiveEnabled(true);
+  for (const btn of all(".live-toggle")) btn.disabled = true;
+  try {
+    await liveTrading.turnLiveOff();
+  } catch (err) {
+    alert(`O "Ao vivo" continua ligado porque não foi possível desligar a negociação: ${err.message}`);
+  } finally {
+    for (const btn of all(".live-toggle")) btn.disabled = false;
+  }
 }
 
 const LIVE_TITLES = {
-  live: "Ao vivo: preços, P&L e a vela do gráfico se atualizam sozinhos. Clique para desligar.",
+  live: "Ao vivo: preços, P&L e a vela do gráfico se atualizam sozinhos. Clique para desligar (a negociação desliga junto).",
   connecting: "Conectando ao tempo real... Clique para desligar.",
   reconnecting: "Conexão do tempo real caiu, reconectando... Clique para desligar.",
   idle: "Tempo real ligado, esperando a carteira carregar. Clique para desligar.",

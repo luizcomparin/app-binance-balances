@@ -1,4 +1,4 @@
-// Estado da negociação na página: status vindo do server (que sempre sobe em "Somente leitura"),
+// Estado da negociação na página: status vindo do server (que sempre sobe em "Negociação off"),
 // o token da sessão (exigido em toda rota de negociação), a troca do modo e o canal SSE do tempo real da conta
 // de negociação (GET /trading/events, aberto só com o modo ligado). Nada é guardado no navegador.
 import { emit, TRADING_ACCOUNT_EVENT, TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED } from "./events.js";
@@ -37,7 +37,7 @@ export async function refreshTradingStatus() {
     update({ ...s, readError: null });
   } catch (err) {
     // falha ao LER o status não diz nada sobre o modo no server: mantém o último estado conhecido e mostra o erro
-    // (assumir "Somente leitura" esconderia uma boleta que o server ainda aceita)
+    // (assumir "Negociação off" esconderia uma boleta que o server ainda aceita)
     update({ readError: `Não foi possível ler o status da negociação: ${err.message}` });
   }
   return status;

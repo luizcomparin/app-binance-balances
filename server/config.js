@@ -96,7 +96,7 @@ function envFileNames() {
 	return [...text.matchAll(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gm)].map((m) => m[1]);
 }
 
-// ---- Negociação (opcional; o app sempre sobe em "Somente leitura") ----
+// ---- Negociação (opcional; o app sempre sobe em "Negociação off") ----
 // Ver docs/backlog/negociacao-spot.md. Chave SEPARADA da de leitura acima, que continua só leitura.
 //   TRADING_ENV: testnet (padrão; dinheiro fictício) ou real (subconta de Trade; dinheiro de verdade).
 //   TRADING_API_KEY: API Key da chave de negociação.

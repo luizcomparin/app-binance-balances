@@ -88,7 +88,7 @@
   }
 }
 
-/* interruptor da negociação: Somente leitura (padrão) ⇄ Negociável */
+/* interruptor da negociação: Negociação off (padrão) ⇄ Negociável */
 .trading-dot {
   width: 8px;
   height: 8px;
