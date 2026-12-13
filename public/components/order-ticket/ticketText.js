@@ -62,13 +62,19 @@ export function describeOrderResult(res, base) {
 }
 
 /**
- * Linha de prévia no gráfico da ordem sendo montada: { price, side, title } ("Prévia: compra 0,00022 BTC"), ou null
- * se ela não tem preço próprio (a mercado) ou o preço ainda não é válido. price e quantity já no passo do par.
+ * Linhas de prévia no gráfico da ordem sendo montada: [{ kind, price, title }], kind = "BUY" | "SELL" (preço da ordem),
+ * "STOP" (disparo, só no stop-limite), "TP" | "SL" (se informados). Preço ausente ou inválido = sem aquela linha;
+ * a mercado = nenhuma. Os preços e a quantidade chegam já no passo do par.
  */
-export function orderPreview({ side, type, price, quantity, base }) {
-  if (type === "MARKET" || !(price > 0) || !Number.isFinite(price)) return null;
+export function orderPreview({ side, type, price, stopPrice, takeProfit, stopLoss, quantity, base }) {
+  if (type === "MARKET") return [];
   const qty = quantity > 0 ? ` ${formatQty(quantity)} ${base}` : "";
-  return { price, side, title: `Prévia: ${side === "SELL" ? "venda" : "compra"}${qty}` };
+  return [
+    { kind: side, price, title: `Prévia: ${side === "SELL" ? "venda" : "compra"}${qty}` },
+    { kind: "STOP", price: type === "STOP_LOSS_LIMIT" ? stopPrice : null, title: "Prévia: disparo" },
+    { kind: "TP", price: takeProfit, title: "Prévia: TP" },
+    { kind: "SL", price: stopLoss, title: "Prévia: SL" },
+  ].filter((l) => Number.isFinite(l.price) && l.price > 0);
 }
 
 /**

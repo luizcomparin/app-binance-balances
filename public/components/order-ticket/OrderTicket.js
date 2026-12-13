@@ -52,6 +52,7 @@ const ticket = {
   side: "BUY",
   type: "LIMIT",
   priceChosen: false, // a pessoa escolheu o preço (digitou, setas, mira ou livro); false = preço de mercado preenchido pelo app
+  triggerChosen: false, // a pessoa informou disparo, TP ou SL
   lastEdited: "qty", // "qty" | "total": qual dos dois campos manda no outro
   reqId: 0,
   result: null, // último validateOrder
@@ -117,7 +118,12 @@ export function initOrderTicket() {
     syncLinked();
   });
   root.querySelectorAll("[data-pick-for]").forEach((btn) => btn.addEventListener("click", () => togglePricePick(btn)));
-  for (const id of ["ot-stop", "ot-tp", "ot-sl"]) $(id).addEventListener("input", recompute);
+  for (const id of ["ot-stop", "ot-tp", "ot-sl"]) {
+    $(id).addEventListener("input", () => {
+      ticket.triggerChosen = true;
+      recompute();
+    });
+  }
   $("ot-tpsl").addEventListener("change", recompute);
   $("ot-qty").addEventListener("input", () => {
     ticket.lastEdited = "qty";
@@ -263,6 +269,7 @@ async function loadTicket({ resetPrice = false, silent = false } = {}) {
       refreshAfterConfirm = true;
       return;
     }
+    if (resetPrice) ticket.triggerChosen = false;
     if (resetPrice || !readNumber("ot-price-input")) setPriceToMarket();
     showMessages([]);
     syncLinked();
@@ -331,16 +338,30 @@ function setPriceToMarket() {
   ticket.priceChosen = false;
 }
 
-// linha no gráfico onde a ordem será criada. Só com a boleta à vista, o gráfico no mesmo par e a ordem começada
-// (preço escolhido ou quantidade preenchida): o preço de mercado que o app preenche sozinho não vira linha
+// linhas no gráfico onde a ordem será criada (preço, disparo, TP e SL). Só com a boleta à vista, o gráfico no mesmo par e a ordem começada
+// (algum preço escolhido ou quantidade preenchida): o preço de mercado que o app preenche sozinho não vira linha
 function renderPreview() {
   const { ctx, filters } = ticket;
   const root = $("order-ticket");
   const quantity = filters ? Number(floorToStep(readNumber("ot-qty") || 0, qtyStep())) : 0;
   const show =
     ctx && filters && !root.hidden && !root.classList.contains("is-collapsed") &&
-    ticketAssetFor(getChartAsset()) === ctx.baseAsset && (ticket.priceChosen || quantity > 0);
-  setChartOrderPreview(show ? orderPreview({ side: ticket.side, type: ticket.type, price: calcPrice(), quantity, base: ctx.baseAsset }) : null);
+    ticketAssetFor(getChartAsset()) === ctx.baseAsset && (ticket.priceChosen || ticket.triggerChosen || quantity > 0);
+  if (!show) return setChartOrderPreview([]);
+  const onTick = (id) => Number(floorToStep(readNumber(id) || 0, filters.tickSize)); // como será enviado
+  const bracket = $("ot-tpsl").checked;
+  setChartOrderPreview(
+    orderPreview({
+      side: ticket.side,
+      type: ticket.type,
+      price: calcPrice(),
+      stopPrice: onTick("ot-stop"),
+      takeProfit: bracket ? onTick("ot-tp") : null,
+      stopLoss: bracket ? onTick("ot-sl") : null,
+      quantity,
+      base: ctx.baseAsset,
+    })
+  );
 }
 
 function setSide(side) {
@@ -724,6 +745,7 @@ async function sendOrder() {
     $("ot-qty").value = "";
     $("ot-total").value = "";
     ticket.priceChosen = false;
+    ticket.triggerChosen = false;
     renderPreview(); // a ordem já existe: a prévia sai
     renderAvailable(); // barra de % volta a zero
     renderFee(currentInput());

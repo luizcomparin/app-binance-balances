@@ -102,13 +102,15 @@ export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven,
   return lines;
 }
 
-/** Prévia da ordem sendo montada na boleta ({ price, side, title }): linha tracejada na cor do lado. Devolve a linha. */
-export function drawOrderPreview(series, { price, side, title }) {
+const PREVIEW_COLORS = { BUY: COLORS.up, SELL: COLORS.down, TP: COLORS.up, SL: COLORS.down, STOP: COLORS.dca };
+
+/** Uma linha da prévia da ordem da boleta ({ kind, price, title }, ver orderPreview): tracejada, na cor do tipo. Devolve a linha. */
+export function drawOrderPreview(series, { kind, price, title }) {
   return series.createPriceLine({
     price,
-    color: side === "SELL" ? COLORS.down : COLORS.up,
+    color: PREVIEW_COLORS[kind],
     lineWidth: 1,
-    lineStyle: LWC.LineStyle.Dashed,
+    lineStyle: LWC.LineStyle.LargeDashed, // Dashed com 1 px parece pontilhado
     axisLabelVisible: true,
     title,
   });
