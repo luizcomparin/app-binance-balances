@@ -21,6 +21,7 @@ Parte da [boleta](negociacao.md): só existe com o modo Negociável ligado.
   - Passa pelo mesmo caminho da digitação (`fillBookPrice`, em `OrderTicket.js`): recalcula o total e fecha uma confirmação aberta.
   - Vale o preço que estava na linha **ao apertar** o botão do mouse, porque o livro se mexe antes de soltar.
   - Em ordem a mercado não há preço: a boleta avisa e não muda o tipo sozinha.
+  - Vendo a conta Acumulação na conta real não há boleta ([aviso no lugar dela](negociacao.md)): o livro funciona, mas o clique não faz nada.
   - Se a mira do gráfico estava esperando um clique, ela é cancelada.
 - O livro é sempre do **mercado real**, mesmo com a negociação na testnet, como o gráfico de preço.
 - Não depende do interruptor "Ao vivo".

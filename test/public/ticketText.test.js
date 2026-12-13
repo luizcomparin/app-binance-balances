@@ -1,7 +1,7 @@
 // Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId, orderPreview } from "../../public/components/order-ticket/ticketText.js";
+import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId, orderPreview, tradingUnavailableFor } from "../../public/components/order-ticket/ticketText.js";
 
 test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", () => {
   const ids = new Set(Array.from({ length: 200 }, () => newClientOrderId()));
@@ -12,6 +12,13 @@ test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", 
 test("newClientOrderId: gerador quebrado = erro (nunca um id previsível)", () => {
   assert.throws(() => newClientOrderId(() => new Uint8Array(4)), /Gerador/);
   assert.throws(() => newClientOrderId(() => [1, 2, 3]), /Gerador/);
+});
+
+test("tradingUnavailableFor: só a Trade negocia na conta real; a testnet vale em qualquer conta", () => {
+  assert.equal(tradingUnavailableFor("real", "main"), true);
+  assert.equal(tradingUnavailableFor("real", "trade"), false);
+  assert.equal(tradingUnavailableFor("testnet", "main"), false);
+  assert.equal(tradingUnavailableFor(null, "main"), true); // ambiente desconhecido: não libera
 });
 
 test("orderPreview: linha com lado, quantidade e preço", () => {

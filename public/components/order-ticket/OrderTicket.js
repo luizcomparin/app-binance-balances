@@ -6,6 +6,7 @@
 // automático; com resultado desconhecido, o server consulta a ordem antes de responder (e trava novas ordens
 // até ela ser esclarecida). Também lista as ordens abertas da conta de negociação no par e cancela (dois cliques).
 import { on, CHART_ASSET_CHANGED, TRADING_ACCOUNT_EVENT, TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED } from "../../core/events.js";
+import { viewAccount } from "../../core/viewAccount.js";
 import { isTradingEnabled, refreshTradingStatus, tradingStatus, tradingToken } from "../../core/trading.js";
 import {
   cancelAllTradingOrders,
@@ -36,6 +37,7 @@ import {
   orderPreview,
   TYPE_LABELS,
   ticketAssetFor,
+  tradingUnavailableFor,
   pairNotices,
   pairTradable,
 } from "./ticketText.js";
@@ -65,6 +67,9 @@ const ticket = {
   applyingPct: null, // % do saldo sendo aplicada pela barra/atalhos
   cancelling: false, // cancelamento em andamento: trava os botões de cancelar
 };
+
+// vendo a Acumulação: aviso no lugar da boleta e das ordens abertas (trocar de conta recarrega a página)
+const unavailable = () => tradingUnavailableFor(tradingStatus().env, viewAccount());
 
 const ARM_MS = 4000; // botão de cancelar fica "armado" (pede o segundo clique) por este tempo
 const REFRESH_DEBOUNCE_MS = 400; // eventos da conta em rajada (ordem + saldos) viram UMA releitura
@@ -230,6 +235,8 @@ function onStatus(status) {
   const enabled = Boolean(status.enabled);
   const wasHidden = root.hidden;
   root.hidden = !enabled;
+  root.classList.toggle("is-unavailable", unavailable());
+  $("ot-unavailable").hidden = !unavailable();
   $("ot-orders-title").classList.toggle("is-real", status.env === "real");
   if (!enabled) {
     cancelChartPricePick();
@@ -346,7 +353,7 @@ function renderPreview() {
   const root = $("order-ticket");
   const quantity = filters ? Number(floorToStep(readNumber("ot-qty") || 0, qtyStep())) : 0;
   const show =
-    ctx && filters && !root.hidden && !root.classList.contains("is-collapsed") &&
+    ctx && filters && !unavailable() && !root.hidden && !root.classList.contains("is-collapsed") &&
     ticketAssetFor(getChartAsset()) === ctx.baseAsset && (ticket.priceChosen || ticket.triggerChosen || quantity > 0);
   if (!show) return setChartOrderPreview([]);
   const onTick = (id) => Number(floorToStep(readNumber(id) || 0, filters.tickSize)); // como será enviado
@@ -422,7 +429,7 @@ function togglePricePick(btn) {
 
 // preço clicado no livro de ordens: preenche o campo Preço (nada é enviado)
 function fillBookPrice(symbol, price) {
-  if (!ticket.filters || ticket.ctx?.symbol !== symbol) return;
+  if (unavailable() || !ticket.filters || ticket.ctx?.symbol !== symbol) return;
   if (ticket.type === "MARKET") {
     showMessages([{ kind: "error", text: "Ordem a mercado não tem preço: escolha outro tipo (ex.: Limite) para usar o preço do livro." }]);
     return;
@@ -701,7 +708,7 @@ async function sendTestOrder() {
 
 function openConfirm() {
   const r = ticket.result;
-  if (!r?.order || !ticket.ctx || ticket.sending) return;
+  if (!r?.order || !ticket.ctx || ticket.sending || unavailable()) return;
   const env = ENV_BADGES[tradingStatus().env] || tradingStatus().env;
   $("ot-confirm-title").textContent = `Confirmar no ambiente ${env}: ${summaryText(currentInput(), r)}?`;
   const ul = $("ot-confirm-warnings");
@@ -729,7 +736,7 @@ const CONFIRM_GUARD_MS = 500;
 
 async function sendOrder() {
   const order = ticket.pending;
-  if (!order || ticket.sending) return;
+  if (!order || ticket.sending || unavailable()) return;
   if (Date.now() - (ticket.confirmOpenedAt || 0) < CONFIRM_GUARD_MS) return;
   ticket.sending = true;
   renderButtons();
@@ -782,7 +789,7 @@ function clearOrdersList() {
 }
 
 async function loadOpenOrders() {
-  if (!isTradingEnabled()) return;
+  if (!isTradingEnabled() || unavailable()) return;
   const id = ++ticket.ordersReq;
   const asset = ticket.asset || DEFAULT_ASSET;
   try {
@@ -996,7 +1003,8 @@ function li(kind, text) {
 
 // validação dos campos (refeita a cada digitação)
 function showMessages(items) {
-  $("ot-messages")?.replaceChildren(...items.map(({ kind, text }) => li(kind, text)));
+  // com o aviso da conta no lugar da boleta, ele também mostra o erro ao carregar o par (o livro depende disso)
+  $(unavailable() ? "ot-unavailable-messages" : "ot-messages")?.replaceChildren(...items.map(({ kind, text }) => li(kind, text)));
 }
 
 // resultado do último teste/envio (fica até a próxima ação)

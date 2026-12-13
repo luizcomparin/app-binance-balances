@@ -59,6 +59,37 @@
   border: none;
 }
 
+/* vendo a Acumulação (conta real): aviso no lugar do formulário e das ordens abertas; o livro continua */
+.order-ticket.is-unavailable .ot-body,
+.order-ticket.is-unavailable .ot-aside,
+.order-ticket.is-unavailable.is-collapsed .ot-unavailable > :not(strong) {
+  display: none;
+}
+
+.ot-unavailable {
+  padding: 4px 40px 4px 0;
+  font-size: 12px;
+}
+
+.ot-unavailable strong {
+  color: #f0b90b;
+}
+
+.ot-unavailable p {
+  margin: 6px 0;
+  color: var(--muted);
+}
+
+/* sem boleta, o preço do livro não tem o que preencher */
+.order-ticket.is-unavailable :is(.ob-row, .ob-last) {
+  pointer-events: none;
+}
+
+/* sem o formulário ao lado, é o livro que dá a altura */
+.order-ticket.is-unavailable .ot-book-panel {
+  min-height: 260px;
+}
+
 /* estrutura da boleta Spot da Binance: campos empilhados numa coluna; livro de ordens (OrderBook.css), avisos e
    ordens abertas ao lado */
 .ot-main {

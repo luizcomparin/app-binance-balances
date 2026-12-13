@@ -47,6 +47,11 @@ storage: []
   - no meio (`.ot-book`), o botão do [livro de ordens](livro-de-ordens.md), que abre a coluna do livro; clicar num preço dele preenche o campo Preço (`fillBookPrice`);
   - à direita (`.ot-aside`), resumo, confirmação, avisos, resultado e ordens abertas. Assim os avisos não empurram os botões.
   - Em janela baixa, a boleta rola por dentro.
+- **Vendo a conta Acumulação, na conta real:** um aviso (`#ot-unavailable`) de que a negociação nela ainda não está implementada ocupa o lugar do formulário e das ordens abertas (`tradingUnavailableFor`, em `ticketText.js`).
+  - O [livro de ordens](livro-de-ordens.md) continua, porque não depende da conta; clicar num preço dele não faz nada. O par ainda vem de `GET /trading/ticket`, e um erro ao carregá-lo aparece no aviso.
+  - A lista de ordens não é buscada, e não há prévia no gráfico. Recolhida, sobra só o título do aviso.
+  - Na **testnet** a boleta aparece vendo a Acumulação: a carteira é fictícia, e a Trade nem pode ser exibida.
+  - O que falta para ativar: [subcontas.md](../backlog/subcontas.md#quando-ativar-a-negociação-na-acumulação).
 - **Avisos do par** (`#ot-pair-notices`, `pairNotices`):
   - a conta sem permissão para o par, ou o par fora de negociação, mostra um erro que **fica** enquanto o par estiver aberto, sem ser apagado pela validação dos campos;
   - Validar e Enviar ficam bloqueados (`pairTradable`), e o server também recusa.
@@ -294,6 +299,7 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
 
 - Sem chave de negociação: `GET /trading/status` mostra `configured: false, enabled: false`. Rotas de escrita sem token, com `Host` falso ou com `Origin` de outro site → 403. O resto do app funciona como antes.
 - Página **sem** chave de negociação: o interruptor mostra "Somente leitura" desabilitado, com o motivo no `title`. A boleta não aparece.
+- **Conta real, vendo a Acumulação**, com o modo Negociável ligado: aviso no lugar da boleta e das ordens abertas, e o livro abre e se atualiza. Trocando para Trade, a boleta volta.
 - Página **com** a chave da testnet no `.env`:
   1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET e o par do gráfico no título das ordens abertas, o preço no campo e o saldo da testnet.
   2. Preencha uma compra limite e confira o arredondamento, o total e o resumo. Clique em **Validar** e espere "A Binance aceitou a ordem de teste".

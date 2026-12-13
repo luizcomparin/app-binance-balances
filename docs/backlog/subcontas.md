@@ -52,7 +52,7 @@ Fonte: FAQ oficial de subcontas, atualizada em 20/11/2026.
 
 - **Seletor de conta no topo:** Acumulação / Trade, no estilo da troca Spot × Futuros da Binance. Troca saldos, cards, P&L, ordens e gráfico (linhas de preço médio e ordens da conta escolhida).
 - **Cada conta com sua cara:**
-  - **Acumulação:** a interface de hoje. Sem boleta, mesmo com o modo "Negociável" ligado (só leitura por definição).
+  - **Acumulação:** a interface de hoje. Sem boleta, mesmo com o modo "Negociável" ligado: na conta real, um aviso ocupa o lugar dela (13/12/2026), até a [negociação ser ativada](#quando-ativar-a-negociação-na-acumulação).
   - **Trade:** a interface de hoje + boleta e cancelamento quando o modo "Negociável" estiver ligado.
 - **Visão consolidada (opcional):** total das duas contas somado nos cards do topo. A decidir.
 - A conta selecionada é lembrada no navegador (chave nova em [armazenamento-local.md](../referencia/armazenamento-local.md)), e há um evento novo (ex.: `ACCOUNT_CHANGED`) em [eventos-e-estado.md](../referencia/eventos-e-estado.md).
@@ -87,6 +87,28 @@ Cuidados que continuam valendo com a (c):
   1. criar a subconta de Trade no site e financiá-la com USDT (sem código);
   2. **perfis de chave + seletor de conta + caches por perfil** (código, ainda só leitura).
 - O resto (visão consolidada, interfaces diferentes por conta, transferências pelo app) vem depois.
+
+## Quando ativar a negociação na Acumulação
+
+Registrado em 13/12/2026, a pedido da pessoa. Hoje o app só negocia na Trade. Vendo a Acumulação na conta real, um aviso ocupa o lugar da boleta e das ordens abertas. Ativar contraria a regra atual de nunca negociar na principal, então confirme a decisão com a pessoa antes de começar.
+
+**Chave e server:**
+
+- [ ] Criar uma chave de negociação **própria da principal** (leitura + trading Spot, sem saque nem transferência, IP restrito), em variáveis novas do `.env` e do `.env.example`. `BINANCE_API_KEY` continua só leitura.
+- [ ] `server/trading/settings.js` e `client.js`: hoje há **uma** chave de negociação. Passar a ter uma por conta.
+- [ ] `checkTradingAccount` (`guards.js`) e `getMainAccountUid` (`services/trading.js`) **recusam a principal de propósito**. Trocar por uma conferência por conta: o `uid` da chave tem de ser o da conta pedida. Nunca só remover.
+- [ ] Rotas `/trading/*`: receber a conta de forma explícita e obrigatória, sem valor padrão (conta ausente ou desconhecida = erro).
+- [ ] Separar por conta o que hoje é único: modo ligado, uma escrita por vez, trava de ordem com resultado desconhecido, cache, limite por ordem (`TRADING_MAX_ORDER_USDT`) e *user data stream*.
+
+**Página:**
+
+- [ ] A boleta, as ordens abertas e os eventos seguem `viewAccount()`. A confirmação mostra o **nome da conta**, para não enviar na errada.
+- [ ] Remover o aviso: `tradingUnavailableFor` (`ticketText.js`) e seus usos em `OrderTicket.js`, `#ot-unavailable` (HTML) e `.is-unavailable` (CSS).
+
+**Testes e docs:**
+
+- [ ] Testes de que uma ordem pedida numa conta nunca sai pela chave da outra, e de que a trava de uma não afeta nem esconde a da outra.
+- [ ] Atualizar [negociacao.md](../funcionalidades/negociacao.md), [contas.md](../funcionalidades/contas.md), [livro-de-ordens.md](../funcionalidades/livro-de-ordens.md), [api.md](../referencia/api.md), [configuracao-e-seguranca.md](../referencia/configuracao-e-seguranca.md) e a regra 3 do `AGENTS.md`.
 
 ## Nova investigação
 

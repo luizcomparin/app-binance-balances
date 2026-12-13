@@ -9,7 +9,7 @@ storage: [accountView]
 
 # Conta exibida (Acumulação | Trade)
 
-Primeira parte do [plano de subcontas](../backlog/subcontas.md). A negociação continua sempre na conta de negociação ([negociacao.md](negociacao.md)), qualquer que seja a conta exibida.
+Primeira parte do [plano de subcontas](../backlog/subcontas.md). A negociação continua sempre na conta de negociação ([negociacao.md](negociacao.md)), qualquer que seja a conta exibida. Na conta real, a boleta só aparece vendo a **Trade**; vendo a Acumulação, há um aviso no lugar dela.
 
 ## O que faz
 

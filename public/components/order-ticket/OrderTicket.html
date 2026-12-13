@@ -5,6 +5,13 @@
   <!-- colunas: formulário (estrutura da boleta Spot da Binance) | livro de ordens (fechado: só o botão) | confirmação,
        avisos e ordens abertas -->
   <div class="ot-main">
+    <!-- vendo a Acumulação na conta real: ocupa o lugar do formulário e das ordens abertas (tradingUnavailableFor) -->
+    <div class="ot-unavailable" id="ot-unavailable" hidden>
+      <strong>Negociação na conta Acumulação ainda não implementada</strong>
+      <p>Por enquanto, o app só negocia na conta Trade. Para comprar, vender ou ver as ordens abertas da boleta, escolha <b>Trade</b> no seletor de conta.</p>
+      <ul class="ot-messages" id="ot-unavailable-messages"></ul>
+    </div>
+
     <form class="ot-body" id="ot-form" autocomplete="off" novalidate>
       <div class="ot-sides" role="radiogroup" aria-label="Lado">
         <button type="button" class="ot-side buy is-active" data-side="BUY" role="radio" aria-checked="true">Comprar</button>

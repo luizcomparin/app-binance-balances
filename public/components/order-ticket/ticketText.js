@@ -37,6 +37,12 @@ export function newClientOrderId(randomBytes = (n) => crypto.getRandomValues(new
   return id;
 }
 
+/**
+ * true = a conta exibida ainda não negocia pelo app, e a boleta dá lugar a um aviso. Só a Acumulação ("main") na conta
+ * real: a testnet é uma carteira à parte, usada vendo a Acumulação (lá a Trade nem pode ser exibida).
+ */
+export const tradingUnavailableFor = (env, account) => account !== "trade" && env !== "testnet";
+
 /** Mensagens do resultado de POST /trading/order. Resposta sem ordem = erro (nunca "sucesso" vazio). */
 export function describeOrderResult(res, base) {
   const o = res?.order;
