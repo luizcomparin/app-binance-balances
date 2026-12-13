@@ -1,13 +1,14 @@
 // Ferramentas de desenho no gráfico: linha de tendência, raio, linha horizontal, retângulo, canal paralelo,
 // retração de Fibonacci, medição de preço (a mesma régua do Shift + clique, mas durável: fica salva como os outros
-// desenhos) e posição comprada/vendida (long/short: entrada, alvo e stop, em position.js).
+// desenhos), posição comprada/vendida (long/short: entrada, alvo e stop, em position.js) e caminho (path.js).
 //   - com uma ferramenta escolhida, cada clique marca um ponto (horizontal e posições: 1, canal: 3, demais: 2);
 //     terminado o desenho, a ferramenta volta ao cursor (igual ao TradingView);
+//   - caminho: quantos pontos quiser; duplo clique, clique no último ponto ou Enter termina;
 //   - clicar num desenho seleciona; arrastar move (pelo corpo) ou edita (pelas bolinhas);
 //   - o olho da barra exibe/oculta todos (salvo no navegador; escolher uma ferramenta volta a exibir);
 //   - a engrenagem da barra (ou duplo clique no desenho) abre as configurações dos desenhos configuráveis
 //     (drawingStyles.js); as de cada desenho ficam em d.style, salvas com ele;
-//   - linha de tendência e raio: com Shift segurado depois do 1º ponto, a linha fica travada no eixo x, no eixo y ou
+//   - linha de tendência, raio e caminho: com Shift segurado depois do 1º ponto, a linha (ou o trecho) fica travada no eixo x, no eixo y ou
 //     na diagonal de 45° mais próxima da direção do mouse (snapAngle, em trendLine.js);
 //   - Del/Backspace apaga o selecionado; Esc cancela o desenho em andamento ou tira a seleção;
 //   - Ctrl+Z desfaz e Ctrl+Y (ou Ctrl+Shift+Z) refaz criar, apagar, mover e editar (histórico por moeda,
@@ -24,6 +25,7 @@ import { channelShape, paintChannel } from "./channel.js";
 import { fibRows, fibSpan, paintFib } from "./fibonacci.js";
 import { hlineTextBox, paintHline } from "./horizontalLine.js";
 import { paintRect, rectShape } from "./rectangle.js";
+import { paintPath, pathSegments } from "./path.js";
 import { paintTrend, snapAngle, trendSegment } from "./trendLine.js"; // também pinta o raio
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { clampPositionPrices, paintPosition, positionLabels, positionOutcome, positionShape, positionStats, validPositionPrices } from "./position.js";
@@ -60,11 +62,16 @@ export const TOOLS = {
   measure: { label: "Medição de preço", clicks: 2, stored: 2, handles: [[0, 0], [1, 1]] },
   long: { label: "Posição comprada (long)", clicks: 1, stored: 3, handles: POSITION_HANDLES },
   short: { label: "Posição vendida (short)", clicks: 1, stored: 3, handles: POSITION_HANDLES },
+  // caminho: número livre de pontos (no mínimo `min`), um por clique, com uma bolinha em cada um (handlesFor)
+  path: { label: "Caminho", hint: "duplo clique, Enter ou clique no último ponto termina", clicks: Infinity, min: 2 },
   // preço médio das ordens executadas no período: as bolinhas das pontas só mexem no tempo
   orderavg: { label: "Preço médio das ordens executadas", clicks: 2, stored: 2, handles: [[0, 0, false, "t"], [1, 1, false, "t"]] },
 };
 
 const isPosition = (type) => type === "long" || type === "short";
+
+// bolinhas do desenho (no caminho, uma por ponto)
+const handlesFor = (d) => (d.type === "path" ? d.points.map((_, i) => [i, i]) : TOOLS[d.type].handles);
 
 // o que cada bolinha edita: { t: ponto do tempo | null, p: ponto do preço | null }
 function handleEdits([t, p, , axis]) {
@@ -113,9 +120,11 @@ export function copyAtPrice(d, price, { log = false, ratio = false } = {}) {
   return copy;
 }
 
-function validDrawing(d) {
+/** Desenho salvo com o tipo, o número de pontos e os valores esperados? */
+export function validDrawing(d) {
   const tool = d && TOOLS[d.type];
-  if (!tool || !Array.isArray(d.points) || d.points.length !== tool.stored) return false;
+  if (!tool || !Array.isArray(d.points)) return false;
+  if (tool.min ? d.points.length < tool.min : d.points.length !== tool.stored) return false;
   if (!d.points.every((p) => Number.isFinite(p?.ms) && Number.isFinite(p?.price))) return false;
   if (isPosition(d.type)) return d.points[1].ms > d.points[0].ms && validPositionPrices(...d.points.map((p) => p.price), d.type);
   return d.type !== "channel" || Number.isFinite(d.dp);
@@ -346,7 +355,8 @@ export function createDrawings(chart, handlers) {
   function geom(d) {
     const pane = chart.paneSize(0);
     if (!pane) return null;
-    const [a, b] = d.points.map((p) => toXY(p.ms, p.price));
+    const pts = d.points.map((p) => toXY(p.ms, p.price));
+    const [a, b] = pts;
     if (!a || (d.points.length > 1 && !b)) return null;
     switch (d.type) {
       case "trend": {
@@ -360,6 +370,8 @@ export function createDrawings(chart, handlers) {
         const k = (2 * (pane.width + pane.height)) / (Math.hypot(dx, dy) || 1);
         return { segs: [[a, { x: a.x + dx * k, y: a.y + dy * k }]], style: styleOf(d) };
       }
+      case "path":
+        return pts.every(Boolean) ? { segs: pathSegments(pts), pts, style: styleOf(d) } : null;
       case "hline": {
         // o texto também pega a linha (poly), para dar para selecioná-la clicando nele
         const style = styleOf(d);
@@ -433,7 +445,7 @@ export function createDrawings(chart, handlers) {
   }
 
   const handlesOf = (d) =>
-    TOOLS[d.type].handles.map(([t, p, isShifted]) => {
+    handlesFor(d).map(([t, p, isShifted]) => {
       if (t === null || p === null) {
         // meio de aresta: média em pixels dos dois pontos no eixo livre
         const [a, b] = d.points.slice(0, 2).map((q) => toXY(q.ms, q.price));
@@ -499,6 +511,9 @@ export function createDrawings(chart, handlers) {
           ctx.strokeStyle = COLOR; // bolinhas
         } else if (d.type === "trend" || d.type === "ray") {
           paintTrend(scope, g.segs[0], g.style);
+          ctx.strokeStyle = COLOR; // bolinhas
+        } else if (d.type === "path") {
+          paintPath(scope, g.pts, g.style);
           ctx.strokeStyle = COLOR; // bolinhas
         } else if (d.type === "rect") {
           paintRect(scope, g, g.style, g.width);
@@ -767,13 +782,14 @@ export function createDrawings(chart, handlers) {
     return price === null ? null : { ms: idxToMs(Math.round(param.logical)), price };
   }
 
-  // Shift segurado traçando a linha de tendência ou o raio: o 2º ponto vai para a direção travada mais próxima (eixo x,
-  // eixo y ou diagonal de 45° na tela). Horizontal mantém o preço do 1º ponto; vertical, a vela dele; na diagonal
+  // Shift segurado traçando a linha de tendência, o raio ou um trecho do caminho: o próximo ponto vai para a direção travada mais próxima (eixo x,
+  // eixo y ou diagonal de 45° na tela). Horizontal mantém o preço do ponto anterior; vertical, a vela dele; na diagonal
   // a vela é arredondada e o preço recalculado para o ângulo continuar exato
-  const snappable = () => (draft?.type === "trend" || draft?.type === "ray") && draft.points.length === 1;
+  const snappable = () =>
+    draft?.type === "path" ? draft.points.length > 0 : (draft?.type === "trend" || draft?.type === "ray") && draft.points.length === 1;
   const snapping = (param) => snappable() && (param.sourceEvent?.shiftKey ?? shiftHeld);
   function snapTrend(anchor, param) {
-    const first = draft.points[0];
+    const first = draft.points.at(-1);
     const a = toXY(first.ms, first.price);
     if (!a || !param.point) return anchor;
     const s = snapAngle(a, param.point);
@@ -833,6 +849,7 @@ export function createDrawings(chart, handlers) {
     const snap = snapping(param);
     // Shift + clique é da régua de medição (menos traçando a linha de tendência ou o raio, em que o Shift trava o ângulo)
     if ((param.sourceEvent?.shiftKey && !snap) || isBusy?.()) return;
+    if (tool === "path") return; // os cliques do caminho vêm do clique do navegador (abaixo)
     if (tool) {
       let anchor = anchorFrom(param);
       if (!anchor) return;
@@ -850,6 +867,51 @@ export function createDrawings(chart, handlers) {
       redraw();
     }
   });
+
+  // Caminho: marca os pontos pelo clique do navegador, porque o Lightweight Charts descarta o 2º de dois cliques em
+  // menos de 500 ms (mesmo em lugares diferentes) e traçar rápido perderia pontos. O aperto do botão guarda se o
+  // clique vale: só o botão esquerdo, no painel de preço, sem a régua em andamento; mexer o mouse é arrastar o gráfico.
+  let pathPress = null;
+  let pathEndedAt = null; // timeStamp do clique que terminou o caminho: o dblclick dele não abre as configurações
+  container.addEventListener(
+    "pointerdown",
+    (e) => {
+      const pt = local(e);
+      pathPress = tool === "path" && e.button === 0 && !isBusy?.() && inPane(pt) ? pt : null;
+    },
+    { capture: true }
+  );
+  container.addEventListener("click", (e) => {
+    const press = pathPress;
+    pathPress = null;
+    if (!press || tool !== "path" || !ready()) return;
+    const point = local(e);
+    if (Math.hypot(point.x - press.x, point.y - press.y) > HIT) return;
+    const param = { point, logical: ts().coordinateToLogical(point.x) ?? undefined, sourceEvent: e };
+    const snap = snapping(param);
+    if (e.shiftKey && !snap) return; // Shift + clique antes do 1º ponto é da régua
+    const last = draft?.points.at(-1);
+    const lastXY = last && toXY(last.ms, last.price);
+    // de novo no mesmo lugar (duplo clique) ou em cima do último ponto: termina
+    if (last && (e.detail > 1 || (lastXY && Math.hypot(lastXY.x - point.x, lastXY.y - point.y) <= HANDLE_HIT))) {
+      if (finishPath()) pathEndedAt = e.timeStamp;
+      return;
+    }
+    let anchor = anchorFrom(param);
+    if (!anchor) return;
+    if (snap) anchor = snapTrend(anchor, param);
+    draft ??= { type: tool, points: [], cursor: null };
+    draft.points.push(anchor);
+    draft.cursor = anchor;
+    redraw();
+  });
+
+  // termina o caminho em andamento, se já tem pontos suficientes
+  function finishPath() {
+    if (draft?.type !== "path" || draft.points.length < TOOLS.path.min) return false;
+    finishDraft();
+    return true;
+  }
 
   const local = (e) => {
     const r = container.getBoundingClientRect();
@@ -898,6 +960,9 @@ export function createDrawings(chart, handlers) {
   );
 
   container.addEventListener("dblclick", (e) => {
+    const endedPath = pathEndedAt !== null && e.timeStamp - pathEndedAt < 100;
+    pathEndedAt = null;
+    if (endedPath) return;
     if (tool || e.shiftKey || isBusy?.() || !ready()) return;
     const pt = local(e);
     const hit = inPane(pt) ? hitTest(pt) : null;
@@ -913,7 +978,7 @@ export function createDrawings(chart, handlers) {
     const d = drag.d;
     drag.moved = true;
     if (drag.handle >= 0) {
-      const handle = TOOLS[d.type].handles[drag.handle];
+      const handle = handlesFor(d)[drag.handle];
       const { t, p } = handleEdits(handle);
       if (handle[2]) {
         setOffset(d, channelOffset(d.points[0], d.points[1], { ms: d.points[handle[0]].ms, price }));
@@ -960,7 +1025,7 @@ export function createDrawings(chart, handlers) {
     const id = hit?.d.id ?? null;
     container.classList.toggle("is-draw-hover", id !== null);
     // bolinha do meio de uma aresta: seta de redimensionar no eixo que ela mexe
-    const { t, p } = hit && hit.handle >= 0 ? handleEdits(TOOLS[hit.d.type].handles[hit.handle]) : {};
+    const { t, p } = hit && hit.handle >= 0 ? handleEdits(handlesFor(hit.d)[hit.handle]) : {};
     container.classList.toggle("is-draw-resize-ns", !!hit && hit.handle >= 0 && t === null);
     container.classList.toggle("is-draw-resize-ew", !!hit && hit.handle >= 0 && p === null);
     if (id !== hovered) {
@@ -977,7 +1042,7 @@ export function createDrawings(chart, handlers) {
     }
   });
 
-  // Shift apertado ou solto sem mexer o mouse: a prévia da linha de tendência (ou do raio) trava/destrava na hora
+  // Shift apertado ou solto sem mexer o mouse: a prévia da linha de tendência (do raio ou do trecho do caminho) trava/destrava na hora
   let shiftHeld = false;
   let lastMove = null; // última posição da mira com uma ferramenta ativa
   const shiftChanged = (held) => {
@@ -1024,7 +1089,10 @@ export function createDrawings(chart, handlers) {
       }
       return;
     }
-    if ((e.key === "Delete" || e.key === "Backspace") && drafting()) {
+    if (e.key === "Enter" && tool === "path" && drafting()) {
+      e.preventDefault(); // o foco pode estar no botão da barra: o Enter o clicaria de novo
+      finishPath();
+    } else if ((e.key === "Delete" || e.key === "Backspace") && drafting()) {
       e.preventDefault();
       setTool(null);
     } else if (e.key === "Escape") {
@@ -1044,7 +1112,7 @@ export function createDrawings(chart, handlers) {
     setTool,
     setVisible,
     isVisible: () => visible,
-    /** linha de tendência ou raio em andamento: o Shift + clique dele trava o ângulo (a régua de medição não começa) */
+    /** linha de tendência, raio ou caminho em andamento: o Shift + clique dele trava o ângulo (a régua de medição não começa) */
     isSnapping: snappable,
     undo,
     redo,

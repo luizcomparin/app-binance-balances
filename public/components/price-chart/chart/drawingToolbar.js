@@ -15,6 +15,7 @@ const ICONS = {
   // posições: alvo, entrada e stop (com a letra L ou S entre eles)
   long: `<path d="M4 5h20M4 23h20M4 14h5M19 14h5M12 10v8h4"/>${dot(4, 14)}`,
   short: `<path d="M4 5h20M4 23h20M4 14h5M19 14h5M16.5 10.8c-.4-.6-1.2-.9-2.2-.9-1.4 0-2.3.6-2.3 1.6 0 2.4 4.7 1.4 4.7 3.9 0 1.1-1 1.8-2.5 1.8-1.1 0-2-.4-2.4-1.1"/>${dot(4, 14)}`,
+  path: `<path d="M6.7 17.3 10 11.8M13.2 11.6l3 4.8M19.3 16.7 25 8M20.5 8.5 25 8l.8 4.4"/>${dot(5.4, 19.5)}${dot(11.6, 9.4)}${dot(17.8, 18.6)}`,
   // preço médio das ordens: as duas pontas do período, as ordens (bolinhas) e a linha da média entre elas
   orderavg: `<path d="M5 4v20M23 4v20M8 14h12"/>${dot(11, 8.5)}${dot(17, 19.5)}${dot(14, 14)}`,
 };
@@ -50,7 +51,7 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
     Object.entries(TOOLS)
       .map(
         ([key, t]) =>
-          `<button type="button" data-tool="${key}" title="${t.label}" aria-label="${t.label}" aria-pressed="false">` +
+          `<button type="button" data-tool="${key}" title="${t.label}${t.hint ? ` (${t.hint})` : ""}" aria-label="${t.label}" aria-pressed="false">` +
           `<svg viewBox="0 0 28 28" width="24" height="24">${ICONS[key]}</svg></button>`
       )
       .join("");

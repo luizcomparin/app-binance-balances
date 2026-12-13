@@ -14,6 +14,7 @@ import { HLINE_DEFAULT, HLINE_FONT_SIZES, HLINE_TEXT_MAX, HLINE_WIDTHS, normaliz
 import { MEASURE_DEFAULT, MEASURE_FONT_SIZES, normalizeMeasureStyle } from "./measureTool.js";
 import { ORDER_AVG_DEFAULT, ORDER_AVG_FONT_SIZES, ORDER_AVG_LABEL_POSITIONS, ORDER_AVG_WIDTHS, normalizeOrderAvgStyle } from "./orderAverage.js";
 import { FIB_DEFAULT, FIB_WIDTHS, normalizeFibStyle } from "./fibonacci.js";
+import { PATH_DEFAULT, normalizePathStyle } from "./path.js";
 import { POSITION_ACCOUNT_MAX, POSITION_DEFAULT, POSITION_FONT_SIZES, POSITION_QTY_DECIMALS, normalizePositionStyle } from "./position.js";
 import { RECT_DEFAULT, RECT_FONT_SIZES, RECT_TEXT_MAX, RECT_WIDTHS, normalizeRectStyle } from "./rectangle.js";
 import { RAY_DEFAULT, TREND_DEFAULT, TREND_WIDTHS, normalizeRayStyle, normalizeTrendStyle } from "./trendLine.js";
@@ -174,6 +175,19 @@ export const DRAWING_STYLES = {
   },
   long: positionStyle(),
   short: positionStyle(),
+  path: {
+    defaults: PATH_DEFAULT,
+    normalize: normalizePathStyle,
+    fields: [
+      { kind: "section", label: "Linha" },
+      { kind: "color", k: "color", label: "Cor", title: "Cor do caminho" },
+      { kind: "select", k: "width", label: "Espessura", title: "Espessura do caminho", options: TREND_WIDTHS.map(px) },
+      { kind: "select", k: "lineStyle", label: "Traço", title: "Traço do caminho", options: LINE_STYLES },
+      { kind: "section", label: "Setas" },
+      { kind: "check", k: "arrowStart", label: "Seta no início", title: "Seta no primeiro ponto" },
+      { kind: "check", k: "arrowEnd", label: "Seta no fim", title: "Seta no último ponto" },
+    ],
+  },
   orderavg: {
     defaults: ORDER_AVG_DEFAULT,
     normalize: normalizeOrderAvgStyle,
