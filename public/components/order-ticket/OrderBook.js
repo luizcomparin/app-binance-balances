@@ -1,13 +1,14 @@
 // Livro de ordens da boleta: botão que abre a coluna entre o formulário e as ordens abertas. Uma conexão SSE própria
 // (GET /order-book/:asset) só enquanto a coluna está aberta e visível. Clicar num preço o entrega à boleta (pick),
 // que só preenche o campo: nada é enviado. Ver docs/funcionalidades/livro-de-ordens.md.
-import { bookSteps, depthWidths, formatBookPrice, formatBookQty, formatBookTotal } from "./orderBookView.js";
+import { bookSteps, depthWidths, formatBookPrice, formatBookQty, formatBookTotal, parseBookPrefs } from "./orderBookView.js";
 
 const ROWS = 40; // o mesmo máximo por lado do server (services/orderBook.js)
+const STORAGE_KEY = "orderBook"; // { open, mode, steps: { PAR: passo } }
 const $ = (id) => document.getElementById(id);
 
+const prefs = readPrefs(); // aberto/fechado, visão e agrupamento de cada par, lembrados no navegador
 const book = {
-  open: false,
   collapsed: false, // boleta recolhida
   pair: null, // { asset, symbol, tickSize, stepSize, price }
   step: null,
@@ -26,13 +27,20 @@ export function initOrderBook({ pick }) {
     $(`ob-${side}`).replaceChildren(...rows[side].map((r) => r.el));
   }
   $("ot-book-toggle").addEventListener("click", () => {
-    book.open = !book.open;
+    prefs.open = !prefs.open;
+    savePrefs();
     renderToggle();
     reconcile();
   });
-  document.querySelectorAll("#ot-book [data-book-mode]").forEach((btn) => btn.addEventListener("click", () => setMode(btn.dataset.bookMode)));
+  document.querySelectorAll("#ot-book [data-book-mode]").forEach((btn) => btn.addEventListener("click", () => {
+    prefs.mode = btn.dataset.bookMode;
+    savePrefs();
+    renderMode();
+  }));
   $("ob-step").addEventListener("change", (e) => {
     book.step = e.target.value;
+    if (book.pair) prefs.steps[book.pair.symbol] = book.step;
+    savePrefs();
     reconcile();
   });
   // o livro se mexe entre apertar e soltar o botão: vale o preço que estava na linha ao apertar
@@ -45,15 +53,34 @@ export function initOrderBook({ pick }) {
     pressed = null;
   });
   document.addEventListener("visibilitychange", reconcile);
+  renderMode();
   renderToggle();
+}
+
+function readPrefs() {
+  try {
+    return parseBookPrefs(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return parseBookPrefs(null);
+  }
+}
+
+function savePrefs() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // sem armazenamento: vale só até recarregar
+  }
 }
 
 /** Par da boleta (null = sem par carregado). Chamado a cada recarga da boleta: só reabre se o par mudou. */
 export function setOrderBookPair(pair) {
   if (pair?.symbol !== book.pair?.symbol || pair?.tickSize !== book.pair?.tickSize) {
     const steps = pair ? bookSteps(pair.tickSize, pair.price) : [];
-    book.step = steps[0] ?? null;
+    const saved = prefs.steps[pair?.symbol];
+    book.step = steps.includes(saved) ? saved : steps[0] ?? null; // o passo guardado pode não valer mais para o par
     $("ob-step").replaceChildren(...steps.map((s) => new Option(s.replace(".", ","), s)));
+    if (book.step) $("ob-step").value = book.step;
     $("ob-qty-head").textContent = pair ? `Qtd. (${pair.asset})` : "Qtd.";
   }
   book.pair = pair;
@@ -73,23 +100,23 @@ function priceAt(target) {
 
 function renderToggle() {
   const btn = $("ot-book-toggle");
-  const label = book.open ? "Fechar Livro de Ordens" : "Abrir Livro de Ordens";
+  const label = prefs.open ? "Fechar Livro de Ordens" : "Abrir Livro de Ordens";
   btn.title = label;
   btn.setAttribute("aria-label", label);
-  btn.setAttribute("aria-expanded", String(book.open));
-  $("ot-book").classList.toggle("is-open", book.open);
-  $("ot-book-panel").hidden = !book.open;
+  btn.setAttribute("aria-expanded", String(prefs.open));
+  $("ot-book").classList.toggle("is-open", prefs.open);
+  $("ot-book-panel").hidden = !prefs.open;
 }
 
-function setMode(mode) {
-  $("ot-book-panel").dataset.mode = mode;
+function renderMode() {
+  $("ot-book-panel").dataset.mode = prefs.mode;
   document.querySelectorAll("#ot-book [data-book-mode]").forEach((btn) => {
-    btn.setAttribute("aria-pressed", String(btn.dataset.bookMode === mode));
+    btn.setAttribute("aria-pressed", String(btn.dataset.bookMode === prefs.mode));
   });
 }
 
 function reconcile() {
-  const want = book.open && !book.collapsed && book.pair && book.step && document.visibilityState === "visible";
+  const want = prefs.open && !book.collapsed && book.pair && book.step && document.visibilityState === "visible";
   const key = want ? `${book.pair.asset}|${book.step}` : null;
   if (key !== null && key === book.sourceKey) return;
   book.source?.close();

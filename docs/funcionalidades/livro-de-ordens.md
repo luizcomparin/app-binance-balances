@@ -4,7 +4,7 @@ resumo: Coluna que abre entre o formulário da boleta e as ordens abertas, com a
 arquivos: [server/lib/orderBook.js, server/services/orderBook.js, public/components/order-ticket/OrderBook.js, public/components/order-ticket/OrderBook.css, public/components/order-ticket/orderBookView.js]
 rotas: [GET /order-book/:asset]
 eventos: []
-storage: []
+storage: [orderBook]
 ---
 
 # Livro de ordens da boleta
@@ -23,7 +23,8 @@ Parte da [boleta](negociacao.md): só existe com o modo Negociável ligado.
   - Em ordem a mercado não há preço: a boleta avisa e não muda o tipo sozinha.
   - Se a mira do gráfico estava esperando um clique, ela é cancelada.
 - O livro é sempre do **mercado real**, mesmo com a negociação na testnet, como o gráfico de preço.
-- Não depende do interruptor "Ao vivo". Começa fechado a cada carga da página.
+- Não depende do interruptor "Ao vivo".
+- **Lembra entre recargas** (`localStorage` `orderBook`): aberto ou fechado, a visão e o agrupamento de cada par. Um agrupamento guardado que não vale mais para o par volta ao passo do par. Como a boleta só existe com o modo Negociável ligado, o livro reaparece junto com ela.
 
 ## Página
 
@@ -53,4 +54,5 @@ Parte da [boleta](negociacao.md): só existe com o modo Negociável ligado.
   1. Abra o livro e compare com o do site da Binance, no mesmo agrupamento.
   2. Clique num preço: o campo Preço muda e nada é enviado. Em Mercado, aparece o aviso.
   3. Troque o agrupamento, a visão e a moeda do gráfico.
-  4. Recolha e abra a boleta; feche o livro. Em `F12 → Rede`, a conexão `/order-book/…` fecha junto.
+  4. Recarregue a página: o livro volta aberto, com a mesma visão e o mesmo agrupamento.
+  5. Recolha e abra a boleta; feche o livro. Em `F12 → Rede`, a conexão `/order-book/…` fecha junto.

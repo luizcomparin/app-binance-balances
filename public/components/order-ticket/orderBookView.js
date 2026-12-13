@@ -2,6 +2,19 @@
 import { decimalsOf } from "./orderFilters.js";
 
 const MAX_STEPS = 6;
+export const BOOK_MODES = ["both", "bids", "asks"];
+
+/** Configuração guardada no navegador (texto JSON) → { open, mode, steps: { PAR: passo } }; ilegível = padrão. */
+export function parseBookPrefs(text) {
+  let saved = null;
+  try {
+    saved = JSON.parse(text);
+  } catch {
+    // ilegível: fica o padrão
+  }
+  const steps = saved?.steps && typeof saved.steps === "object" && !Array.isArray(saved.steps) ? saved.steps : {};
+  return { open: saved?.open === true, mode: BOOK_MODES.includes(saved?.mode) ? saved.mode : "both", steps: { ...steps } };
+}
 
 /** Agrupamentos oferecidos: o passo do par e ×10, ×100... até 1% do preço ("0.01", "0.1", "1"...). */
 export function bookSteps(tickSize, price) {
