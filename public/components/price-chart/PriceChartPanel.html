@@ -25,7 +25,156 @@
     </div>
   </div>
 
+  <!-- camadas à esquerda dos indicadores -->
   <div class="price-chart-header">
+    <!-- camadas extras sobre/abaixo do gráfico: botão de engrenagem abre a lista -->
+    <div class="pc-group">
+      <span class="pc-label">Camadas</span>
+      <div class="pc-layers" id="price-chart-layers-wrap">
+        <button type="button" class="pc-btn pc-icon-btn" id="price-chart-layers-btn" title="Camadas do gráfico" aria-label="Camadas do gráfico" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-layers">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="pc-caret" aria-hidden="true">▾</span>
+        </button>
+        <div class="pc-pop pc-layers-pop" id="price-chart-layers" hidden>
+          <span class="pc-label pc-layers-group">No gráfico</span>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-avg-label" title="Linhas do preço médio dinâmico de compra e de venda e do preço de empate do ciclo (com as vendas já feitas) no gráfico">
+            <input type="checkbox" id="price-chart-avg" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-avg-text">Preço médio dinâmico</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-open-orders-label" title="Linhas das suas compras e vendas abertas no gráfico">
+            <input type="checkbox" id="price-chart-open-orders" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-open-orders-text">Ordens abertas</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-my-orders-label" title="Bolinhas das suas compras e vendas realizadas no gráfico">
+            <input type="checkbox" id="price-chart-my-orders" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-my-orders-text">Ordens realizadas</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-projected-label">
+            <input type="checkbox" id="price-chart-projected" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-projected-text">Preço médio após ordens abertas</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-dca-label" title="Seu preço médio de compra vs. comprar o mesmo total em parcelas mensais iguais desde a sua primeira compra">
+            <input type="checkbox" id="price-chart-dca" />
+            <span>Comparar com compra mensal fixa</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-sim-label">
+            <input type="checkbox" id="price-chart-sim" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-sim-text">Simular compra até o preço médio</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-liq-label" title="Regiões onde posições alavancadas dos futuros seriam liquidadas, estimadas a partir do open interest e da razão long/short dos últimos 30 dias (não é dado real)">
+            <input type="checkbox" id="price-chart-liq" />
+            <span>Mapa de liquidação (estimado)</span>
+            <button type="button" class="pc-chip-gear" id="price-chart-liq-gear" title="Configurações do mapa de liquidação" aria-label="Configurações do mapa de liquidação" aria-expanded="false" aria-controls="price-chart-liq-settings">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </label>
+          <!-- opções do mapa (engrenagem acima): formulário montado por paneSettings.mountLiqMapSettings -->
+          <div class="fp-settings pc-chip-settings" id="price-chart-liq-settings" hidden></div>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-liqbubbles-label" title="Liquidações que de fato aconteceram (dados da Coinalyze) desenhadas sobre o gráfico: perfil por preço, bolhas ou maiores eventos (escolha na engrenagem). Cores as do painel de Liquidações (por padrão, longs liquidados em verde e shorts em vermelho; mude na engrenagem do painel). A posição no preço é aproximada: cada hora fica na mínima (longs) ou máxima (shorts) da sua vela de 1h">
+            <input type="checkbox" id="price-chart-liqbubbles" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-liqbubbles-text">Liquidações reais no gráfico</span>
+            <button type="button" class="pc-chip-gear" id="price-chart-liqbubbles-gear" title="Configurações das liquidações reais no gráfico" aria-label="Configurações das liquidações reais no gráfico" aria-expanded="false" aria-controls="price-chart-liqbubbles-settings">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </label>
+          <!-- opções das liquidações reais no gráfico (engrenagem acima) -->
+          <div class="fp-settings pc-chip-settings" id="price-chart-liqbubbles-settings" hidden>
+            <div class="price-chart-mas fps-form">
+              <label class="pcm-field"><span>Estilo</span><select id="price-chart-liqbubbles-style" title="Como as liquidações aparecem no gráfico">
+                <option value="profile">Perfil por preço</option>
+                <option value="bubbles">Bolhas</option>
+                <option value="top">Maiores eventos</option>
+              </select></label>
+              <label class="pcm-field"><span>Corretoras</span><select id="price-chart-liqbubbles-source" title="Corretoras somadas: as 3 (Binance + Bybit + OKX) ou só a Binance">
+                <option value="all">3 corretoras</option>
+                <option value="binance">Só Binance</option>
+              </select></label>
+              <label class="pcm-field"><span>Acima de (US$ ou %)</span><input type="text" id="price-chart-liqbubbles-min" inputmode="text" placeholder="todas" title="Bolhas e maiores eventos: só a partir desse valor liquidado na vela (US$), em todas as moedas. Ex.: 5M, 500K, 1,5M. Ou em porcentagem: 20% mostra só as 20% maiores de todo o histórico carregado da moeda. Vazio = todas. O perfil usa todas" /></label>
+              <label class="pcm-field"><span>Quantos eventos</span><select id="price-chart-liqbubbles-top" title="Maiores eventos: quantas das maiores liquidações visíveis aparecem">
+                <option value="3">3</option>
+                <option value="5">5</option>
+                <option value="10">10</option>
+              </select></label>
+              <label class="pcm-field"><span>Raio máximo</span><select id="price-chart-liqbubbles-radius" title="Bolhas: raio da maior bolha (as outras seguem a proporção do valor)">
+                <option value="10">10 px</option>
+                <option value="14">14 px</option>
+                <option value="18">18 px (padrão)</option>
+                <option value="24">24 px</option>
+                <option value="32">32 px</option>
+                <option value="40">40 px</option>
+              </select></label>
+            </div>
+          </div>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-stats-label" title="Faixa de preço típica a partir da volatilidade do último ano (não é previsão)">
+            <input type="checkbox" id="price-chart-stats" />
+            <span>Faixa estatística</span>
+            <span class="pc-chip-extra">em <input type="number" id="price-chart-stats-days" class="stats-days" min="1" max="365" value="30" /> dias</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-mining-label" title="Faixa do custo estimado de energia para minerar 1 BTC (hashrate da mempool.space): borda de baixo com energia a US$ 0,04/kWh e de cima a US$ 0,06/kWh. Só no BTC">
+            <input type="checkbox" id="price-chart-mining" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-mining-text">Custo de mineração (BTC)</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-maproj-label" title="Onde as médias móveis ativas estariam se o preço fosse até a média de foco (por padrão a EMA 200): continuação tracejada das médias, caminho suposto do preço e o ponto de encontro. Não é previsão">
+            <input type="checkbox" id="price-chart-maproj" />
+            <span>Projetor de médias</span>
+            <button type="button" class="pc-chip-gear" id="price-chart-maproj-gear" title="Configurações do projetor de médias" aria-label="Configurações do projetor de médias" aria-expanded="false" aria-controls="price-chart-maproj-settings">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </label>
+          <!-- opções do projetor (engrenagem acima): formulário montado por paneSettings.mountMaProjectionSettings -->
+          <div class="fp-settings pc-chip-settings" id="price-chart-maproj-settings" hidden></div>
+          <span class="pc-label pc-layers-group pc-layers-group-sep">Painéis abaixo do gráfico</span>
+          <label class="price-chart-sim-toggle pc-chip" title="Painel do volume negociado em cada vela (USDT, mercado à vista). As médias móveis do volume ficam na engrenagem do título do painel">
+            <input type="checkbox" id="price-chart-volume-pane" />
+            <span>Volume</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" title="Painel do CVD / Delta de volume: compras a mercado − vendas a mercado (mercado à vista). Tipo, cor e opacidade ficam na engrenagem do título do painel">
+            <input type="checkbox" id="price-chart-cvd-pane" />
+            <span>CVD / Delta de volume</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" title="Painel do RSI (Índice de Força Relativa, 0 a 100) sobre o fechamento das velas. Período, níveis de sobrecompra/sobrevenda, cor e opacidade ficam na engrenagem do título do painel">
+            <input type="checkbox" id="price-chart-rsi-pane" />
+            <span>RSI</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" title="Painel do MACD (média rápida − média lenta do fechamento, linha de sinal e histograma). Médias, cores e histograma ficam na engrenagem do título do painel">
+            <input type="checkbox" id="price-chart-macd-pane" />
+            <span>MACD</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-liqreal-label" title="Painel com as liquidações que de fato aconteceram nos futuros perpétuos (Binance + Bybit + OKX, dados da Coinalyze), abaixo do gráfico">
+            <input type="checkbox" id="price-chart-liqreal" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-liqreal-text">Liquidações</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-fng-label" title="Painel do Crypto Fear &amp; Greed Index (fonte: alternative.me): sentimento do mercado de 0 (medo extremo) a 100 (ganância extrema), um valor por dia. É do mercado como um todo, o mesmo para qualquer moeda">
+            <input type="checkbox" id="price-chart-fng" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-fng-text">Fear &amp; Greed Index</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-fut-oi-label" title="Painel do open interest (valor em aberto, em USDT) dos futuros perpétuos, abaixo do gráfico">
+            <input type="checkbox" id="price-chart-fut-oi" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-fut-oi-text">Open interest (futuros)</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-fut-ls-label" title="Painel da razão long/short (% de contas e de top traders comprados) dos futuros perpétuos, abaixo do gráfico">
+            <input type="checkbox" id="price-chart-fut-ls" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-fut-ls-text">Long/short ratio (futuros)</span>
+          </label>
+          <label class="price-chart-sim-toggle pc-chip" id="price-chart-fut-funding-label" title="Painel da taxa de funding dos futuros perpétuos, abaixo do gráfico">
+            <input type="checkbox" id="price-chart-fut-funding" />
+            <span class="mini-spinner sim-spinner"></span>
+            <span id="price-chart-fut-funding-text">Taxa de funding (futuros)</span>
+          </label>
+        </div>
+      </div>
+    </div>
     <div class="pc-section">
       <span class="pc-label">Indicadores</span>
       <div class="price-chart-mas" id="price-chart-mas"></div>
@@ -33,7 +182,7 @@
   </div>
   <div class="price-chart-body">
     <p id="price-chart-error" class="positions-status error" hidden></p>
-    <!-- logo acima do gráfico: tipo, vela, período e camadas à esquerda; ajustar zoom e lista de moedas à direita -->
+    <!-- logo acima do gráfico: tipo, vela e período à esquerda; ajustar zoom e lista de moedas à direita -->
     <div class="price-chart-toolbar">
       <div class="pc-controls">
         <div class="pc-group">
@@ -95,154 +244,6 @@
                 </div>
                 <button type="submit" class="pc-btn pc-btn-accent">Aplicar</button>
               </form>
-            </div>
-          </div>
-        </div>
-        <!-- camadas extras sobre/abaixo do gráfico: botão de engrenagem abre a lista -->
-        <div class="pc-group">
-          <span class="pc-label">Camadas</span>
-          <div class="pc-layers" id="price-chart-layers-wrap">
-            <button type="button" class="pc-btn pc-icon-btn" id="price-chart-layers-btn" title="Camadas do gráfico" aria-label="Camadas do gráfico" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-layers">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              <span class="pc-caret" aria-hidden="true">▾</span>
-            </button>
-            <div class="pc-pop pc-layers-pop" id="price-chart-layers" hidden>
-              <span class="pc-label pc-layers-group">No gráfico</span>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-avg-label" title="Linhas do preço médio dinâmico de compra e de venda e do preço de empate do ciclo (com as vendas já feitas) no gráfico">
-                <input type="checkbox" id="price-chart-avg" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-avg-text">Preço médio dinâmico</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-open-orders-label" title="Linhas das suas compras e vendas abertas no gráfico">
-                <input type="checkbox" id="price-chart-open-orders" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-open-orders-text">Ordens abertas</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-my-orders-label" title="Bolinhas das suas compras e vendas realizadas no gráfico">
-                <input type="checkbox" id="price-chart-my-orders" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-my-orders-text">Ordens realizadas</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-projected-label">
-                <input type="checkbox" id="price-chart-projected" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-projected-text">Preço médio após ordens abertas</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-dca-label" title="Seu preço médio de compra vs. comprar o mesmo total em parcelas mensais iguais desde a sua primeira compra">
-                <input type="checkbox" id="price-chart-dca" />
-                <span>Comparar com compra mensal fixa</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-sim-label">
-                <input type="checkbox" id="price-chart-sim" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-sim-text">Simular compra até o preço médio</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-liq-label" title="Regiões onde posições alavancadas dos futuros seriam liquidadas, estimadas a partir do open interest e da razão long/short dos últimos 30 dias (não é dado real)">
-                <input type="checkbox" id="price-chart-liq" />
-                <span>Mapa de liquidação (estimado)</span>
-                <button type="button" class="pc-chip-gear" id="price-chart-liq-gear" title="Configurações do mapa de liquidação" aria-label="Configurações do mapa de liquidação" aria-expanded="false" aria-controls="price-chart-liq-settings">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                </button>
-              </label>
-              <!-- opções do mapa (engrenagem acima): formulário montado por paneSettings.mountLiqMapSettings -->
-              <div class="fp-settings pc-chip-settings" id="price-chart-liq-settings" hidden></div>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-liqbubbles-label" title="Liquidações que de fato aconteceram (dados da Coinalyze) desenhadas sobre o gráfico: perfil por preço, bolhas ou maiores eventos (escolha na engrenagem). Cores as do painel de Liquidações (por padrão, longs liquidados em verde e shorts em vermelho; mude na engrenagem do painel). A posição no preço é aproximada: cada hora fica na mínima (longs) ou máxima (shorts) da sua vela de 1h">
-                <input type="checkbox" id="price-chart-liqbubbles" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-liqbubbles-text">Liquidações reais no gráfico</span>
-                <button type="button" class="pc-chip-gear" id="price-chart-liqbubbles-gear" title="Configurações das liquidações reais no gráfico" aria-label="Configurações das liquidações reais no gráfico" aria-expanded="false" aria-controls="price-chart-liqbubbles-settings">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                </button>
-              </label>
-              <!-- opções das liquidações reais no gráfico (engrenagem acima) -->
-              <div class="fp-settings pc-chip-settings" id="price-chart-liqbubbles-settings" hidden>
-                <div class="price-chart-mas fps-form">
-                  <label class="pcm-field"><span>Estilo</span><select id="price-chart-liqbubbles-style" title="Como as liquidações aparecem no gráfico">
-                    <option value="profile">Perfil por preço</option>
-                    <option value="bubbles">Bolhas</option>
-                    <option value="top">Maiores eventos</option>
-                  </select></label>
-                  <label class="pcm-field"><span>Corretoras</span><select id="price-chart-liqbubbles-source" title="Corretoras somadas: as 3 (Binance + Bybit + OKX) ou só a Binance">
-                    <option value="all">3 corretoras</option>
-                    <option value="binance">Só Binance</option>
-                  </select></label>
-                  <label class="pcm-field"><span>Acima de (US$ ou %)</span><input type="text" id="price-chart-liqbubbles-min" inputmode="text" placeholder="todas" title="Bolhas e maiores eventos: só a partir desse valor liquidado na vela (US$), em todas as moedas. Ex.: 5M, 500K, 1,5M. Ou em porcentagem: 20% mostra só as 20% maiores de todo o histórico carregado da moeda. Vazio = todas. O perfil usa todas" /></label>
-                  <label class="pcm-field"><span>Quantos eventos</span><select id="price-chart-liqbubbles-top" title="Maiores eventos: quantas das maiores liquidações visíveis aparecem">
-                    <option value="3">3</option>
-                    <option value="5">5</option>
-                    <option value="10">10</option>
-                  </select></label>
-                  <label class="pcm-field"><span>Raio máximo</span><select id="price-chart-liqbubbles-radius" title="Bolhas: raio da maior bolha (as outras seguem a proporção do valor)">
-                    <option value="10">10 px</option>
-                    <option value="14">14 px</option>
-                    <option value="18">18 px (padrão)</option>
-                    <option value="24">24 px</option>
-                    <option value="32">32 px</option>
-                    <option value="40">40 px</option>
-                  </select></label>
-                </div>
-              </div>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-stats-label" title="Faixa de preço típica a partir da volatilidade do último ano (não é previsão)">
-                <input type="checkbox" id="price-chart-stats" />
-                <span>Faixa estatística</span>
-                <span class="pc-chip-extra">em <input type="number" id="price-chart-stats-days" class="stats-days" min="1" max="365" value="30" /> dias</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-mining-label" title="Faixa do custo estimado de energia para minerar 1 BTC (hashrate da mempool.space): borda de baixo com energia a US$ 0,04/kWh e de cima a US$ 0,06/kWh. Só no BTC">
-                <input type="checkbox" id="price-chart-mining" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-mining-text">Custo de mineração (BTC)</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-maproj-label" title="Onde as médias móveis ativas estariam se o preço fosse até a média de foco (por padrão a EMA 200): continuação tracejada das médias, caminho suposto do preço e o ponto de encontro. Não é previsão">
-                <input type="checkbox" id="price-chart-maproj" />
-                <span>Projetor de médias</span>
-                <button type="button" class="pc-chip-gear" id="price-chart-maproj-gear" title="Configurações do projetor de médias" aria-label="Configurações do projetor de médias" aria-expanded="false" aria-controls="price-chart-maproj-settings">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                </button>
-              </label>
-              <!-- opções do projetor (engrenagem acima): formulário montado por paneSettings.mountMaProjectionSettings -->
-              <div class="fp-settings pc-chip-settings" id="price-chart-maproj-settings" hidden></div>
-              <span class="pc-label pc-layers-group pc-layers-group-sep">Painéis abaixo do gráfico</span>
-              <label class="price-chart-sim-toggle pc-chip" title="Painel do volume negociado em cada vela (USDT, mercado à vista). As médias móveis do volume ficam na engrenagem do título do painel">
-                <input type="checkbox" id="price-chart-volume-pane" />
-                <span>Volume</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" title="Painel do CVD / Delta de volume: compras a mercado − vendas a mercado (mercado à vista). Tipo, cor e opacidade ficam na engrenagem do título do painel">
-                <input type="checkbox" id="price-chart-cvd-pane" />
-                <span>CVD / Delta de volume</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" title="Painel do RSI (Índice de Força Relativa, 0 a 100) sobre o fechamento das velas. Período, níveis de sobrecompra/sobrevenda, cor e opacidade ficam na engrenagem do título do painel">
-                <input type="checkbox" id="price-chart-rsi-pane" />
-                <span>RSI</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" title="Painel do MACD (média rápida − média lenta do fechamento, linha de sinal e histograma). Médias, cores e histograma ficam na engrenagem do título do painel">
-                <input type="checkbox" id="price-chart-macd-pane" />
-                <span>MACD</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-liqreal-label" title="Painel com as liquidações que de fato aconteceram nos futuros perpétuos (Binance + Bybit + OKX, dados da Coinalyze), abaixo do gráfico">
-                <input type="checkbox" id="price-chart-liqreal" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-liqreal-text">Liquidações</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-fng-label" title="Painel do Crypto Fear &amp; Greed Index (fonte: alternative.me): sentimento do mercado de 0 (medo extremo) a 100 (ganância extrema), um valor por dia. É do mercado como um todo, o mesmo para qualquer moeda">
-                <input type="checkbox" id="price-chart-fng" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-fng-text">Fear &amp; Greed Index</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-fut-oi-label" title="Painel do open interest (valor em aberto, em USDT) dos futuros perpétuos, abaixo do gráfico">
-                <input type="checkbox" id="price-chart-fut-oi" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-fut-oi-text">Open interest (futuros)</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-fut-ls-label" title="Painel da razão long/short (% de contas e de top traders comprados) dos futuros perpétuos, abaixo do gráfico">
-                <input type="checkbox" id="price-chart-fut-ls" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-fut-ls-text">Long/short ratio (futuros)</span>
-              </label>
-              <label class="price-chart-sim-toggle pc-chip" id="price-chart-fut-funding-label" title="Painel da taxa de funding dos futuros perpétuos, abaixo do gráfico">
-                <input type="checkbox" id="price-chart-fut-funding" />
-                <span class="mini-spinner sim-spinner"></span>
-                <span id="price-chart-fut-funding-text">Taxa de funding (futuros)</span>
-              </label>
             </div>
           </div>
         </div>

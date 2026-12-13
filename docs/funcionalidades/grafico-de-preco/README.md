@@ -18,8 +18,8 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 ```
 ┌ cabeçalho ───────────────────────────────────────────────────────────────┐
 │ [XRP / USDT ▾] (seletor)   #price-chart-info: saldo · preço · médio · vs. médio [Sinais ▾] │
-│ #price-chart-mas: indicadores (+ Adicionar)                               │
-│ Linha|Velas · Linear|Log · 1h 4h D S M · 7d 30d 90d 6m 1a 2a Tudo Personalizado · ⚙ camadas │
+│ ⚙ camadas · #price-chart-mas: indicadores (+ Adicionar)                   │
+│ Linha|Velas · Linear|Log · 1h 4h D S M · 7d 30d 90d 6m 1a 2a Tudo Personalizado │
 │                                                  [Ajustar zoom] [☰ lista]   │
 ├ #price-chart-canvas-wrap ─────────────────────────────┬ #price-chart-watchlist ┤
 │ barra superior: ↑ ordens fora · resumo · legenda      │ moedas (arrastáveis)  │

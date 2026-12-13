@@ -5,11 +5,22 @@
   position: relative;
   z-index: 30;
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: flex-start;
+  gap: 24px;
   padding-bottom: 16px;
   margin-bottom: 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* os indicadores ocupam o resto da linha e quebram dentro do próprio espaço, ao lado das Camadas */
+.price-chart-header .pc-section {
+  flex: 1;
+  min-width: 0;
+}
+
+/* botão de Camadas na mesma altura das pílulas dos indicadores */
+#price-chart-layers-btn {
+  height: 34px;
 }
 
 .pc-top h2 {
@@ -220,7 +231,7 @@
 }
 
 /* barra acima do gráfico: todos os controles com a mesma altura (segmentados, Personalizado,
-   Camadas, Ajustar zoom e lista de moedas) */
+   Ajustar zoom e lista de moedas) */
 .price-chart-toolbar .pc-seg,
 .price-chart-toolbar .pc-btn:not(.pc-btn-accent) {
   height: 40px;
