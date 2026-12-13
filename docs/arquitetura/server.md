@@ -41,6 +41,7 @@ config.js            .env, chaves em memória, gravação no .env, constantes (B
 | `alternativeme/client.js` | `alternativeGet(pathAndQuery)`: GET público na Alternative.me, via `lib/rateLimit.js` (até 30 das 60 requisições por minuto que eles permitem). Resposta fora de 2xx vira erro com `status` | `alternativeGet` |
 | `stream/streamClient.js` | `createStreamClient({ name, url, onMessage, onStatus })`: **uma** conexão WebSocket com streams públicos combinados da Binance, assinatura dinâmica (`setStreams`), no máximo 4 mensagens/s, reconexão com espera crescente e renovação com 23 h. WebSocket nativo do Node | `createStreamClient`, `reconnectDelay`, `diffStreams`, `MAX_STREAMS` |
 | `stream/marketStore.js` | Estado de mercado ao vivo: último preço/abertura 24h por par e vela em andamento. `overlayLivePrices` sobrepõe os valores recentes (30 s) a um mapa de cotações | `parseMiniTicker`, `parseKline`, `klineToRow`, `setTicker`, `setCandle`, `liveCandle`, `overlayLivePrices` |
+| `lib/orderBook.js` | Puras do livro de ordens: foto + diferenças com conferência de sequência, agrupamento por passo e leitura do `?step=` | `createOrderBook`, `parseBookStep` |
 | `lib/klines.js` | Puras: linha de vela da Binance → ponto do gráfico (`klineRowToPoint`, par invertido e USDT/BRL) e encaixe da vela ao vivo (`mergeLivePoint`) | `klineRowToPoint`, `mergeLivePoint` |
 | `lib/accountSignature.js` | Puras do *polling* da conta: `balancesSignature`, `ordersSignature`, `changedAssets` (moedas com saldo diferente) | `balancesSignature`, `ordersSignature`, `changedAssets` |
 | `lib/marketAssets.js` | Puras da watchlist do gráfico: catálogo de moedas, cotações e leitura do `?watch=` do `/live` | `marketAssetRows`, `quotesFor`, `parseWatch`, `watchSymbol` |
@@ -68,6 +69,7 @@ config.js            .env, chaves em memória, gravação no .env, constantes (B
 | `miningCost.js` | `/mining-cost` (modelo puro testado: `miningCostRows`, `efficiencyAt`, `heightAt`, `subsidyAt`) | [custo-de-mineracao](../funcionalidades/grafico-de-preco/custo-de-mineracao.md) |
 | `marketAssets.js` | `/market-assets` | [watchlist-e-seletor](../funcionalidades/grafico-de-preco/watchlist-e-seletor.md) |
 | `live.js` (hub do tempo real: streams + SSE) | `/live` | [tempo-real](../funcionalidades/tempo-real.md) |
+| `orderBook.js` (livro de ordens da boleta: foto + stream + SSE) | `/order-book/:asset` | [livro-de-ordens](../funcionalidades/livro-de-ordens.md) |
 | `apiKeySettings.js`, `coinalyzeKeySettings.js` | `/settings/*` | [configuracoes](../funcionalidades/configuracoes.md) |
 
 ## Cache incremental de trades (`getAllMyTrades`)

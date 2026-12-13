@@ -46,6 +46,7 @@ Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**)
 | `GET /price-chart/:asset` | `buildPriceChart` | `fetchKlines` | `chartData.getKlines` | 60 s |
 | `GET /market-assets` | `buildMarketAssets` | `fetchMarketAssets` | watchlist do gráfico (`watchlistStore.js`) | 15 s (ticker 24h) e 6 h (`exchangeInfo`) |
 | `GET /live` (SSE) | `openLiveStream` (`services/live.js`) | — (`EventSource` em `core/live.js`) | core/live.js → `PRICES_UPDATED`, `CANDLE_UPDATED`, `WATCH_QUOTES_UPDATED`, `LIVE_STATUS` | streams da Binance (`marketStore`, em memória) |
+| `GET /order-book/:asset` (SSE) | `openOrderBook` (`services/orderBook.js`) | — (`EventSource` em `OrderBook.js`) | livro de ordens da boleta | livro em memória, enquanto houver página |
 | `GET /site`, `/site/:page` | `server.js` | — | navegador | — |
 | `GET /trading/status` | `tradingStatus` (`services/trading.js`) | `fetchTradingStatus` | core/trading.js (boot, 403 de sessão, canal SSE fechado) | — |
 | `POST /trading/mode` | `setTradingMode` | `postTradingMode` | Topbar (interruptor) via core/trading.js | — |
@@ -151,6 +152,13 @@ Parâmetros:
 Resposta: `{ asset, symbol, quote, interval, points: [{ time, open, high, low, close, volume, buyVolume }] }`. Na página mais recente (sem `before`), se o tempo real acompanha o par + vela, a última vela vem do stream. `quote` é a moeda dos preços: `"USDT"` ou, para `asset = USDT`, `"BRL"` (par `USDTBRL` como na Binance, sem inverter). O volume vem em USDT. `buyVolume` é a parte do volume que veio de compras agressivas da moeda (o *taker buy*), também em USDT, e alimenta o indicador CVD/Delta. No par invertido, vale `volume − USDT comprado`. Para moeda só com par `USDT<asset>`, o preço é invertido.
 
 Erro quando não existe par: `500 "Não existe par X/USDT na Binance"` (ou `"Não existe par USDT/BRL na Binance"`). Veja [velas-e-timeframe](../funcionalidades/grafico-de-preco/velas-e-timeframe.md).
+
+### `GET /order-book/:asset`
+Conexão **Server-Sent Events** com o livro de ordens de `<MOEDA>/USDT` (mercado real), agrupado em faixas de `?step=0.01` (obrigatório; inválido = 400). Só aceita `Host`/`Origin` do dashboard. Eventos:
+- `status`: `{ status: "connecting" | "live" | "reconnecting" | "error", message? }`.
+- `book`: `{ symbol, step, bids, asks, last }`. `bids`/`asks`: até 40 linhas `[preço, quantidade, total em USDT]`, da melhor oferta para a pior; `last` = último preço negociado. No máximo 2 por segundo, só quando algo mudou.
+
+Veja [livro-de-ordens](../funcionalidades/livro-de-ordens.md).
 
 ### `GET /live`
 Conexão **Server-Sent Events** (`text/event-stream`), aberta pela página com `EventSource`. Parâmetros opcionais: `chart=<moeda>&interval=1h|4h|1d|1w|1M` (com moeda inválida ou intervalo fora de `CHART_INTERVALS`, a conexão segue sem gráfico) e `watch=SOL,LTC` (moedas da watchlist, até 50; as inválidas são ignoradas). Eventos:

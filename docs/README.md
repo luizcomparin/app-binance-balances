@@ -79,6 +79,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [funcionalidades/tempo-real.md](funcionalidades/tempo-real.md): tempo real (SSE `/live` + streams da Binance), interruptor "Ao vivo".
 - [funcionalidades/contas.md](funcionalidades/contas.md): conta exibida (Acumulação | Trade), escopo de conta por requisição.
 - [funcionalidades/negociacao.md](funcionalidades/negociacao.md): negociação Spot (desligada por padrão; chave separada, testnet), modo Negociável e boleta.
+- [funcionalidades/livro-de-ordens.md](funcionalidades/livro-de-ordens.md): livro de ordens ao vivo na boleta; clicar num preço preenche o campo Preço.
 
 **Gráfico de preço**
 - [grafico-de-preco/README.md](funcionalidades/grafico-de-preco/README.md): visão do módulo, `view`, `render()`, mapa de arquivos.

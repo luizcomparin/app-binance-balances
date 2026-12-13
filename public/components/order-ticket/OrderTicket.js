@@ -20,6 +20,7 @@ import { formatPrice, formatQty } from "../../core/format.js";
 import { cancelChartPricePick, getChartAsset, pickChartPrice } from "../price-chart/PriceChartPanel.js";
 import { balancePercent, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "./orderFilters.js";
 import { estimateFee } from "./orderFees.js";
+import { initOrderBook, setOrderBookCollapsed, setOrderBookPair } from "./OrderBook.js";
 import {
   bracketBlocked,
   describeBracket,
@@ -140,6 +141,7 @@ export function initOrderTicket() {
     if (btn) armThen(btn, () => cancelOne(btn.dataset.symbol, btn.dataset.orderId));
   });
 
+  initOrderBook({ pick: fillBookPrice });
   renderTypeFields();
   onStatus(tradingStatus());
   renderStream(tradingStatus().userStream);
@@ -222,6 +224,7 @@ function onStatus(status) {
     closeConfirm();
     ticket.ctx = null;
     ticket.reqId++; // descarta respostas em andamento
+    setOrderBookPair(null); // fecha a conexão do livro
     clearOrdersList(); // nada de lista velha (nem botão de cancelar) se o modo voltar
     renderUnresolved(null);
     return;
@@ -298,6 +301,9 @@ function renderHead() {
   const ctx = ticket.ctx;
   const min = ctx && ticket.filters?.minNotional;
   $("ot-total").placeholder = min ? `Mínimo ${formatQty(min)}` : "0.00";
+  setOrderBookPair(
+    ctx && { asset: ctx.baseAsset, symbol: ctx.symbol, price: ctx.price, tickSize: ticket.filters.tickSize, stepSize: ticket.filters.stepSize }
+  );
   if (!ctx) {
     $("ot-qty-unit").textContent = ticket.asset || "";
     renderAvailable();
@@ -368,6 +374,19 @@ function togglePricePick(btn) {
   mark(started);
   if (started) pickInput = input;
   if (!started) showMessages([{ kind: "error", text: "O gráfico ainda não carregou: tente de novo em instantes." }]);
+}
+
+// preço clicado no livro de ordens: preenche o campo Preço (nada é enviado)
+function fillBookPrice(symbol, price) {
+  if (!ticket.filters || ticket.ctx?.symbol !== symbol) return;
+  if (ticket.type === "MARKET") {
+    showMessages([{ kind: "error", text: "Ordem a mercado não tem preço: escolha outro tipo (ex.: Limite) para usar o preço do livro." }]);
+    return;
+  }
+  cancelChartPricePick(); // a mira esperava um clique no gráfico: a pessoa escolheu o preço aqui
+  const input = $("ot-price-input");
+  input.value = roundToStep(price, ticket.filters.tickSize);
+  input.dispatchEvent(new Event("input")); // mesmo caminho da digitação
 }
 
 // setas ▴/▾ do campo: um passo do par (tickSize no preço e no disparo, passo da quantidade na quantidade)
@@ -911,6 +930,7 @@ function toggleCollapsed() {
   const root = $("order-ticket");
   const collapsed = root.classList.toggle("is-collapsed");
   if (collapsed) cancelChartPricePick();
+  setOrderBookCollapsed(collapsed);
   const btn = $("ot-collapse");
   btn.textContent = collapsed ? "▴" : "▾";
   btn.title = collapsed ? "Abrir a boleta" : "Recolher a boleta";

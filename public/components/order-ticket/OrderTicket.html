@@ -2,7 +2,8 @@
      Preenchida por OrderTicket.js; ver docs/funcionalidades/negociacao.md -->
 <section class="order-ticket" id="order-ticket" hidden aria-label="Boleta de compra e venda">
   <button type="button" class="ghost ot-icon-btn ot-collapse" id="ot-collapse" title="Recolher a boleta" aria-label="Recolher a boleta" aria-expanded="true">▾</button>
-  <!-- duas colunas: formulário (estrutura da boleta Spot da Binance) | confirmação, avisos e ordens abertas -->
+  <!-- colunas: formulário (estrutura da boleta Spot da Binance) | livro de ordens (fechado: só o botão) | confirmação,
+       avisos e ordens abertas -->
   <div class="ot-main">
     <form class="ot-body" id="ot-form" autocomplete="off" novalidate>
       <div class="ot-sides" role="radiogroup" aria-label="Lado">
@@ -139,6 +140,30 @@
         <button type="button" class="ghost" id="ot-validate" disabled title="Ordem de teste da Binance: valida sem mandar ao livro">Validar</button>
       </div>
     </form>
+
+    <!-- livro de ordens (OrderBook.js): clicar num preço preenche o campo Preço -->
+    <div class="ot-book" id="ot-book">
+      <div class="ot-book-head">
+        <button type="button" class="ghost ot-book-toggle" id="ot-book-toggle" title="Abrir Livro de Ordens" aria-label="Abrir Livro de Ordens" aria-expanded="false" aria-controls="ot-book-panel">
+          <svg class="ob-icon-open" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="#f6465d" d="M1 2h14v2H1zM5 5h10v2H5z" /><path fill="#2ebd85" d="M7 9h8v2H7zM3 12h12v2H3z" /></svg>
+          <span class="ob-icon-close" aria-hidden="true">✕</span>
+        </button>
+        <strong title="Ofertas do mercado real da Binance, ao vivo. Clique num preço para usá-lo na boleta.">Livro de Ordens</strong>
+      </div>
+      <div class="ot-book-panel" id="ot-book-panel" data-mode="both" hidden>
+        <div class="ob-tools">
+          <button type="button" class="ob-mode" data-book-mode="both" aria-pressed="true" title="Compras e vendas" aria-label="Compras e vendas"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="#f6465d" d="M1 1h6v6H1z" /><path fill="#2ebd85" d="M1 9h6v6H1z" /><path fill="#8b96b3" d="M9 1h6v3H9zM9 6.5h6v3H9zM9 12h6v3H9z" /></svg></button>
+          <button type="button" class="ob-mode" data-book-mode="bids" aria-pressed="false" title="Só compras" aria-label="Só compras"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="#2ebd85" d="M1 1h6v6H1z" /><path fill="#2ebd85" d="M1 9h6v6H1z" /><path fill="#8b96b3" d="M9 1h6v3H9zM9 6.5h6v3H9zM9 12h6v3H9z" /></svg></button>
+          <button type="button" class="ob-mode" data-book-mode="asks" aria-pressed="false" title="Só vendas" aria-label="Só vendas"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="#f6465d" d="M1 1h6v6H1z" /><path fill="#f6465d" d="M1 9h6v6H1z" /><path fill="#8b96b3" d="M9 1h6v3H9zM9 6.5h6v3H9zM9 12h6v3H9z" /></svg></button>
+          <select id="ob-step" title="Agrupar os preços em faixas deste tamanho" aria-label="Agrupamento dos preços"></select>
+        </div>
+        <p class="ob-status" id="ob-status" hidden></p>
+        <div class="ob-head"><span>Preço (USDT)</span><span id="ob-qty-head">Qtd.</span><span>Total</span></div>
+        <div class="ob-side is-asks" id="ob-asks"></div>
+        <div class="ob-last" id="ob-last" title="Último preço negociado">--</div>
+        <div class="ob-side is-bids" id="ob-bids"></div>
+      </div>
+    </div>
 
     <div class="ot-aside">
       <p class="ot-summary" id="ot-summary"></p>

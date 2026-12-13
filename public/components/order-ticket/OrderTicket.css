@@ -59,10 +59,11 @@
   border: none;
 }
 
-/* estrutura da boleta Spot da Binance: campos empilhados numa coluna; avisos e ordens abertas ao lado */
+/* estrutura da boleta Spot da Binance: campos empilhados numa coluna; livro de ordens (OrderBook.css), avisos e
+   ordens abertas ao lado */
 .ot-main {
   display: grid;
-  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 420px) auto minmax(0, 1fr);
   gap: 8px 16px;
   max-height: calc(100vh - 40px); /* janela baixa: rola dentro da boleta */
   overflow: hidden auto;

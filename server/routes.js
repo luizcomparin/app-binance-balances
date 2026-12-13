@@ -18,6 +18,8 @@ import { buildMarketAssets } from "./services/marketAssets.js";
 import { parseWatch } from "./lib/marketAssets.js";
 import { clearAllCaches } from "./services/cacheReset.js";
 import { openLiveStream } from "./services/live.js";
+import { openOrderBook } from "./services/orderBook.js";
+import { parseBookStep } from "./lib/orderBook.js";
 import {
 	acknowledgeUnresolved,
 	buildTicketContext,
@@ -238,6 +240,13 @@ export function registerRoutes(app) {
 		const interval = String(req.query.interval || "");
 		const chart = asset && /^[A-Z0-9]{1,20}$/.test(asset) && CHART_INTERVALS.has(interval) ? { asset, interval } : null;
 		openLiveStream(res, chart, currentAccount(), parseWatch(req.query.watch));
+	});
+
+	// Livro de ordens da boleta (Server-Sent Events): ofertas de MOEDA/USDT agrupadas em faixas de ?step=0.01
+	app.get("/order-book/:asset", localDashboardOnly, validAsset, (req, res) => {
+		const step = parseBookStep(req.query.step);
+		if (step === null) return res.status(400).json({ error: "Agrupamento inválido" });
+		return openOrderBook(res, { symbol: `${req.asset}USDT`, step });
 	});
 
 	// Ordens executadas (agrupadas a partir dos trades)

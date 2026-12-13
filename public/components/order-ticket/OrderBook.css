@@ -1,0 +1,235 @@
+/* Livro de ordens da boleta: coluna entre o formulário e as ordens abertas. Fechada, é só o botão. */
+.ot-book {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+
+.ot-book.is-open {
+  width: 340px;
+}
+
+.ot-book-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ot-book:not(.is-open) .ot-book-head strong,
+.ot-book.is-open .ob-icon-open,
+.ot-book:not(.is-open) .ob-icon-close {
+  display: none;
+}
+
+.ot-book-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+}
+
+/* a altura acompanha a do formulário: o conteúdo nunca faz a boleta crescer */
+.ot-book-panel {
+  flex: 1;
+  contain: size;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-book-panel[hidden] {
+  display: none;
+}
+
+.ob-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ob-mode {
+  display: flex;
+  padding: 3px;
+  border-radius: 4px;
+  background: none;
+  opacity: 0.45;
+}
+
+.ob-mode:hover {
+  transform: none;
+  opacity: 1;
+}
+
+.ob-mode[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.1);
+  opacity: 1;
+}
+
+.ob-tools select {
+  margin-left: auto;
+  padding: 1px 4px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
+}
+
+.ob-tools select option {
+  background: var(--card);
+}
+
+.ob-head,
+.ob-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.8fr;
+  gap: 6px;
+  flex: none;
+  padding: 0 4px;
+  line-height: 16px;
+}
+
+.ob-head {
+  color: var(--muted);
+}
+
+.ob-head span + span,
+.ob-row span + span {
+  text-align: right;
+}
+
+.ob-row {
+  cursor: pointer;
+  background: linear-gradient(to left, var(--depth-color) var(--depth, 0%), transparent 0);
+}
+
+.ob-row[hidden],
+.ob-status[hidden] {
+  display: none;
+}
+
+.ob-row:hover,
+.ob-last[data-price]:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.ob-side {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* vendas de baixo para cima: a melhor fica junto do último preço */
+.ob-side.is-asks {
+  --depth-color: rgba(246, 70, 93, 0.16);
+  flex-direction: column-reverse;
+}
+
+.ob-side.is-bids {
+  --depth-color: rgba(46, 189, 133, 0.16);
+}
+
+.is-asks .ob-row span:first-child,
+.ob-last.is-down {
+  color: #f6465d;
+}
+
+.is-bids .ob-row span:first-child,
+.ob-last.is-up {
+  color: #2ebd85;
+}
+
+/* um lado só: ocupa tudo e rola */
+[data-mode="bids"] .ob-side.is-asks,
+[data-mode="asks"] .ob-side.is-bids {
+  display: none;
+}
+
+[data-mode="bids"] .ob-side,
+[data-mode="asks"] .ob-side {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.ob-last {
+  flex: none;
+  padding: 2px 4px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.ob-last[data-price] {
+  cursor: pointer;
+}
+
+.ob-last.is-up::after {
+  content: " ↑";
+}
+
+.ob-last.is-down::after {
+  content: " ↓";
+}
+
+.ob-status {
+  margin: 0;
+  color: #f0b90b;
+}
+
+.ob-status.is-error {
+  color: #ff5d73;
+}
+
+.is-stale .ob-side,
+.is-stale .ob-last {
+  opacity: 0.5;
+}
+
+.order-ticket.is-collapsed .ot-book {
+  display: none;
+}
+
+/* sem largura para três colunas: com o livro aberto, avisos e ordens descem para baixo dele */
+@media (max-width: 1200px) {
+  .ot-main:has(.ot-book.is-open) {
+    grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  }
+
+  .ot-main:has(.ot-book.is-open) .ot-aside {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .ot-book.is-open {
+    width: auto;
+    margin-right: 40px; /* botão de recolher a boleta */
+  }
+}
+
+@media (max-width: 900px) {
+  .ot-main:has(.ot-book.is-open) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ot-book {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .ot-book.is-open {
+    margin-right: 0;
+  }
+}

@@ -42,8 +42,9 @@ storage: []
   - É o último slot de `.app` em `AppShell.html`, então gruda no fundo da janela durante a rolagem e não cobre o fim da página.
   - Só aparece com o modo ligado. Pode ser recolhida (▾/▴ no canto): sobra só a linha "Ordens abertas · par · ambiente".
   - **Sem cabeçalho próprio** (pedido da pessoa, para ocupar menos altura): o par e o ambiente ficam no título das ordens abertas, em vermelho na conta real, e o ↻ ao lado relê preço, saldos e ordens.
-- **Estrutura visual da boleta Spot da Binance**, em duas colunas (`.ot-main`; uma só abaixo de 900 px):
+- **Estrutura visual da boleta Spot da Binance**, em colunas (`.ot-main`; uma só abaixo de 900 px):
   - à esquerda, o formulário empilhado (`#ot-form`): Comprar/Vender (um lado por vez), tipos em abas, campos com rótulo à esquerda e unidade à direita, barra de % do saldo, disponível/máximo e os botões;
+  - no meio (`.ot-book`), o botão do [livro de ordens](livro-de-ordens.md), que abre a coluna do livro; clicar num preço dele preenche o campo Preço (`fillBookPrice`);
   - à direita (`.ot-aside`), resumo, confirmação, avisos, resultado e ordens abertas. Assim os avisos não empurram os botões.
   - Em janela baixa, a boleta rola por dentro.
 - **Avisos do par** (`#ot-pair-notices`, `pairNotices`):
