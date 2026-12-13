@@ -208,15 +208,24 @@
 
 /* legenda com liga/desliga */
 /* linha acima do gráfico: tipo, vela e período à esquerda; "Ajustar zoom" e lista de moedas à direita
-   (acima do gráfico na sobreposição: o menu "Personalizado" abre por cima dele) */
+   Fica fixa logo abaixo do topo (.pc-top) enquanto se rola o painel: é filha direta de .panel, como ele.
+   --pc-top-height vem de initPriceChartPanel; o 1px a menos evita fresta entre os dois */
 .price-chart-toolbar {
-  position: relative;
-  z-index: 20;
+  position: sticky;
+  top: calc(var(--pc-top-height, 0px) - 1px);
+  z-index: 47;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 14px 24px;
-  margin-bottom: 10px;
+  margin: 0 -18px;
+  padding: 12px 18px 10px;
+  background: var(--card);
+}
+
+/* com um menu aberto (Personalizado, Layouts), passa por cima da boleta (50), como o topo */
+.price-chart-toolbar:has(.pc-pop:not([hidden])) {
+  z-index: 51;
 }
 
 .pc-chart-actions {

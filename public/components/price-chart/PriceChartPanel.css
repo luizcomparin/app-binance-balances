@@ -1,14 +1,13 @@
 /* aba "Gráfico de preço" */
 
-/* o cabeçalho fica acima do gráfico para as listas/menus abrirem por cima dele */
+/* sem z-index: ao rolar, a linha passa por baixo da barra fixa (.price-chart-toolbar, 47), e só os menus dela (48)
+   abrem por cima da barra e do gráfico */
 .price-chart-header {
-  position: relative;
-  z-index: 30;
   display: flex;
   align-items: flex-start;
   gap: 24px;
   padding-bottom: 16px;
-  margin-bottom: 14px;
+  margin-bottom: 2px; /* + o padding da barra de controles */
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
@@ -268,6 +267,7 @@
 }
 
 .pc-layers-pop {
+  z-index: 48;
   width: auto;
   min-width: 300px;
   gap: 6px;
@@ -614,7 +614,7 @@
 /* painel de edição do indicador */
 .price-chart-mas .pcm-pop {
   position: absolute;
-  z-index: 25;
+  z-index: 48;
   top: calc(100% + 6px);
   left: 0;
   display: flex;
@@ -730,7 +730,7 @@
 
 .price-chart-mas .pcm-menu {
   position: absolute;
-  z-index: 25;
+  z-index: 48;
   top: calc(100% + 6px);
   left: 0;
   display: flex;

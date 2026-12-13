@@ -1367,6 +1367,10 @@ export function initPriceChartPanel() {
     renderStats(); // chance de tocar o preço médio depende do preço médio
   });
 
+  // a barra de controles fica fixa logo abaixo do topo, cuja altura varia (os números quebram de linha)
+  const top = document.querySelector(".pc-top");
+  new ResizeObserver(() => top.parentElement.style.setProperty("--pc-top-height", `${top.offsetHeight}px`)).observe(top);
+
   initBuySimulator();
   initIndicatorControls(document.getElementById("price-chart-mas"), {
     onChange() {
@@ -1788,7 +1792,8 @@ export function pickChartPrice(onEnd, visibleBottom = window.innerHeight) {
   if (!view.points || !chart?.pickPrice(onEnd)) return false;
   const wrap = document.getElementById("price-chart-canvas-wrap");
   const r = wrap.getBoundingClientRect();
-  const top = document.querySelector(".pc-top")?.offsetHeight ?? 0; // cabeçalho fixo cobre isto
+  // o topo e a barra de controles, fixos, cobrem isto
+  const top = [".pc-top", ".price-chart-toolbar"].reduce((sum, s) => sum + (document.querySelector(s)?.offsetHeight ?? 0), 0);
   const visible = Math.min(r.bottom, visibleBottom) - r.top;
   if (r.top < top || visible < Math.min(r.height, visibleBottom - top) / 2) {
     wrap.style.scrollMarginTop = `${top}px`;
