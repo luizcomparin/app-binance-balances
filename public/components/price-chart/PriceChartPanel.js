@@ -2143,8 +2143,16 @@ function renderInfo() {
   const stat = (label, value) => `<div class="pc-stat"><span class="pc-label">${label}</span><span class="pc-stat-value">${value}</span></div>`;
   const tip = (label, help) => `<span class="help-tip" data-tip="${help}">${label}</span>`;
   const avgSell = state.positions?.[view.asset]?.avgSellPriceUSDT ?? null;
-  const avgLabel = tip("Preço médio dinâmico de compra", INFO_HELP.avg);
   const quote = quoteOf(view.asset);
+  const money = (v) => `${big(v)} <small>${quote}</small>`;
+  // compra e venda num bloco só; sem vendas na posição atual, só a compra
+  const avgStat = (buyValue) =>
+    avgSell === null
+      ? stat(tip("Preço médio dinâmico de compra", INFO_HELP.avg), buyValue)
+      : stat(
+          tip("Preço médio dinâmico de compra/venda", `Compra:\n${INFO_HELP.avg}\n\nVenda:\n${INFO_HELP.avgSell}`),
+          `${buyValue} <span class="pc-stat-sep">/</span> <span>${money(avgSell)}</span>`
+        );
   const blocks = [];
   // saldo da moeda a preço atual (logo depois do par); o detalhe (livre, em vendas, em compras) fica no tooltip
   const holding = holdingSummary(
@@ -2202,7 +2210,7 @@ function renderInfo() {
   blocks.push(stat("Preço atual", `${big(lastPrice)} <small>${quote}</small>`));
   if (avg !== null) {
     const diff = ((lastPrice - avg) / avg) * 100;
-    blocks.push(stat(avgLabel, `${big(avg)} <small>${quote}</small>`));
+    blocks.push(avgStat(`<span>${money(avg)}</span>`));
     // quanto o preço precisa andar para voltar ao preço médio (no prejuízo: alta; no lucro: queda)
     const back = (avg / lastPrice - 1) * 100;
     const pct = (v) => `<span class="${v >= 0 ? "pnl-pos" : "pnl-neg"}">${v >= 0 ? "+" : ""}${v.toFixed(2).formatCurrency()}%</span>`;
@@ -2219,10 +2227,7 @@ function renderInfo() {
       error: tip("não foi possível calcular", INFO_HELP.avgError),
       none: tip("sem compras na posição atual", INFO_HELP.avgNone),
     }[missingAvgStatus(state)];
-    blocks.push(stat(avgLabel, `<span class="pc-stat-pending">${text}</span>`));
-  }
-  if (avgSell !== null) {
-    blocks.push(stat(tip("Preço médio dinâmico de venda", INFO_HELP.avgSell), `${big(avgSell)} <small>${quote}</small>`));
+    blocks.push(avgStat(`<span class="pc-stat-pending">${text}</span>`));
   }
   info.innerHTML = blocks.join("");
 }

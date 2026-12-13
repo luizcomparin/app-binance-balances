@@ -137,6 +137,11 @@
   font-weight: 600;
 }
 
+.pc-stat-sep {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 .pc-stat-pending {
   color: var(--muted);
   font-size: 14px;
