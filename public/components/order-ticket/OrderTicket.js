@@ -295,6 +295,7 @@ function clearTicketContext() {
   ticket.filters = null;
   ticket.result = null;
   // os disparos são preços do par anterior
+  $("ot-stop").value = "";
   $("ot-tpsl").checked = false;
   $("ot-tp").value = "";
   $("ot-sl").value = "";

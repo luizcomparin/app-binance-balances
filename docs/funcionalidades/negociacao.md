@@ -51,7 +51,7 @@ storage: []
   - a conta sem permissão para o par, ou o par fora de negociação, mostra um erro que **fica** enquanto o par estiver aberto, sem ser apagado pela validação dos campos;
   - Validar e Enviar ficam bloqueados (`pairTradable`), e o server também recusa.
 - **Moeda do gráfico sem par em USDT** (o gráfico USDT/BRL, aberto também por BRL; `ticketAssetFor`): a boleta continua no par anterior e avisa.
-- **Ao trocar de moeda, a boleta do par anterior é descartada na hora** (`clearTicketContext`): sem validação, sem confirmação e com Comprar/Vender desabilitados até a boleta do par novo carregar. Nunca há uma ordem do par antigo com o cabeçalho já no novo. A mensagem de resultado usa o par da ordem enviada.
+- **Ao trocar de moeda, a boleta do par anterior é descartada na hora** (`clearTicketContext`): sem validação, sem confirmação e com Comprar/Vender desabilitados até a boleta do par novo carregar. Disparo, TP e SL são limpos (eram preços do par anterior). Nunca há uma ordem do par antigo com o cabeçalho já no novo. A mensagem de resultado usa o par da ordem enviada.
 - **Acompanha a moeda do gráfico de preço:** `openPriceChart` emite `CHART_ASSET_CHANGED`, e `getChartAsset()` dá a moeda inicial. Busca `GET /trading/ticket/<MOEDA>` (par `MOEDA/USDT` no ambiente de negociação). O último preço preenche o campo Preço; o livro (melhor compra / melhor venda) e os saldos alimentam a validação, o disponível e a taxa.
 - **Campos:**
   - Comprar/Vender;
