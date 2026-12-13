@@ -229,9 +229,20 @@
               <button type="button" class="pc-btn" id="price-chart-custom-btn" aria-haspopup="true" aria-expanded="false">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
                 <span id="price-chart-custom-label">Personalizado</span>
+                <!-- tela estreita: este botão recolhe todos os períodos e mostra o escolhido -->
+                <span id="price-chart-range-label">1 ano</span>
                 <span class="pc-caret" aria-hidden="true">▾</span>
               </button>
               <form class="pc-pop price-chart-custom" id="price-chart-custom" hidden>
+                <div class="pc-range-list" id="price-chart-range-list">
+                  <button type="button" data-range="7d">7d</button>
+                  <button type="button" data-range="30d">30d</button>
+                  <button type="button" data-range="90d">90d</button>
+                  <button type="button" data-range="6m">6 meses</button>
+                  <button type="button" data-range="1y">1 ano</button>
+                  <button type="button" data-range="2y">2 anos</button>
+                  <button type="button" data-range="all">Tudo</button>
+                </div>
                 <span class="pc-label">Últimos</span>
                 <div class="pc-pop-row">
                   <input type="number" id="price-chart-custom-value" min="1" max="9999" step="1" placeholder="Ex: 2" />

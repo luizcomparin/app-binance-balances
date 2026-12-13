@@ -1,4 +1,4 @@
-// Mantém um menu da barra do gráfico (.pc-pop) dentro da janela: camadas e layouts.
+// Mantém um menu da barra do gráfico (.pc-pop) dentro da janela: camadas, layouts e período.
 
 const MARGIN = 8;
 const MIN_HEIGHT = 240;

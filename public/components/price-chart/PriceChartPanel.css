@@ -274,22 +274,25 @@
   padding: 8px;
 }
 
-/* camadas e layouts: rolagem própria; a altura máxima vem de keepPopInWindow (popPlacement.js) */
+/* camadas, layouts e período: rolagem própria; a altura máxima vem de keepPopInWindow (popPlacement.js) */
 .pc-layers-pop,
-.pc-templates-pop {
+.pc-templates-pop,
+.price-chart-custom {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .pc-layers-pop,
 .pc-templates-pop,
+.price-chart-custom,
 .pc-tpl-list {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
 }
 
 .pc-layers-pop > *,
-.pc-templates-pop > * {
+.pc-templates-pop > *,
+.price-chart-custom > * {
   flex-shrink: 0;
 }
 
@@ -344,6 +347,59 @@
 
 .price-chart-custom select option {
   background: #11172e;
+}
+
+/* tela estreita: os períodos saem da barra e vão para o menu do botão, que mostra o escolhido */
+.pc-range-list,
+#price-chart-range-label {
+  display: none;
+}
+
+@media (max-width: 1699px) {
+  #price-chart-ranges > .pc-seg,
+  #price-chart-custom-label {
+    display: none;
+  }
+
+  #price-chart-range-label {
+    display: inline;
+  }
+
+  #price-chart-custom-btn {
+    border-color: var(--accent);
+    background: rgba(77, 212, 255, 0.1);
+    color: var(--accent);
+  }
+
+  .pc-range-list {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .pc-range-list button {
+    padding: 8px 10px;
+    background: none;
+    border: none;
+    border-radius: 7px;
+    color: #e5ecff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .pc-range-list button:hover {
+    background: rgba(255, 255, 255, 0.07);
+    transform: none;
+  }
+
+  .pc-range-list button.active {
+    background: rgba(77, 212, 255, 0.12);
+    color: var(--accent);
+  }
 }
 
 /* camadas: checkboxes em pílulas */

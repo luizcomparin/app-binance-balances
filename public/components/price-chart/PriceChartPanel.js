@@ -1349,6 +1349,9 @@ function highlightRange() {
   } else if (label) {
     label.textContent = "Personalizado";
   }
+  // tela estreita: o botão mostra o período escolhido, seja qual for
+  const preset = document.querySelector("#price-chart-range-list button.active");
+  document.getElementById("price-chart-range-label").textContent = preset?.textContent ?? customRangeLabel(view.range);
 }
 
 // ---------------------------------------------------------------------------
@@ -1658,7 +1661,10 @@ export function initPriceChartPanel() {
   });
 
   document.querySelectorAll("#price-chart-ranges button[data-range]").forEach((btn) => {
-    btn.addEventListener("click", () => selectRange(btn.dataset.range));
+    btn.addEventListener("click", () => {
+      setCustomOpen(false); // na tela estreita, os períodos ficam no menu
+      selectRange(btn.dataset.range);
+    });
   });
 
   document.querySelectorAll("#price-chart-interval button").forEach((btn) => {
@@ -1687,14 +1693,17 @@ export function initPriceChartPanel() {
     selectRange(`${n}${unit}`);
   });
 
-  // "Personalizado": abre/fecha o formulário; clique fora ou Esc fecha
+  // "Personalizado" (na tela estreita, o menu com todos os períodos): clique fora ou Esc fecha
   const customBtn = document.getElementById("price-chart-custom-btn");
   const customForm = document.getElementById("price-chart-custom");
+  const placeCustom = customForm && keepPopInWindow(customForm);
   function setCustomOpen(open) {
     if (!customForm || !customBtn) return;
     customForm.hidden = !open;
+    placeCustom();
     customBtn.setAttribute("aria-expanded", String(open));
-    if (open) document.getElementById("price-chart-custom-value")?.focus();
+    const hasList = document.getElementById("price-chart-range-list").offsetParent; // só na tela estreita
+    if (open && !hasList) document.getElementById("price-chart-custom-value")?.focus();
   }
   customBtn?.addEventListener("click", () => setCustomOpen(customForm.hidden));
   document.addEventListener("click", (e) => {
