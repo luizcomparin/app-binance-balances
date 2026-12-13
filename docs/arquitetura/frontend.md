@@ -13,7 +13,7 @@ storage: []
 
 - `public/index.html` carrega `index.css`, Chart.js e Lightweight Charts (CDN), um único slot `<div data-component="components/app/AppShell.html">` e `index.js` como módulo.
 - `AppShell.js` → `loadComponents()`: busca o HTML de cada `[data-component]` e o coloca no lugar do slot (`outerHTML`). A busca é **recursiva**, porque o `AppShell.html` tem outros slots. Os componentes são todos montados **antes** de qualquer `init*()`.
-- Ordem dos slots em `AppShell.html`: overlay de loading, Topbar, StatGrid, AssetStrip, Tabs, ChartsPanel, BalancesPanel, PriceChartPanel, OrdersPanel, ExecutedOrdersPanel, SimulationModal, SettingsModal.
+- Ordem dos slots em `AppShell.html`: overlay de loading, Topbar, StatGrid, AssetStrip, Tabs, ChartsPanel, BalancesPanel, PriceChartPanel, OrdersPanel, ExecutedOrdersPanel, SimulationModal, SettingsModal, OrderTicket e, fora de `.app`, a StatusBar (rodapé fixo).
 - `public/index.css` faz só `@import` de `core/base.css` e do CSS de cada componente. CSS de componente novo **precisa** entrar aqui.
 
 ## Componente = trio html/css/js

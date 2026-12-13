@@ -141,8 +141,9 @@ export function createDrawingSettings(wrap) {
 
   function place(left, top) {
     const max = (size, own) => Math.max(MARGIN, size - own - MARGIN);
+    const bottom = window.innerHeight - (document.getElementById("statusbar")?.offsetHeight ?? 0); // não cobre a barra de status
     root.style.left = `${Math.min(Math.max(MARGIN, left), max(window.innerWidth, root.offsetWidth))}px`;
-    root.style.top = `${Math.min(Math.max(MARGIN, top), max(window.innerHeight, root.offsetHeight))}px`;
+    root.style.top = `${Math.min(Math.max(MARGIN, top), max(bottom, root.offsetHeight))}px`;
   }
 
   function finish(how) {

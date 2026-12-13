@@ -13,7 +13,7 @@ Primeira parte do [plano de subcontas](../backlog/subcontas.md). A negociação 
 
 ## O que faz
 
-- **Seletor no topo** (`#account-switch`, `Topbar.js`): **Acumulação** (conta principal) | **Trade** (subconta de Trade).
+- **Seletor no topo e na barra do rodapé** (`.account-switch`, `Topbar.js`): **Acumulação** (conta principal) | **Trade** (subconta de Trade).
   - Trocar **recarrega a página**, porque os caches da página são de uma conta só.
   - A escolha fica em `localStorage` `accountView`.
   - Se a conta de destino tiver um layout do gráfico fixado, ele é aplicado na troca ([layouts](grafico-de-preco/templates.md#layout-fixado-na-conta)).

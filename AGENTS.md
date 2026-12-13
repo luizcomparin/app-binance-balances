@@ -75,7 +75,7 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Binance / Futures / Coinalyze / Alternative.me / mempool.space / CDNs | [referencia/integracoes-externas.md](docs/referencia/integracoes-externas.md) | `server/binance/*`, `server/coinalyze/*`, `server/alternativeme/*`, `server/mempool/*` |
 | `.env`, chaves, CORS, segurança | [referencia/configuracao-e-seguranca.md](docs/referencia/configuracao-e-seguranca.md) | `server/config.js` |
 | Termos (P&L, preço médio dinâmico, cobertura, OI…) | [referencia/glossario.md](docs/referencia/glossario.md) | — |
-| Cards do topo, faixa de ativos, total da carteira | [funcionalidades/carteira-e-cards.md](docs/funcionalidades/carteira-e-cards.md) | `services/wallet.js`, `StatGrid`, `AssetStrip` |
+| Cards do topo, faixa de ativos, total da carteira, botões do topo e barra de status (rodapé) | [funcionalidades/carteira-e-cards.md](docs/funcionalidades/carteira-e-cards.md) | `services/wallet.js`, `StatGrid`, `AssetStrip`, `Topbar`, `status-bar` |
 | Aba Saldos, preço médio e P&L | [funcionalidades/saldos-e-pnl.md](docs/funcionalidades/saldos-e-pnl.md) | `services/positions.js`, `services/tradeHistory.js`, `BalancesPanel` |
 | Aba Gráficos de Distribuição | [funcionalidades/graficos-de-distribuicao.md](docs/funcionalidades/graficos-de-distribuicao.md) | `components/charts/*` |
 | Aba Ordens Abertas | [funcionalidades/ordens-abertas.md](docs/funcionalidades/ordens-abertas.md) | `services/openOrders.js`, `OrdersPanel` |

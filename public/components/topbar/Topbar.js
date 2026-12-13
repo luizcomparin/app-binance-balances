@@ -1,6 +1,8 @@
 // Topbar: botão "Atualizar" (recarrega tudo o que a tela mostra), botão "Limpar cache" (apaga o cache
 // do server e recarrega a página, o que zera o cache da página), o "Atualizado há X min" e o interruptor
 // "Ao vivo" (tempo real, core/live.js) e o interruptor "Somente leitura" ⇄ "Negociável" (core/trading.js).
+// Os botões (TopbarActions.html) aparecem duas vezes, no topo e na barra do rodapé (StatusBar.html): tudo aqui é
+// achado pela classe e vale para as duas cópias.
 import { on, BALANCES_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED } from "../../core/events.js";
 import { isLiveEnabled, liveStatus, setLiveEnabled } from "../../core/live.js";
 import { isTradingEnabled, setTradingEnabled, tradingStatus } from "../../core/trading.js";
@@ -17,9 +19,12 @@ const TICK_MS = 30 * 1000; // de quanto em quanto tempo o texto "há X min" é r
 let lastUpdate = null; // ms da última carteira recebida com sucesso
 let refreshing = null; // atualização em andamento (cliques repetidos esperam a mesma)
 
+const all = (selector) => [...document.querySelectorAll(selector)];
+const onClick = (selector, fn) => all(selector).forEach((el) => el.addEventListener("click", fn));
+
 export function initTopbar() {
-  document.getElementById("refresh-all-btn")?.addEventListener("click", refreshAll);
-  document.getElementById("clear-cache-btn")?.addEventListener("click", clearCacheAndReload);
+  onClick(".refresh-all-btn", refreshAll);
+  onClick(".clear-cache-btn", clearCacheAndReload);
 
   // a carteira chegou (boot, botão Atualizar ou recarga depois de salvar a chave)
   on(BALANCES_UPDATED, () => {
@@ -28,14 +33,14 @@ export function initTopbar() {
   });
   setInterval(renderLastUpdate, TICK_MS);
 
-  document.getElementById("live-toggle")?.addEventListener("click", () => setLiveEnabled(!isLiveEnabled()));
+  onClick(".live-toggle", () => setLiveEnabled(!isLiveEnabled()));
   on(LIVE_STATUS, (status) => {
     renderLiveToggle(status);
     renderLastUpdate();
   });
   renderLiveToggle(liveStatus());
 
-  document.getElementById("trading-toggle")?.addEventListener("click", toggleTrading);
+  onClick(".trading-toggle", toggleTrading);
   on(TRADING_MODE_CHANGED, renderTradingToggle);
   renderTradingToggle(tradingStatus());
 
@@ -46,11 +51,9 @@ export function initTopbar() {
 // A disponibilidade vem do server (GET /accounts). Conta indisponível fica desabilitada com o motivo; se a conta
 // exibida estiver indisponível, o botão dela fica em erro (os painéis mostram o erro do server).
 async function initAccountSwitch() {
-  const box = document.getElementById("account-switch");
-  if (!box) return;
   const current = viewAccount();
   document.body.classList.toggle("view-trade", current === "trade");
-  const buttons = [...box.querySelectorAll("button[data-account]")];
+  const buttons = all(".account-switch button[data-account]");
   for (const btn of buttons) {
     const active = btn.dataset.account === current;
     btn.classList.toggle("is-active", active);
@@ -71,7 +74,7 @@ async function initAccountSwitch() {
   try {
     accounts = await fetchAccounts();
   } catch (err) {
-    box.title = `Não foi possível ler as contas: ${err.message}`;
+    for (const box of all(".account-switch")) box.title = `Não foi possível ler as contas: ${err.message}`;
     return;
   }
   for (const btn of buttons) {
@@ -98,7 +101,6 @@ const ENV_LABELS = { testnet: "testnet", real: "conta real" };
 
 // Somente leitura (padrão) ⇄ Negociável. Ligar pede confirmação; desligar é imediato.
 async function toggleTrading() {
-  const btn = document.getElementById("trading-toggle");
   const s = tradingStatus();
   const enabling = !isTradingEnabled();
   if (enabling) {
@@ -111,7 +113,7 @@ async function toggleTrading() {
     );
     if (!ok) return;
   }
-  if (btn) btn.disabled = true;
+  for (const btn of all(".trading-toggle")) btn.disabled = true;
   try {
     await setTradingEnabled(enabling);
     // negociando, os preços e a vela do gráfico também precisam estar ao vivo: liga o "Ao vivo" junto (desligar o
@@ -125,8 +127,10 @@ async function toggleTrading() {
 }
 
 function renderTradingToggle(s) {
-  const btn = document.getElementById("trading-toggle");
-  if (!btn) return;
+  for (const btn of all(".trading-toggle")) renderTradingButton(btn, s);
+}
+
+function renderTradingButton(btn, s) {
   const on = Boolean(s.enabled);
   const env = ENV_LABELS[s.env] || s.env || "";
   btn.setAttribute("aria-pressed", String(on));
@@ -152,20 +156,20 @@ const LIVE_TITLES = {
 };
 
 function renderLiveToggle(status) {
-  const btn = document.getElementById("live-toggle");
-  if (!btn) return;
   const on = isLiveEnabled();
-  btn.setAttribute("aria-pressed", String(on));
-  btn.classList.toggle("is-live", on && status === "live");
-  btn.classList.toggle("is-waiting", on && ["connecting", "reconnecting", "idle"].includes(status));
-  btn.title = LIVE_TITLES[status] || LIVE_TITLES.off;
+  for (const btn of all(".live-toggle")) {
+    btn.setAttribute("aria-pressed", String(on));
+    btn.classList.toggle("is-live", on && status === "live");
+    btn.classList.toggle("is-waiting", on && ["connecting", "reconnecting", "idle"].includes(status));
+    btn.title = LIVE_TITLES[status] || LIVE_TITLES.off;
+  }
 }
 
 // Recarrega carteira + P&L, ordens abertas, ordens executadas (se a aba já foi aberta)
 // e os dados da moeda aberta no gráfico de preço. O server ainda pode responder do cache curto dele.
 export function refreshAll() {
   if (refreshing) return refreshing;
-  setLoading(true);
+  setLoading(".refresh-all-btn", true, "Atualizando...");
   refreshing = Promise.allSettled([
     loadBalances(),
     loadOrders(),
@@ -173,7 +177,7 @@ export function refreshAll() {
     refreshPriceChart(),
   ]).finally(() => {
     refreshing = null;
-    setLoading(false);
+    setLoading(".refresh-all-btn", false, "Atualizar");
   });
   return refreshing;
 }
@@ -181,43 +185,35 @@ export function refreshAll() {
 // Apaga o cache do server e recarrega a página: os caches da página (velas, camadas, sinais...)
 // somem com ela, e tudo volta a ser buscado. Aba, moeda e camadas ficam (URL e localStorage).
 async function clearCacheAndReload() {
-  const btn = document.getElementById("clear-cache-btn");
-  if (btn) {
-    btn.disabled = true;
-    btn.classList.add("is-loading");
-    btn.querySelector(".refresh-label").textContent = "Limpando...";
-  }
+  setLoading(".clear-cache-btn", true, "Limpando...");
   try {
     await clearServerCache();
     location.reload();
   } catch (err) {
     console.error("Erro ao limpar o cache:", err);
     alert(`Não foi possível limpar o cache: ${err.message}`);
-    if (btn) {
-      btn.disabled = false;
-      btn.classList.remove("is-loading");
-      btn.querySelector(".refresh-label").textContent = "Limpar cache";
-    }
+    setLoading(".clear-cache-btn", false, "Limpar cache");
   }
 }
 
-function setLoading(loading) {
-  const btn = document.getElementById("refresh-all-btn");
-  if (!btn) return;
-  btn.disabled = loading;
-  btn.classList.toggle("is-loading", loading);
-  const label = btn.querySelector(".refresh-label");
-  if (label) label.textContent = loading ? "Atualizando..." : "Atualizar";
+function setLoading(selector, loading, label) {
+  for (const btn of all(selector)) {
+    btn.disabled = loading;
+    btn.classList.toggle("is-loading", loading);
+    btn.querySelector(".refresh-label").textContent = label;
+  }
 }
 
 // Com o tempo real conectado, o texto some: a carteira se atualiza sozinha (a bolinha do "Ao vivo" diz o estado)
 function renderLastUpdate() {
-  const el = document.getElementById("last-update");
-  if (!el || !lastUpdate) return;
-  el.hidden = isLiveEnabled() && liveStatus() === "live";
-  if (el.hidden) return;
-  el.textContent = `Atualizado ${relativeTime(Date.now() - lastUpdate)}`;
-  el.title = `Carteira recebida em ${new Date(lastUpdate).toLocaleString("pt-BR")}`;
+  if (!lastUpdate) return;
+  const hidden = isLiveEnabled() && liveStatus() === "live";
+  for (const el of all(".last-update")) {
+    el.hidden = hidden;
+    if (hidden) continue;
+    el.textContent = `Atualizado ${relativeTime(Date.now() - lastUpdate)}`;
+    el.title = `Carteira recebida em ${new Date(lastUpdate).toLocaleString("pt-BR")}`;
+  }
 }
 
 function relativeTime(ms) {

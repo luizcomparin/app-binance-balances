@@ -1,8 +1,8 @@
-/* Boleta de compra e venda: fixa na margem inferior da tela enquanto se rola a página.
-   É o último filho de .app, então o sticky gruda no fundo da janela e nunca cobre o fim do conteúdo. */
+/* Boleta de compra e venda: fixa na parte de baixo da tela, logo acima da barra de status, enquanto se rola a página.
+   É o último filho de .app, então o sticky gruda embaixo e nunca cobre o fim do conteúdo. */
 .order-ticket {
   position: sticky;
-  bottom: 0;
+  bottom: var(--statusbar-height);
   z-index: 50;
   margin-top: 18px;
   background: rgba(17, 23, 46, 0.97);
@@ -65,7 +65,7 @@
   display: grid;
   grid-template-columns: minmax(0, 420px) auto minmax(0, 1fr);
   gap: 8px 16px;
-  max-height: calc(100vh - 40px); /* janela baixa: rola dentro da boleta */
+  max-height: calc(100vh - 40px - var(--statusbar-height)); /* janela baixa: rola dentro da boleta */
   overflow: hidden auto;
 }
 

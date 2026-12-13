@@ -1,0 +1,35 @@
+<!-- infos e botões do app: o mesmo arquivo entra no topo (Topbar.html) e na barra do rodapé (StatusBar.html).
+     Por aparecer duas vezes, não use id aqui: o JS acha os elementos pela classe e atualiza as duas cópias. -->
+<div class="actions">
+  <!-- conta exibida pelo dashboard: Acumulação (principal) | Trade (subconta); trocar recarrega a página (Topbar.js) -->
+  <div class="account-switch" role="group" aria-label="Conta exibida">
+    <button type="button" class="ghost" data-account="main">Acumulação</button>
+    <button type="button" class="ghost" data-account="trade">Trade</button>
+  </div>
+  <!-- quando a carteira chegou pela última vez (preenchido por Topbar.js) -->
+  <span class="last-update" hidden></span>
+  <!-- interruptor da negociação: Somente leitura (padrão, sempre ao abrir) ⇄ Negociável (core/trading.js) -->
+  <button type="button" class="ghost refresh-btn trading-toggle" aria-pressed="false" disabled>
+    <span class="trading-dot" aria-hidden="true"></span>
+    <span class="refresh-label">Somente leitura</span>
+  </button>
+  <!-- interruptor do tempo real (preços e vela do gráfico); a bolinha mostra o estado da conexão (Topbar.js) -->
+  <button type="button" class="ghost refresh-btn live-toggle" aria-pressed="false">
+    <span class="live-dot" aria-hidden="true"></span>
+    <span class="refresh-label">Ao vivo</span>
+  </button>
+  <button type="button" class="ghost refresh-btn refresh-all-btn" title="Buscar de novo carteira, P&amp;L e ordens na Binance">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5"/></svg>
+    <span class="refresh-label">Atualizar</span>
+  </button>
+  <button type="button" class="ghost refresh-btn clear-cache-btn" title="Apagar o cache do server e da página e buscar tudo de novo na Binance">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+    <span class="refresh-label">Limpar cache</span>
+  </button>
+  <button class="primary" onclick="openSimulationDialog()">
+    Simular Valorização
+  </button>
+  <button type="button" class="ghost settings-btn" title="Configurações" aria-label="Configurações">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  </button>
+</div>

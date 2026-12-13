@@ -27,7 +27,7 @@ storage: []
 
 ## Página
 
-### Interruptor "Somente leitura" ⇄ "Negociável" (`#trading-toggle`, `Topbar.js`)
+### Interruptor "Somente leitura" ⇄ "Negociável" (`.trading-toggle`, `Topbar.js`)
 
 - Fica no topo, antes do "Ao vivo". Ao abrir a página, mostra sempre **Somente leitura**, porque o server sobe assim.
 - Fica **desabilitado** sem chave de negociação ou com erro de configuração. O `title` explica o motivo.
@@ -38,7 +38,7 @@ storage: []
 
 ### Boleta (`#order-ticket`, `components/order-ticket/`)
 
-- **Barra fixa na margem inferior** (`position: sticky; bottom: 0`).
+- **Barra fixa na parte de baixo da tela**, logo acima da barra de status (`position: sticky; bottom: var(--statusbar-height)`).
   - É o último slot de `.app` em `AppShell.html`, então gruda no fundo da janela durante a rolagem e não cobre o fim da página.
   - Só aparece com o modo ligado. Pode ser recolhida (▾/▴ no canto): sobra só a linha "Ordens abertas · par · ambiente".
   - **Sem cabeçalho próprio** (pedido da pessoa, para ocupar menos altura): o par e o ambiente ficam no título das ordens abertas, em vermelho na conta real, e o ↻ ao lado relê preço, saldos e ordens.

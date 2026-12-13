@@ -11,7 +11,7 @@ storage: []
 
 ## O que faz
 
-O modal **Configurações** (⚙ no topo, `#settings-btn`) tem duas seções.
+O modal **Configurações** (⚙ no topo e na barra do rodapé, `.settings-btn`) tem duas seções.
 
 **API da Binance**
 - Status: "Chave configurada (termina em …abcd)" ou "Nenhuma chave".

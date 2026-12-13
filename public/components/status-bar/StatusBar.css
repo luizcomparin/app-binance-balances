@@ -1,0 +1,81 @@
+/* Barra de status: fixa na margem inferior da tela, com as mesmas infos e botões do topo em versão compacta.
+   A altura (--statusbar-height, em core/base.css) também é o recuo da boleta, que gruda logo acima dela. */
+.statusbar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 70; /* acima da boleta (50), do topo do gráfico (51) e do diálogo de desenho (60); abaixo dos modais */
+  height: var(--statusbar-height);
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+
+/* tela estreita: uma linha só, rolando para o lado */
+.statusbar .actions {
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  gap: 2px;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: stretch;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.statusbar .actions > * {
+  flex: none;
+}
+
+.statusbar .last-update {
+  align-self: center;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+/* botões chapados, da altura da barra */
+.statusbar button {
+  padding: 0 10px;
+  border: none;
+  border-radius: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.statusbar button:hover {
+  transform: none;
+}
+
+.statusbar .actions > button:not(.is-trading) {
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.statusbar .actions > button:not(.is-trading):not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+.statusbar .refresh-btn {
+  gap: 6px;
+}
+
+.statusbar svg {
+  width: 14px;
+  height: 14px;
+}
+
+.statusbar .account-switch {
+  border: none;
+  border-radius: 0;
+}
+
+/* contas e estados à esquerda; ações à direita */
+.statusbar .refresh-all-btn {
+  margin-left: auto;
+}
+
+/* o contorno para fora seria cortado pela barra */
+.statusbar .trading-toggle.is-read-error {
+  outline-offset: -2px;
+}
