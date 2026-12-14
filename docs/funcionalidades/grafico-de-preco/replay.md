@@ -92,7 +92,7 @@ As velas vêm da rota de sempre, com `before` à frente da data: ir a 2018 custa
 - `replayStartId` descarta uma busca de data quando vem outra por cima ou quando a pessoa sai.
 
 - O **empate** da data usa a quantidade explicada pelos trades. O de agora usa a da carteira, que inclui depósitos, Convert e Earn: com cobertura abaixo de 100%, os dois podem diferir um pouco.
-- `inputAsOf` corta as linhas com `t < now` (e não `<=`): a linha das 00:00 é a do dia seguinte e, nas liquidações, já traria o total dele.
+- `inputAsOf` corta as linhas com `t < now` (e não `<=`): a linha das 00:00 é a do dia seguinte e, nas liquidações, já traria o total dele. Por isso também devolve `sourcesNow` (o último instante do dia): com `now`, a soma de 7 dias das liquidações teria um dia vazio no fim.
 
 ## Como verificar
 

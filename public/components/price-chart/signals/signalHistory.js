@@ -48,7 +48,7 @@ export function weeklyAsOf(weekly, daily, i) {
 
 /**
  * Entrada de analyzeSignals como estava no fim do último dia fechado até `cutoff` (replay do gráfico): sem nenhum dado
- * posterior. Devolve { daily, weekly, fearGreed, funding, liquidations, now }, ou null sem dia fechado até lá.
+ * posterior. Devolve { daily, weekly, fearGreed, funding, liquidations, now, sourcesNow }, ou null sem dia fechado até lá.
  */
 export function inputAsOf({ daily, weekly, fearGreed, funding, liquidations }, cutoff) {
   const i = (daily || []).findLastIndex((d) => d.time + DAY_MS <= cutoff);
@@ -64,6 +64,7 @@ export function inputAsOf({ daily, weekly, fearGreed, funding, liquidations }, c
     funding: cutSource(funding),
     liquidations: cutSource(liquidations),
     now,
+    sourcesNow: now - 1,
   };
 }
 
@@ -77,13 +78,14 @@ export const daysUntil = (days, now) => days.filter((d) => d.t + DAY_MS <= now);
  */
 export function extremeStatesAt({ daily, weekly, fearGreed, funding, liquidations }, i, cfg = SIGNAL_DEFAULTS) {
   const now = daily[i].time + DAY_MS;
+  const lastInstant = now - 1; // `now` já é 00:00 do dia seguinte, e a linha das liquidações desse instante traz o total dele
   const d = daily.slice(0, i + 1);
   const w = weeklyAsOf(weekly || [], daily, i);
   const signals = [
     rsiSignal(d, "d", now, cfg), rsiSignal(w, "w", now, cfg),
     rsiDivergenceSignal(d, "d", now, cfg), rsiDivergenceSignal(w, "w", now, cfg),
     stretchSignal(d, "d", now, cfg), stretchSignal(w, "w", now, cfg),
-    fearGreedSignal(fearGreed, now, cfg), fundingSignal(funding, now, cfg), liquidationSignal(liquidations, now, cfg),
+    fearGreedSignal(fearGreed, lastInstant, cfg), fundingSignal(funding, lastInstant, cfg), liquidationSignal(liquidations, lastInstant, cfg),
   ];
   const on = {};
   for (const s of signals) {

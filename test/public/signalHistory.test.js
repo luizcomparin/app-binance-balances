@@ -190,3 +190,27 @@ test("daysUntil: a estatística da data não mede nada que veio depois", () => {
   assert.equal(stats.signals.x.bottom[30].n, 1, "o dia 30 ainda não tem 30 dias de resultado");
   assert.equal(stats.signals.x.bottom[30].best, 0, "a alta do dia 50 em diante não aparece");
 });
+
+test("extremeStatesAt: a linha do dia seguinte (00:00) não entra em nenhuma fonte", () => {
+  const daily = candles(Array.from({ length: 260 }, (_, i) => 100 + Math.sin(i / 5)));
+  const rows = daily.map((d) => ({ t: d.time, v: 50, r: 0.0001, long: 10 + (d.time / DAY) % 3, short: 10 }));
+  const at = (over) => {
+    const changed = rows.map((r) => (r.t === 250 * DAY ? { ...r, ...over } : r));
+    return extremeStatesAt({ daily, weekly: [], fearGreed: changed, funding: { rows: changed }, liquidations: { rows: changed } }, 249);
+  };
+  assert.deepEqual(at({ v: 1, r: -1, long: 1e9 }), at({}));
+  // a do próprio dia entra
+  const own = rows.map((r) => (r.t === 249 * DAY ? { ...r, v: 1, long: 1e9 } : r));
+  const on = extremeStatesAt({ daily, weekly: [], fearGreed: own, funding: null, liquidations: { rows: own } }, 249);
+  assert.equal(on.liq, "bottom");
+  assert.equal(on.fng, "bottom");
+});
+
+test("liquidações numa data passada: janela de 7 dias inteiros, sem um dia vazio no fim", () => {
+  const daily = candles(Array.from({ length: 260 }, () => 100));
+  const rows = daily.map((d) => ({ t: d.time, long: 10, short: 20 }));
+  const r = analyzeSignals({ asset: "X", ...inputAsOf({ daily, weekly: [], fearGreed: null, funding: null, liquidations: { rows } }, 250 * DAY) });
+  const liq = r.signals.find((s) => s.id === "liq");
+  assert.equal(liq.details.long, 70);
+  assert.equal(liq.details.short, 140);
+});

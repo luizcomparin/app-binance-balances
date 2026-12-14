@@ -522,12 +522,15 @@ export function regionOf(signals, cfg = SIGNAL_DEFAULTS) {
 /**
  * Análise completa de uma moeda.
  * daily / weekly: velas [{ time (ms da abertura), close, ... }] em ordem crescente; now: instante da análise (ms).
+ * sourcesNow: instante em que Fear & Greed, funding e liquidações são lidos (padrão: now). Numa data passada, `now` é o fim
+ * do dia, que já é 00:00 do dia seguinte: use o último instante do dia (now − 1), senão entra a linha do dia seguinte ou,
+ * sem ela, a soma das liquidações fica com um dia vazio.
  * fearGreed: linhas do Fear & Greed Index ([{ t, v }]) ou null se a fonte não respondeu.
  * funding / liquidations: fontes opcionais dos futuros, { rows } ou { reason } (ver fundingSignal e liquidationSignal).
  * Devolve { asset, generatedAt, trend: { d, w }, region, signals } (serializável em JSON). Cada sinal sai
  * com `family` (a família dele no placar; null nos de tendência).
  */
-export function analyzeSignals({ asset, daily, weekly, fearGreed, funding, liquidations, now }, cfg = SIGNAL_DEFAULTS) {
+export function analyzeSignals({ asset, daily, weekly, fearGreed, funding, liquidations, now, sourcesNow = now }, cfg = SIGNAL_DEFAULTS) {
   const series = { d: daily || [], w: weekly || [] };
   const signals = [];
   for (const tf of ["d", "w"]) signals.push(trendSignal(series[tf], tf, now, cfg));
@@ -535,9 +538,9 @@ export function analyzeSignals({ asset, daily, weekly, fearGreed, funding, liqui
   for (const tf of ["d", "w"]) signals.push(rsiSignal(series[tf], tf, now, cfg));
   for (const tf of ["d", "w"]) signals.push(rsiDivergenceSignal(series[tf], tf, now, cfg));
   for (const tf of ["d", "w"]) signals.push(stretchSignal(series[tf], tf, now, cfg));
-  signals.push(fearGreedSignal(fearGreed, now, cfg));
-  signals.push(fundingSignal(funding, now, cfg));
-  signals.push(liquidationSignal(liquidations, now, cfg));
+  signals.push(fearGreedSignal(fearGreed, sourcesNow, cfg));
+  signals.push(fundingSignal(funding, sourcesNow, cfg));
+  signals.push(liquidationSignal(liquidations, sourcesNow, cfg));
   for (const s of signals) s.family = familyOf(s.id);
 
   const trendOf = (tf) => {
