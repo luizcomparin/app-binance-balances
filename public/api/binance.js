@@ -213,6 +213,11 @@ export async function fetchAssetTrades(asset) {
   return getJson(`/trade-history/${encodeURIComponent(asset)}`);
 }
 
+// Posição da moeda logo depois de cada trade: { steps: [{ t, qty, avgBuyPriceUSDT, ... }], errors } (replay)
+export async function fetchPositionHistory(asset) {
+  return getJson(`/position-history/${encodeURIComponent(asset)}`);
+}
+
 export async function fetchOpenOrdersForAsset(asset) {
   const json = await getJson(`/orders/${encodeURIComponent(asset)}`);
   return Array.isArray(json) ? json : [];

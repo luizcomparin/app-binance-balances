@@ -12,7 +12,7 @@ export const PNL_QUOTES = ["USDT", "FDUSD", "USDC", "BUSD", "BRL", "BTC", "ETH",
 // Cotações tratadas como 1:1 com USDT no histórico
 export const USD_STABLES = new Set(["USDT", "FDUSD", "USDC", "BUSD"]);
 // Ativos para os quais não faz sentido calcular P&L
-const NO_PNL_ASSETS = new Set([...USD_STABLES, "BRL"]);
+export const NO_PNL_ASSETS = new Set([...USD_STABLES, "BRL"]);
 // Ativos sem P&L cujos trades ainda assim são carregados (pares em que são a base, ex.: USDTBRL)
 const TRADES_ONLY_ASSETS = ["USDT"];
 

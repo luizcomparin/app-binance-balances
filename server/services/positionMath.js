@@ -4,7 +4,8 @@
 // Custo médio ponderado: compras aumentam quantidade e custo; vendas baixam a
 // quantidade pelo custo médio vigente (o preço médio não muda) e geram lucro realizado.
 // Taxas: em base reduzem a quantidade; em outra moeda (quote/BNB) entram no custo/receita.
-export function computePosition(asset, trades, { quoteAssetOf, rateAt }) {
+// onStep({ t, qty, avgBuyPriceUSDT, avgSellPriceUSDT, realizedPnlCycleUSDT }): a posição logo depois de cada trade.
+export function computePosition(asset, trades, { quoteAssetOf, rateAt, onStep }) {
 	let qty = 0;
 	let cost = 0;
 	let realized = 0;
@@ -58,6 +59,13 @@ export function computePosition(asset, trades, { quoteAssetOf, rateAt }) {
 			qty = 0;
 			cost = 0;
 		}
+		onStep?.({
+			t: t.time,
+			qty,
+			avgBuyPriceUSDT: qty > 0 ? cost / qty : null,
+			avgSellPriceUSDT: soldQtyCycle > 0 ? soldValueCycle / soldQtyCycle : null,
+			realizedPnlCycleUSDT: realizedCycle,
+		});
 	}
 
 	return {

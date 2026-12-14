@@ -30,6 +30,7 @@ O app tem **duas camadas de cache**: memória do server, que se perde ao reinici
 | Fechamentos diários p/ conversão | `Map dailyRateCache` | 1 dia (recarrega se precisar de data mais antiga) | `services/tradeHistory.js` |
 | Histórico de trades da carteira | `tradeHistory` | 15 s | `services/tradeHistory.js` |
 | Trades de uma moeda | `assetTrades:<ASSET>` | 30 s | `services/assetTrades.js` |
+| Posição depois de cada trade (replay) | `positionHistory:<ASSET>` | 30 s | `services/positionHistory.js` |
 | Velas | `chart:<SYMBOL>:<interval>:<limit>:<before>` | 60 s | `services/priceChart.js` |
 | Dados de futuros | `futures:<ASSET>:<period>` | 2 min | `services/futuresData.js` |
 | Mapa de liquidação | `liqmap:<ASSET>:real` (com chave da Coinalyze) / `liqmap:<ASSET>:est` (sem) | 5 min | `services/liquidationMap.js` |

@@ -1596,7 +1596,6 @@
   display: block;
 }
 
-.is-replay #price-chart-signals,
 .is-replay #price-chart-stats-box,
 .is-replay #price-chart-dca-box,
 .is-replay #price-chart-liq-box {
@@ -1604,7 +1603,6 @@
 }
 
 .is-replay :is(
-    #price-chart-avg-label,
     #price-chart-open-orders-label,
     #price-chart-projected-label,
     #price-chart-dca-label,

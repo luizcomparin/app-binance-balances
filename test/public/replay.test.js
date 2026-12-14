@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cutData, cutFutures, cutRows, loadReplayAhead, loadReplayCandles, parseReplayDate, randomReplayTime, replayCutoff, visibleCount,
+  cutData, cutFutures, cutRows, loadReplayAhead, loadReplayCandles, parseReplayDate, positionAt, randomReplayTime, replayCutoff, visibleCount,
 } from "../../public/components/price-chart/replay.js";
 import { DAY, INTERVAL_MS } from "../../public/components/price-chart/timeframe.js";
 
@@ -113,4 +113,13 @@ test("loadReplayAhead: continua de onde parou, pula buracos e avisa o fim", asyn
 
   const end = await loadReplayAhead({ fetchPage: pager(all), interval: "1h", last: all.at(-1), now });
   assert.deepEqual(end, { points: [], reachedEnd: true });
+});
+
+test("positionAt: o último trade antes do corte", () => {
+  const steps = [{ t: 10, qty: 1 }, { t: 20, qty: 2 }, { t: 20, qty: 3 }, { t: 30, qty: 0 }];
+  assert.equal(positionAt(steps, 10), null, "o trade do próprio instante do corte ainda não aconteceu");
+  assert.equal(positionAt(steps, 11).qty, 1);
+  assert.equal(positionAt(steps, 25).qty, 3, "trades no mesmo instante: vale o último");
+  assert.equal(positionAt(steps, 99).qty, 0);
+  assert.equal(positionAt(undefined, 99), null);
 });

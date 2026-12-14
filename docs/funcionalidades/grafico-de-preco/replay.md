@@ -1,15 +1,15 @@
 ---
 titulo: Replay do gráfico
-resumo: O gráfico volta a uma data (sorteada, digitada ou clicada) e as velas seguintes entram uma a uma, para treinar a leitura sem ver o que veio depois. Pausa o Ao vivo e a Negociação e os religa ao sair. Só front; usa a rota /price-chart.
-arquivos: [public/components/price-chart/replay.js, public/components/price-chart/replayBar.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/chart/pricePick.js, public/components/price-chart/chart/createChart.js, public/core/liveTrading.js, public/components/topbar/Topbar.js]
-rotas: [GET /price-chart/:asset]
+resumo: O gráfico volta a uma data (sorteada, digitada ou clicada) e as velas seguintes entram uma a uma, para treinar a leitura sem ver o que veio depois. Pausa o Ao vivo e a Negociação e os religa ao sair. O preço médio e os sinais aparecem como eram na data.
+arquivos: [server/services/positionHistory.js, server/services/positionMath.js, public/components/price-chart/signals/signalsPanel.js, public/components/price-chart/signals/signalHistory.js, public/components/price-chart/replay.js, public/components/price-chart/replayBar.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/chart/pricePick.js, public/components/price-chart/chart/createChart.js, public/core/liveTrading.js, public/components/topbar/Topbar.js]
+rotas: [GET /price-chart/:asset, GET /position-history/:asset]
 eventos: [REPLAY_CHANGED]
 storage: []
 ---
 
 # Replay do gráfico
 
-> Etapas e o que ficou para depois (preço médio da época, velas se formando, operações simuladas): [backlog/replay.md](../../backlog/replay.md).
+> Etapas e as ideias futuras (velas se formando, operações simuladas): [backlog/replay.md](../../backlog/replay.md).
 
 ## O que faz
 
@@ -33,9 +33,14 @@ Durante o replay, uma barra amarela abaixo dos controles mostra a data da últim
 - Os **desenhos** continuam visíveis, e os feitos durante o replay são salvos como os outros. Para treinar sem os seus, use outro [layout](templates.md) ou o botão de esconder da barra de desenho.
 - **Recarregar a página** sai do replay.
 
+### Preço médio e sinais da data
+
+- **Preço médio de compra e de venda e preço de empate** (linhas, legenda e topo) são os que você tinha na data da última vela visível, calculados só com as compras e vendas feitas até ela. Mudam quando o replay passa por uma compra ou venda. Antes da primeira compra, ou com a posição zerada, o topo diz "sem posição". Funciona também para moedas que você já vendeu.
+- **Sinais:** tendência, região e janela de detalhes como estavam no fim do último **dia** fechado (UTC), em qualquer tamanho de vela. A estatística das "vezes anteriores" também para na data: senão, entregaria o que veio depois. Ela leva alguns segundos na primeira vez de cada moeda. Com pouco histórico até a data, os sinais aparecem como indisponíveis.
+
 ### O que some
 
-Tudo que usa a sua posição ou o preço de hoje: preço médio, empate, ordens abertas, médios projetados, comparação DCA, simulador de compra, mapa de liquidação, faixa estatística, sinais, saldo e P&L do topo. Essas camadas ficam apagadas na lista de Camadas, e a escolha salva não muda.
+Tudo que usa a sua posição ou o preço de hoje: ordens abertas, médios projetados, comparação DCA, simulador de compra, mapa de liquidação, faixa estatística, saldo e P&L do topo. Essas camadas ficam apagadas na lista de Camadas, e a escolha salva não muda.
 
 As demais continuam, cortadas na data do replay: indicadores, volume, CVD, RSI, MACD, projetor de médias, ordens realizadas, liquidações reais, Fear & Greed, custo de mineração e futuros. Os painéis de futuros e de liquidações somem quando não há dado até a data (a Binance guarda 30 dias de futuros).
 
@@ -50,15 +55,22 @@ Ao entrar, os dois são desligados, se estiverem ligados, e os botões do topo f
 
 ## Página
 
-- **`replay.js`** (funções puras, testadas): `visibleCount`, `replayCutoff`, `cutRows`/`cutData`/`cutFutures`, `parseReplayDate`, `randomReplayTime`, `loadReplayCandles`, `loadReplayAhead`.
+- **`replay.js`** (funções puras, testadas): `visibleCount`, `replayCutoff`, `cutRows`/`cutData`/`cutFutures`, `positionAt`, `parseReplayDate`, `randomReplayTime`, `loadReplayCandles`, `loadReplayAhead`.
 - **`replayBar.js`**: menu (`#price-chart-replay-pop`), barra (`#price-chart-replay-bar`), aviso (`#price-chart-replay-msg`) e teclado.
 - **`PriceChartPanel.js`**, seção "replay": o estado e o desenho.
 
-`view.replay` é `null` ou `{ cursor, all, reachedEnd, loadingAhead, playing, restore, paused }`:
+`view.replay` é `null` ou `{ cursor, all, reachedEnd, loadingAhead, playing, restore, paused, position }`:
 
 - `cursor`: o "agora" do replay, em ms. É ele que se mantém ao trocar de vela ou de moeda;
 - `all`: todas as velas carregadas, inclusive as futuras. **`view.points` é só o começo já revelado**, e é dele que saem todos os cálculos;
-- `restore`: vela, período e posição de antes; `paused`: o que religar ao sair.
+- `restore`: vela, período e posição de antes; `paused`: o que religar ao sair;
+- `position`: `{ asset, steps, errors }` (ou `loading` / `error`), a resposta de `/position-history` da moeda aberta. `positionAt(steps, corte)` escolhe o passo da data, sem nova requisição.
+
+Os **sinais** ficam em `signals/signalsPanel.js`: `showSignalsAt(moeda, corte)` carrega a moeda uma vez (todas as velas diárias) e, a cada data, recorta com `inputAsOf` e refaz `analyzeSignals`. `endSignalsReplay()` volta aos sinais de agora.
+
+## Server
+
+`GET /position-history/:asset` → `services/positionHistory.js`: os trades da moeda em todos os pares (`loadRawAssetTrades`, a mesma carga de `/trade-history`) passam por `computePosition` com `onStep`, que guarda a posição depois de cada um. É a mesma conta de `/positions`, então o último passo é igual ao preço médio de agora. Moedas estáveis e BRL devolvem `steps: []`.
 
 ## Fluxo
 
@@ -79,6 +91,9 @@ As velas vêm da rota de sempre, com `before` à frente da data: ir a 2018 custa
 - O `Esc` primeiro fecha menus, solta a ferramenta ou o desenho selecionado e apaga a régua; só sem nada disso ele sai do replay.
 - `replayStartId` descarta uma busca de data quando vem outra por cima ou quando a pessoa sai.
 
+- O **empate** da data usa a quantidade explicada pelos trades. O de agora usa a da carteira, que inclui depósitos, Convert e Earn: com cobertura abaixo de 100%, os dois podem diferir um pouco.
+- `inputAsOf` corta as linhas com `t < now` (e não `<=`): a linha das 00:00 é a do dia seguinte e, nas liquidações, já traria o total dele.
+
 ## Como verificar
 
 1. **Replay › Data aleatória**: o gráfico vai à data, o Ao vivo apaga e o topo mostra "Preço no replay".
@@ -88,4 +103,6 @@ As velas vêm da rota de sempre, com `before` à frente da data: ir a 2018 custa
 5. Vá a 2018 e abra SOL: o replay termina com o aviso.
 6. Desenhe uma linha no replay e saia: ela continua no gráfico.
 7. Ligue a Negociação (testnet), entre e saia: ela desliga e volta. Recarregue no meio: só o Ao vivo volta.
-8. Com uma ferramenta de desenho ativa, `Esc` solta a ferramenta; o segundo `Esc` sai.
+8. Numa moeda com compras, vá para antes da primeira: "sem posição". Avance até passar por ela: a linha do médio aparece. No fim do histórico, o valor é igual ao do gráfico ao vivo.
+9. Abra a janela de Sinais no replay: o rodapé diz "Como estavam no fim de…", com a data da vela.
+10. Com uma ferramenta de desenho ativa, `Esc` solta a ferramenta; o segundo `Esc` sai.

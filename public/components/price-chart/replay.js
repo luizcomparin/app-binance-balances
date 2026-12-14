@@ -51,6 +51,11 @@ export function cutData(data, cutoff) {
   return rows.length ? { ...data, rows } : null;
 }
 
+/** Posição da moeda no corte: o passo do último trade antes dele (steps de /position-history); null sem trade até lá */
+export function positionAt(steps, cutoff) {
+  return (steps || []).findLast((s) => s.t < cutoff) ?? null;
+}
+
 /** Data do campo ("AAAA-MM-DD") → cursor no fim desse dia (UTC, como a vela diária); null se inválida */
 export function parseReplayDate(text) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text || "");

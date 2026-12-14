@@ -14,13 +14,13 @@ import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
 import { addLiveLiquidations, liveOnlyLiquidations, rememberLiquidations, withLiveOi } from "./liveFutures.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
-import { getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
+import { getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, loadPositionHistory, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
 import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimBlocked, setSimContext, updateSimAvailability } from "./buySimulator.js";
 import { keepPopInWindow } from "./popPlacement.js";
 import { initAssetPicker } from "./assetPicker.js";
 import { initWatchlist } from "./watchlist.js";
-import { initSignalsPanel, loadSignals } from "./signals/signalsPanel.js";
+import { endSignalsReplay, initSignalsPanel, loadSignals, showSignalsAt } from "./signals/signalsPanel.js";
 import { buysOf, dcaComparison } from "./dca.js";
 import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQuote.js";
 import { breakevenPrice, holdingSummary, missingAvgStatus } from "./holding.js";
@@ -47,6 +47,7 @@ import {
   loadReplayAhead,
   loadReplayCandles,
   parseReplayDate,
+  positionAt,
   randomReplayTime,
   REPLAY_AHEAD_MIN,
   REPLAY_DEFAULT_SPEED,
@@ -201,7 +202,7 @@ const view = {
   maProj: null, // { key, version, result, chart }
   // muda só quando as velas são carregadas (moeda, vela, Atualizar, histórico antigo), não a cada vela do tempo real
   pointsVersion: 0,
-  // replay (seção "replay"): null ou { cursor, all, reachedEnd, loadingAhead, playing, restore, paused }; `points` é o
+  // replay (seção "replay"): null ou { cursor, all, reachedEnd, loadingAhead, playing, restore, paused, position }; `points` é o
   // trecho de `all` já revelado
   replay: null,
 };
@@ -290,10 +291,9 @@ function positionOf(asset) {
   return { avg: pos?.avgBuyPriceUSDT ?? null, qty: pos?.qty ?? null };
 }
 
-// Linha do preço de empate do ciclo: só quando é positiva e difere do médio (sem vendas no ciclo, coincide
+// Linha do preço de empate do ciclo (pos = posição de agora ou, no replay, a da data): só quando é positiva e difere do médio (sem vendas no ciclo, coincide
 // com a linha do médio de compra e não acrescenta nada)
-function breakevenLine(asset) {
-  const pos = state.positions?.[asset];
+function breakevenLine(pos) {
   const be = breakevenPrice(pos?.avgBuyPriceUSDT ?? null, pos?.qty ?? 0, pos?.realizedPnlCycleUSDT ?? null);
   if (!(be > 0) || Math.abs(be - pos.avgBuyPriceUSDT) <= pos.avgBuyPriceUSDT * 1e-6) return null;
   return be;
@@ -438,7 +438,7 @@ function render(extra = {}) {
     avg: view.showAvg ? positionOf(view.asset).avg : null,
     avgSell: view.showAvg ? state.positions?.[view.asset]?.avgSellPriceUSDT ?? null : null,
     // preço de empate do ciclo: junto com as linhas do médio dinâmico (mesmo checkbox)
-    breakeven: view.showAvg ? breakevenLine(view.asset) : null,
+    breakeven: view.showAvg ? breakevenLine(state.positions?.[view.asset]) : null,
     orders: view.showMyOrders ? ordersOnChart(view.points, view.asset) : { buys: [], sells: [], totals: [] },
     openOrders: view.showOpenOrders ? view.openOrders : null,
     projectedAvg: projectedAvg(),
@@ -1892,7 +1892,8 @@ export function openPriceChart(asset) {
   setTradesAsset(asset, ordersTab === "trades");
   highlightRange();
   loadChart();
-  loadSignals(asset); // sinais: velas diárias e semanais próprias, em paralelo ao gráfico
+  // sinais: velas diárias e semanais próprias, em paralelo ao gráfico (no replay, loadReplay mostra os da data)
+  if (!view.replay) loadSignals(asset);
 
   // ordens chegam em paralelo ao gráfico; se vierem depois, redesenha com os pontos/linhas
   reloadMyOrders(asset);
@@ -1952,15 +1953,40 @@ function initReplay() {
   });
 }
 
-// O que muda em chart.update no replay: some o que usa a posição ou o preço de hoje, e as séries param no corte
+// Posição da moeda depois de cada trade (o preço médio da época): { asset, steps, errors } | { asset, loading } |
+// { asset, error } em view.replay.position
+async function loadReplayPosition() {
+  const r = view.replay;
+  const asset = view.asset;
+  const mine = (r.position = { asset, loading: true });
+  let next;
+  try {
+    const { steps, errors } = await loadPositionHistory(asset);
+    next = { asset, steps, errors };
+  } catch (e) {
+    next = { asset, error: e.message };
+  }
+  if (view.replay !== r || r.position !== mine) return; // saiu ou trocou de moeda
+  r.position = next;
+  if (view.points && !view.loading && isOpen()) {
+    render();
+    renderInfo();
+  }
+}
+
+const replayPosition = () => positionAt(view.replay.position?.steps, replayCutoff(view.points, view.interval));
+
+// O que muda em chart.update no replay: some o que usa a posição ou o preço de hoje, o preço médio passa a ser o da
+// época, e as séries param no corte
 function replayOptions() {
   const cutoff = replayCutoff(view.points, view.interval);
+  const pos = view.showAvg ? replayPosition() : null;
   const until = (data, cut) => (data === PANE_LOADING ? data : cut(data, cutoff));
   return {
     replay: true,
-    avg: null,
-    avgSell: null,
-    breakeven: null,
+    avg: pos?.avgBuyPriceUSDT ?? null,
+    avgSell: pos?.avgSellPriceUSDT ?? null,
+    breakeven: pos && breakevenLine(pos),
     openOrders: null,
     projectedAvg: null,
     projectedSellAvg: null,
@@ -2040,7 +2066,7 @@ async function startReplay(cursor) {
       const place = view.loading ? null : chart.getPosition();
       const restore = { interval, range: view.range, position: place && { asset, interval, range: view.range, ...place } };
       const paused = await replayGuard.suspend();
-      view.replay = { cursor, all: [], reachedEnd: false, loadingAhead: false, playing: false, restore, paused };
+      view.replay = { cursor, all: [], reachedEnd: false, loadingAhead: false, playing: false, restore, paused, position: null };
       setSimBlocked(true);
       chart.setOrderPreview([]);
       emit(REPLAY_CHANGED, true);
@@ -2075,6 +2101,7 @@ async function loadReplay({ keepWindow = false } = {}) {
   if (error) error.hidden = true;
   highlightInterval();
   renderReplayBar();
+  if (r.position?.asset !== view.asset || r.position.error) loadReplayPosition();
 
   const shown = keepWindow ? chart.getVisibleWindow() : null;
   let win = replayWindow(r.cursor);
@@ -2104,6 +2131,7 @@ async function loadReplay({ keepWindow = false } = {}) {
       chart.setPosition({ bars: bars * 1.12, right: bars * 0.12, endMs: null }, null);
     }
     renderInfo();
+    showSignalsAt(view.asset, replayCutoff(view.points, view.interval));
   } catch (e) {
     if (requestId !== view.requestId) return;
     view.points = null;
@@ -2149,6 +2177,7 @@ function renderReplay() {
   view.pointsVersion++; // o projetor de médias parte da vela nova
   render();
   renderInfo();
+  showSignalsAt(view.asset, replayCutoff(view.points, view.interval));
   lastReplayRender = Date.now(); // depois de desenhar: com muitos painéis, o intervalo é de folga, não de trabalho
 }
 
@@ -2239,6 +2268,8 @@ async function exitReplay(message = "") {
   renderReplayBar();
   replayBar.message(message);
   emit(REPLAY_CHANGED, false);
+  endSignalsReplay();
+  loadSignals(view.asset); // a moeda pode ter mudado no replay
   loadChart({ position: r.restore.position });
   replayBusy = true;
   replayBar.setBusy(true);
@@ -2376,7 +2407,7 @@ export function refreshPriceChart() {
     reloadMyOrders(asset),
     reloadHistory(ordersTab === "history"),
     reloadTrades(ordersTab === "trades"),
-    loadSignals(asset, { fresh: true }),
+    view.replay ? loadReplayPosition() : loadSignals(asset, { fresh: true }),
     ...refreshLayers(asset),
   ];
   // no replay as velas não mudam: o Atualizar busca só as ordens e as camadas
@@ -2529,19 +2560,54 @@ const INFO_HELP = {
   ].join("\n"),
 };
 
+const infoPrice = (v) => (v >= 1 ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : formatPrice(v));
+
+// distância do preço ao médio e quanto ele precisa andar para voltar ao médio (no prejuízo: alta; no lucro: queda)
+function vsAvgPill(price, avg) {
+  const diff = ((price - avg) / avg) * 100;
+  const back = (avg / price - 1) * 100;
+  const pct = (v) => `<span class="${v >= 0 ? "pnl-pos" : "pnl-neg"}">${v >= 0 ? "+" : ""}${v.toFixed(2).formatCurrency()}%</span>`;
+  return `<span class="pc-pill ${diff >= 0 ? "pos" : "neg"}">${pct(diff)}<span class="pc-pill-sep">/</span>${pct(back)}</span>`;
+}
+
+// Topo no replay: preço da última vela visível e o preço médio que você tinha na data (saldo e P&L são os de hoje: não entram)
+function replayInfoHtml(lastPrice) {
+  const quote = quoteOf(view.asset);
+  const stat = (label, value) => `<div class="pc-stat"><span class="pc-label">${label}</span><span class="pc-stat-value">${value}</span></div>`;
+  const tip = (label, help) => `<span class="help-tip" data-tip="${help}">${label}</span>`;
+  const money = (v) => `<span>${infoPrice(v)} <small>${quote}</small></span>`;
+  const blocks = [stat("Preço no replay", money(lastPrice))];
+  const history = view.replay.position;
+  const pending = (html) => blocks.push(stat("Preço médio na data", `<span class="pc-stat-pending">${html}</span>`));
+  if (quote !== "USDT" || !history) return blocks.join(""); // no USDT/BRL não há preço médio
+  if (history.loading) pending('<span class="mini-spinner"></span> calculando...');
+  else if (history.error) pending(tip("não foi possível calcular", "As suas compras e vendas desta moeda não carregaram. O botão Atualizar, no topo, tenta de novo."));
+  else if (history.steps.length) {
+    const pos = replayPosition();
+    const warn = history.errors?.length ? ` ${tip("⚠", "Parte dos pares desta moeda não carregou: o valor pode estar incompleto.")}` : "";
+    const help = "Preço médio dinâmico que você tinha nesta data, calculado só com as compras e vendas feitas até ela. Depois da barra, o médio das vendas do ciclo.";
+    if (!pos?.avgBuyPriceUSDT) pending(`sem posição${warn}`);
+    else {
+      const sell = pos.avgSellPriceUSDT ? ` <span class="pc-stat-sep">/</span> ${money(pos.avgSellPriceUSDT)}` : "";
+      blocks.push(stat(tip("Preço médio na data", help), `${money(pos.avgBuyPriceUSDT)}${sell}${warn}`));
+      blocks.push(stat(tip("Vs. preço médio", INFO_HELP.diff), vsAvgPill(lastPrice, pos.avgBuyPriceUSDT)));
+    }
+  }
+  return blocks.join("");
+}
+
 function renderInfo() {
   const info = document.getElementById("price-chart-info");
   if (!info || !view.points?.length) return;
 
   const lastPrice = view.points.at(-1).close;
   if (view.replay) {
-    // saldo, preço médio e P&L são os de hoje: não entram no replay
-    info.innerHTML = `<div class="pc-stat"><span class="pc-label">Preço no replay</span><span class="pc-stat-value">${formatPrice(lastPrice)} <small>${quoteOf(view.asset)}</small></span></div>`;
+    info.innerHTML = replayInfoHtml(lastPrice);
     return;
   }
   const avg = state.positions?.[view.asset]?.avgBuyPriceUSDT ?? null;
   // valores de 1 ou mais com 2 casas (78.086,17); abaixo de 1, dígitos significativos
-  const big = (v) => (v >= 1 ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : formatPrice(v));
+  const big = infoPrice;
   const stat = (label, value) => `<div class="pc-stat"><span class="pc-label">${label}</span><span class="pc-stat-value">${value}</span></div>`;
   const tip = (label, help) => `<span class="help-tip" data-tip="${help}">${label}</span>`;
   const avgSell = state.positions?.[view.asset]?.avgSellPriceUSDT ?? null;
@@ -2611,17 +2677,8 @@ function renderInfo() {
   }
   blocks.push(stat("Preço atual", `${big(lastPrice)} <small>${quote}</small>`));
   if (avg !== null) {
-    const diff = ((lastPrice - avg) / avg) * 100;
     blocks.push(avgStat(`<span>${money(avg)}</span>`));
-    // quanto o preço precisa andar para voltar ao preço médio (no prejuízo: alta; no lucro: queda)
-    const back = (avg / lastPrice - 1) * 100;
-    const pct = (v) => `<span class="${v >= 0 ? "pnl-pos" : "pnl-neg"}">${v >= 0 ? "+" : ""}${v.toFixed(2).formatCurrency()}%</span>`;
-    blocks.push(
-      stat(
-        tip("Vs. preço médio", INFO_HELP.diff),
-        `<span class="pc-pill ${diff >= 0 ? "pos" : "neg"}">${pct(diff)}<span class="pc-pill-sep">/</span>${pct(back)}</span>`
-      )
-    );
+    blocks.push(stat(tip("Vs. preço médio", INFO_HELP.diff), vsAvgPill(lastPrice, avg)));
   } else if (quote === "USDT") {
     // (no USDT/BRL não há preço médio: o próprio USDT não tem P&L)
     const text = {

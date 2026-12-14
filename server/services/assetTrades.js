@@ -13,7 +13,9 @@ export function buildAssetTrades(asset) {
 	return cached(accountKey(`assetTrades:${asset}`), CACHE_MS, () => computeAssetTrades(asset));
 }
 
-async function computeAssetTrades(asset) {
+// Trades crus da moeda em todos os pares dela, com as cotações diárias já carregadas para rateToUSDTAt:
+// { raw, errors, symbolInfo, prices }. Vale também para moeda que não está mais na carteira.
+export async function loadRawAssetTrades(asset) {
 	const [symbolInfo, prices] = await Promise.all([getSymbolInfo(), getAllPrices()]);
 	const symbols = Object.entries(symbolInfo)
 		.filter(([, info]) => info.baseAsset === asset && PNL_QUOTES.includes(info.quoteAsset))
@@ -33,7 +35,11 @@ async function computeAssetTrades(asset) {
 	// cotações diárias das moedas de cotação (BRL, BTC...) antes de converter: sem isso, se o P&L ainda não
 	// tivesse carregado o histórico delas, os trades seriam convertidos pela cotação de hoje
 	await loadRatesForTrades(raw, symbolInfo, prices, errors);
+	return { raw, errors, symbolInfo, prices };
+}
 
+async function computeAssetTrades(asset) {
+	const { raw, errors, symbolInfo, prices } = await loadRawAssetTrades(asset);
 	const trades = raw.map((t) => {
 		const { quoteAsset } = symbolInfo[t.symbol];
 		const quoteQty = Number(t.quoteQty);

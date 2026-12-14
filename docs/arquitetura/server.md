@@ -60,6 +60,7 @@ config.js            .env, chaves em memória, gravação no .env, constantes (B
 | `executedOrders.js` | `/executed-orders` | [ordens-executadas](../funcionalidades/ordens-executadas.md) |
 | `priceChart.js` | `/price-chart/:asset` | [velas-e-timeframe](../funcionalidades/grafico-de-preco/velas-e-timeframe.md) |
 | `orderHistory.js` | `/order-history/:asset` | [abas-de-ordens](../funcionalidades/grafico-de-preco/abas-de-ordens.md) |
+| `positionHistory.js` | `/position-history/:asset` | [replay](../funcionalidades/grafico-de-preco/replay.md) |
 | `assetTrades.js` | `/trade-history/:asset` | [abas-de-ordens](../funcionalidades/grafico-de-preco/abas-de-ordens.md) |
 | `liquidationMap.js` | `/liquidation-map/:asset` | [mapa-de-liquidacao](../funcionalidades/grafico-de-preco/mapa-de-liquidacao.md) |
 | `liquidationModel.js` | — (modelo puro do mapa, testado) | [mapa-de-liquidacao](../funcionalidades/grafico-de-preco/mapa-de-liquidacao.md) |

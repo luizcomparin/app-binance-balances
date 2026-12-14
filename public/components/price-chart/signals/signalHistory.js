@@ -47,6 +47,30 @@ export function weeklyAsOf(weekly, daily, i) {
 }
 
 /**
+ * Entrada de analyzeSignals como estava no fim do último dia fechado até `cutoff` (replay do gráfico): sem nenhum dado
+ * posterior. Devolve { daily, weekly, fearGreed, funding, liquidations, now }, ou null sem dia fechado até lá.
+ */
+export function inputAsOf({ daily, weekly, fearGreed, funding, liquidations }, cutoff) {
+  const i = (daily || []).findLastIndex((d) => d.time + DAY_MS <= cutoff);
+  if (i < 0) return null;
+  const now = daily[i].time + DAY_MS;
+  // a linha de `now` é a do dia seguinte: nas liquidações, já traria o total dele
+  const cut = (rows) => rows.filter((r) => r.t < now);
+  const cutSource = (source) => (source?.rows ? { ...source, rows: cut(source.rows) } : source);
+  return {
+    daily: daily.slice(0, i + 1),
+    weekly: weeklyAsOf(weekly || [], daily, i),
+    fearGreed: fearGreed && cut(fearGreed),
+    funding: cutSource(funding),
+    liquidations: cutSource(liquidations),
+    now,
+  };
+}
+
+/** Dias de signalHistory que já tinham terminado em `now`: a estatística deles não usa nada que veio depois */
+export const daysUntil = (days, now) => days.filter((d) => d.t + DAY_MS <= now);
+
+/**
  * Lado ("bottom" | "top" | null) de cada sinal de fundo/topo no fim do dia `i`. Indisponível conta como null.
  * Inclui o placar daquele dia em `region` (null = região neutra) e, em `region-strong`, "bottom" quando a
  * região de fundo estava no nível forte.

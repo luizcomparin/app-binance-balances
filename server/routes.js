@@ -2,6 +2,7 @@
 import { getRawBinanceAccount } from "./binance/account.js";
 import { buildWalletData } from "./services/wallet.js";
 import { buildPositions } from "./services/positions.js";
+import { buildPositionHistory } from "./services/positionHistory.js";
 import { buildOpenOrders, groupOrdersByAsset } from "./services/openOrders.js";
 import { buildExecutedOrders } from "./services/executedOrders.js";
 import { buildPriceChart, CHART_INTERVALS } from "./services/priceChart.js";
@@ -205,6 +206,9 @@ export function registerRoutes(app) {
 
 	// Histórico de trades (execuções) de uma moeda, com taxa, maker/taker e total em USDT
 	app.get("/trade-history/:asset", validAsset, handle((req) => buildAssetTrades(req.asset)));
+
+	// Preço médio e realizado do ciclo de uma moeda logo depois de cada trade (replay do gráfico)
+	app.get("/position-history/:asset", validAsset, handle((req) => buildPositionHistory(req.asset)));
 
 	// Mapa de liquidação estimado de uma moeda (futuros perpétuos: open interest + long/short, 30 dias)
 	app.get("/liquidation-map/:asset", validAsset, handle((req) => buildLiquidationMap(req.asset)));

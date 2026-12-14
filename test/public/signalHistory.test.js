@@ -2,9 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  baseText, extremeStatesAt, HISTORY_DEFAULTS, outcomeStats, outcomeText, REGION_KEY, signalHistory, STRONG_KEY, weeklyAsOf,
+  baseText, daysUntil, extremeStatesAt, HISTORY_DEFAULTS, inputAsOf, outcomeStats, outcomeText, REGION_KEY, signalHistory, STRONG_KEY, weeklyAsOf,
 } from "../../public/components/price-chart/signals/signalHistory.js";
-import { SIGNAL_DEFAULTS } from "../../public/components/price-chart/signals/signals.js";
+import { analyzeSignals, SIGNAL_DEFAULTS } from "../../public/components/price-chart/signals/signals.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `esperado ${b}, veio ${a}`);
@@ -146,4 +146,47 @@ test("HISTORY_DEFAULTS: horizontes e intervalo entre ativações", () => {
   assert.deepEqual(HISTORY_DEFAULTS.horizons, [30, 90]);
   assert.equal(HISTORY_DEFAULTS.minGapDays, 14);
   assert.ok(SIGNAL_DEFAULTS.rsiPeriod < HISTORY_DEFAULTS.firstDay);
+});
+
+test("inputAsOf: no replay, nada do futuro muda os sinais da data", () => {
+  const wave = (n, bump = 0) => candles(Array.from({ length: n }, (_, i) => 100 + 20 * Math.sin(i / 9) + i / 10 + (i >= 300 ? bump : 0)));
+  const weeksOf = (daily) => {
+    const out = [];
+    for (let i = 0; i < daily.length; i += 7) {
+      const w = daily.slice(i, i + 7);
+      out.push({ time: w[0].time, close: w.at(-1).close, low: Math.min(...w.map((d) => d.low)), high: Math.max(...w.map((d) => d.high)) });
+    }
+    return out;
+  };
+  const input = (bump) => {
+    const daily = wave(400, bump);
+    const rows = daily.map((d, i) => ({ t: d.time, v: 50, r: 0.0001, long: 5, short: 5, ...(i >= 300 && bump ? { v: 1, r: 1, long: 1e9 } : {}) }));
+    return { daily, weekly: weeksOf(daily), fearGreed: rows, funding: { rows }, liquidations: { rows } };
+  };
+  const cutoff = 300 * DAY;
+  const at = (bump) => analyzeSignals({ asset: "X", ...inputAsOf(input(bump), cutoff) });
+  assert.deepEqual(at(500), at(0));
+  const asOf = inputAsOf(input(500), cutoff);
+  assert.equal(asOf.now, cutoff);
+  assert.equal(asOf.daily.length, 300);
+  assert.ok(asOf.liquidations.rows.every((r) => r.t < cutoff));
+});
+
+test("inputAsOf: dia em andamento não conta; fonte sem dados passa como veio; antes do histórico é null", () => {
+  const daily = candles([1, 2, 3]);
+  const source = { reason: "no-key" };
+  const asOf = inputAsOf({ daily, weekly: [], fearGreed: null, funding: source, liquidations: source }, 2.5 * DAY);
+  assert.equal(asOf.daily.length, 2);
+  assert.equal(asOf.now, 2 * DAY);
+  assert.equal(asOf.fearGreed, null);
+  assert.equal(asOf.funding, source);
+  assert.equal(inputAsOf({ daily, weekly: [] }, DAY - 1), null);
+});
+
+test("daysUntil: a estatística da data não mede nada que veio depois", () => {
+  const days = Array.from({ length: 100 }, (_, i) => ({ t: i * DAY, close: i < 50 ? 10 : 1000, on: { x: i === 5 || i === 30 ? "bottom" : null } }));
+  const stats = outcomeStats(daysUntil(days, 50 * DAY));
+  assert.equal(stats.days, 50);
+  assert.equal(stats.signals.x.bottom[30].n, 1, "o dia 30 ainda não tem 30 dias de resultado");
+  assert.equal(stats.signals.x.bottom[30].best, 0, "a alta do dia 50 em diante não aparece");
 });

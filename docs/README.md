@@ -136,6 +136,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `server/services/priceChart.js` | [velas-e-timeframe](funcionalidades/grafico-de-preco/velas-e-timeframe.md) |
 | `server/services/orderHistory.js`, `assetTrades.js` | [abas-de-ordens](funcionalidades/grafico-de-preco/abas-de-ordens.md) |
 | `server/services/liquidationMap.js` | [mapa-de-liquidacao](funcionalidades/grafico-de-preco/mapa-de-liquidacao.md) |
+| `server/services/positionHistory.js` | [replay](funcionalidades/grafico-de-preco/replay.md) |
 | `server/services/futuresData.js` | [paineis-de-futuros](funcionalidades/grafico-de-preco/paineis-de-futuros.md) |
 | `server/services/liquidations.js` | [liquidacoes-reais](funcionalidades/grafico-de-preco/liquidacoes-reais.md) |
 | `server/services/fearGreed.js` | [fear-and-greed](funcionalidades/grafico-de-preco/fear-and-greed.md) |

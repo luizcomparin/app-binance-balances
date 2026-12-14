@@ -15,7 +15,7 @@ import { isLiveEnabled } from "../../../core/live.js";
 import { nextDailyCloseAt } from "../liveCandle.js";
 import { pairLabel } from "../chartQuote.js";
 import { analyzeSignals, SIGNAL_FAMILIES } from "./signals.js";
-import { baseText, outcomeStats, outcomeText, REGION_KEY, signalHistory, STRONG_KEY } from "./signalHistory.js";
+import { baseText, daysUntil, inputAsOf, outcomeStats, outcomeText, REGION_KEY, signalHistory, STRONG_KEY } from "./signalHistory.js";
 
 // velas diárias: até 3 páginas (cerca de 8 anos), para o percentil da esticagem ter histórico
 const DAILY_PAGES = 3;
@@ -24,12 +24,18 @@ const DAILY_PAGES = 3;
 // history: estatística do passado dos sinais ({ stats } pronta, { loading: true } calculando, null sem ela)
 const view = { asset: null, requestId: 0, result: null, error: null, loading: false, history: null };
 
+// Replay do gráfico: o mesmo formato, mais `input` (tudo o que foi carregado), `days` (signalHistory; null = calculando) e
+// `cutoff` (fim da última vela visível). `shown` é o que está na tela: view ou past
+const emptyPast = () => ({ asset: null, requestId: 0, result: null, error: null, loading: false, history: null, input: null, days: null, cutoff: 0 });
+let past = emptyPast();
+let shown = view;
+
 const el = (id) => document.getElementById(id);
 
-async function loadDaily(asset) {
+async function loadDaily(asset, pages = DAILY_PAGES) {
   let points = [];
   let before = null;
-  for (let page = 0; page < DAILY_PAGES; page++) {
+  for (let page = 0; page < pages; page++) {
     const data = await getKlines(asset, "1d", before);
     const got = data.points || [];
     points = got.concat(points);
@@ -136,6 +142,73 @@ export async function loadSignals(asset, { fresh = false } = {}) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// replay do gráfico: os sinais como estavam na data
+// ---------------------------------------------------------------------------
+
+/** Mostra os sinais de `asset` no fim do último dia fechado até `cutoff` (ms), só com o que existia até lá. */
+export function showSignalsAt(asset, cutoff) {
+  if (past.asset !== asset) {
+    past = { ...emptyPast(), asset, requestId: past.requestId };
+    loadPast();
+  }
+  past.cutoff = cutoff;
+  shown = past;
+  updatePast();
+}
+
+/** Fim do replay: volta aos sinais de agora */
+export function endSignalsReplay() {
+  past = { ...emptyPast(), requestId: past.requestId + 1 };
+  shown = view;
+  render();
+}
+
+// A moeda inteira de uma vez (todas as páginas diárias: o replay pode estar antes das que os sinais de agora usam);
+// cada data só recorta
+async function loadPast() {
+  const p = past;
+  const requestId = ++p.requestId;
+  const stale = () => past !== p || requestId !== p.requestId;
+  p.loading = true;
+  p.error = null;
+  try {
+    const [daily, weekly, fearGreed, funding, liquidations] = await Promise.all([
+      loadDaily(p.asset, Infinity),
+      getKlines(p.asset, "1w").then((d) => d.points || []),
+      loadFearGreedRows(),
+      loadFunding(p.asset),
+      loadLiquidations(p.asset),
+    ]);
+    if (stale()) return;
+    p.input = { daily, weekly, fearGreed, funding, liquidations };
+    p.loading = false;
+    updatePast();
+    const days = await signalHistory(p.input, { now: Date.now(), shouldStop: stale });
+    if (!days || stale()) return;
+    p.days = days;
+    updatePast({ force: true });
+  } catch (err) {
+    if (stale()) return;
+    p.loading = false;
+    p.error = err?.message || "erro desconhecido";
+    render();
+  }
+}
+
+// Recalcula para a data atual; no mesmo dia (velas de 1h), não há o que mudar
+function updatePast({ force = false } = {}) {
+  if (!past.input) return render();
+  const asOf = inputAsOf(past.input, past.cutoff);
+  if (!asOf) past.result = past.history = null;
+  else if (force || past.result?.generatedAt !== asOf.now) {
+    past.result = analyzeSignals({ asset: past.asset, ...asOf });
+    past.history = past.days ? { stats: outcomeStats(daysUntil(past.days, asOf.now)) } : { loading: true };
+  } else return;
+  past.error = asOf ? null : "a moeda ainda não tinha um dia de histórico nessa data";
+  render();
+}
+
 const TREND = {
   up: { arrow: "▲", name: "alta", cls: "pos" },
   down: { arrow: "▼", name: "baixa", cls: "neg" },
@@ -167,13 +240,13 @@ function regionChip(region) {
 }
 
 function summaryHtml() {
-  if (view.result) {
-    const { trend, region } = view.result;
-    const busy = view.loading ? `<span class="mini-spinner"></span>` : "";
+  if (shown.result) {
+    const { trend, region } = shown.result;
+    const busy = shown.loading ? `<span class="mini-spinner"></span>` : "";
     return trendChip("D", "diária", trend.d) + trendChip("S", "semanal", trend.w) + regionChip(region) + busy;
   }
-  if (view.loading) return `<span class="pcs-pending"><span class="mini-spinner"></span> analisando...</span>`;
-  if (view.error) return `<span class="pcs-chip off" title="${escapeHtml(view.error)}">indisponíveis</span>`;
+  if (shown.loading) return `<span class="pcs-pending"><span class="mini-spinner"></span> analisando...</span>`;
+  if (shown.error) return `<span class="pcs-chip off" title="${escapeHtml(shown.error)}">indisponíveis</span>`;
   return "";
 }
 
@@ -187,8 +260,8 @@ function dotClass(s) {
 // sinal de fundo/topo ativo: embaixo do texto, o que o preço fez nas vezes anteriores em que ele ativou
 function outcomeHtml(s) {
   if (s.group !== "extreme" || !s.available || !s.active) return "";
-  if (view.history?.loading) return `<span class="pcs-outcome">Calculando o que aconteceu nas vezes anteriores...</span>`;
-  const stats = view.history?.stats;
+  if (shown.history?.loading) return `<span class="pcs-outcome">Calculando o que aconteceu nas vezes anteriores...</span>`;
+  const stats = shown.history?.stats;
   if (!stats) return "";
   return `<span class="pcs-outcome">${escapeHtml(outcomeText(stats.signals[s.id]?.[s.side]))}</span>`;
 }
@@ -199,16 +272,16 @@ const signalRow = (s) =>
   `<li class="pcs-row${s.available ? "" : " unavailable"}"><span class="pcs-dot ${dotClass(s)}"></span><span>${escapeHtml(s.text)}${outcomeHtml(s)}</span></li>`;
 
 function popHtml() {
-  const title = `<div class="pcs-title">Sinais · ${escapeHtml(pairLabel(view.asset, " / "))}</div>`;
-  if (!view.result) {
-    if (view.error) {
-      return `${title}<p class="pcs-note">Não foi possível calcular os sinais (${escapeHtml(view.error)}).</p>
+  const title = `<div class="pcs-title">Sinais · ${escapeHtml(pairLabel(shown.asset, " / "))}</div>`;
+  if (!shown.result) {
+    if (shown.error) {
+      return `${title}<p class="pcs-note">Não foi possível calcular os sinais (${escapeHtml(shown.error)}).</p>
         <button type="button" class="pc-btn" id="price-chart-signals-retry">Tentar de novo</button>`;
     }
     return `${title}<p class="pcs-note"><span class="mini-spinner"></span> Carregando as velas diárias e semanais...</p>`;
   }
 
-  const { signals, region, generatedAt } = view.result;
+  const { signals, region, generatedAt } = shown.result;
   const group = (name) => signals.filter((s) => s.group === name).map(signalRow).join("");
   const score = region.of
     ? `grupos: fundo ${region.bottom} · topo ${region.top} · de ${region.of} ${region.of === 1 ? "disponível" : "disponíveis"}`
@@ -221,13 +294,19 @@ function popHtml() {
     return `<li class="pcs-family">${f.label}${mark}</li>${rows.map(signalRow).join("")}`;
   }).join("");
   const time = new Date(generatedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  const base = view.history?.stats ? baseText(view.history.stats.base) : "";
+  // no replay, generatedAt é o fim do dia analisado (00:00 UTC do seguinte)
+  const day = new Date(generatedAt - 1).toLocaleDateString("pt-BR", { timeZone: "UTC" });
+  const when =
+    shown === past
+      ? `Como estavam no fim de ${day} (UTC), só com os dados que existiam até ali, inclusive nas "vezes anteriores"`
+      : `Calculado às ${time} com as velas diárias e semanais`;
+  const base = shown.history?.stats ? baseText(shown.history.stats.base) : "";
   // região ativa: o que aconteceu nas vezes anteriores em que o placar chegou nela (no nível em que está agora)
   const name = regionName(region);
-  const past = view.history?.stats?.signals[region.strong ? STRONG_KEY : REGION_KEY]?.[region.side];
+  const regionStats = shown.history?.stats?.signals[region.strong ? STRONG_KEY : REGION_KEY]?.[region.side];
   const regionPast =
-    name && view.history?.stats
-      ? `<p class="pcs-outcome pcs-region-past">${name}: ${escapeHtml(lowerFirst(outcomeText(past)))}</p>`
+    name && shown.history?.stats
+      ? `<p class="pcs-outcome pcs-region-past">${name}: ${escapeHtml(lowerFirst(outcomeText(regionStats)))}</p>`
       : "";
   return `${title}
     <div class="pcs-group">Tendência</div>
@@ -238,9 +317,9 @@ function popHtml() {
     ${base ? `<p class="pcs-note">${escapeHtml(base)} As "vezes anteriores" de cada sinal contam os dias em que ele ativou depois de ficar apagado por mais de 14 dias.</p>` : ""}
     <p class="pcs-note">"Sobrevendido" ou "Sobrecomprado" aparece quando 3 ou mais grupos apontam o mesmo lado
       (fundo ou topo) e no máximo 1 aponta o contrário. "Sobrevendido" vira "Fundo provável" quando o RSI semanal
-      está a favor: sobrevendido ou com divergência de alta. Calculado às ${time} com as velas diárias e semanais,
+      está a favor: sobrevendido ou com divergência de alta. ${when},
       qualquer que seja a vela do gráfico. Não é previsão nem recomendação: mostra só quais sinais estão
-      presentes agora e o que aconteceu no passado desta moeda.</p>`;
+      presentes ${shown === past ? "nessa data" : "agora"} e o que aconteceu no passado desta moeda.</p>`;
 }
 
 function render() {
@@ -248,10 +327,10 @@ function render() {
   const summary = el("price-chart-signals-summary");
   const pop = el("price-chart-signals-pop");
   if (!wrap || !summary || !pop) return;
-  wrap.hidden = !view.asset;
+  wrap.hidden = !shown.asset;
   summary.innerHTML = summaryHtml();
   const scroll = pop.scrollTop; // a janela é redesenhada quando o histórico chega: mantém a rolagem
-  pop.innerHTML = view.asset ? popHtml() : "";
+  pop.innerHTML = shown.asset ? popHtml() : "";
   pop.scrollTop = scroll;
 }
 
@@ -285,7 +364,11 @@ export function initSignalsPanel() {
     if (e.key === "Escape") setOpen(false);
   });
   pop.addEventListener("click", (e) => {
-    if (e.target.closest("#price-chart-signals-retry") && view.asset) loadSignals(view.asset);
+    if (!e.target.closest("#price-chart-signals-retry")) return;
+    if (shown === past) {
+      loadPast();
+      render();
+    } else if (view.asset) loadSignals(view.asset);
   });
   // chave da Coinalyze salva ou removida: o sinal de liquidações muda (o cache dele só guarda respostas boas)
   on(COINALYZE_KEY_CHANGED, () => {

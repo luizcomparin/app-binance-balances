@@ -97,3 +97,22 @@ test("sem trades", () => {
   assert.equal(p.avgBuyPriceUSDT, null);
   assert.equal(p.trackedQty, 0);
 });
+
+test("onStep: a posição depois de cada trade; o último passo é a posição final", () => {
+  const steps = [];
+  const trades = [buy(1, 100), buy(1, 200), sell(1, 300), sell(1, 400), buy(2, 50)];
+  const p = computePosition("X", trades, { ...deps, onStep: (s) => steps.push(s) });
+  assert.deepEqual(steps.map((s) => s.t), trades.map((t) => t.time));
+  assert.deepEqual(steps.map((s) => s.qty), [1, 2, 1, 0, 2]);
+  assert.deepEqual(steps.map((s) => s.avgBuyPriceUSDT), [100, 150, 150, null, 50], "zerada fica sem médio");
+  assert.deepEqual(steps.map((s) => s.avgSellPriceUSDT), [null, null, 300, 350, null], "o ciclo novo recomeça");
+  const last = steps.at(-1);
+  for (const k of ["avgBuyPriceUSDT", "avgSellPriceUSDT", "realizedPnlCycleUSDT"]) assert.equal(last[k], p[k]);
+  assert.equal(last.qty, p.trackedQty);
+  // cada passo é igual à conta feita só com os trades até ali
+  trades.forEach((_, i) => {
+    const until = run(trades.slice(0, i + 1));
+    assert.equal(steps[i].avgBuyPriceUSDT, until.avgBuyPriceUSDT);
+    assert.equal(steps[i].realizedPnlCycleUSDT, until.realizedPnlCycleUSDT);
+  });
+});

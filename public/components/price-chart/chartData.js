@@ -1,5 +1,5 @@
 // Dados do gráfico de preço: velas (OHLC) e suas ordens executadas, com cache curto no cliente.
-import { fetchKlines, fetchExecutedOrders, fetchOpenOrdersForAsset } from "../../api/binance.js";
+import { fetchKlines, fetchExecutedOrders, fetchOpenOrdersForAsset, fetchPositionHistory } from "../../api/binance.js";
 import { state } from "../../core/state.js";
 import { executedTotalOnChart, orderPriceOnChart } from "./chartQuote.js";
 import { createClientCache } from "../../core/clientCache.js";
@@ -66,6 +66,10 @@ export async function loadOpenOrders(asset) {
   return data;
 }
 
+// Posição da moeda depois de cada trade (replay). Erros não ficam em cache
+const positionHistoryCache = createClientCache(CLIENT_CACHE_MS);
+export const loadPositionHistory = (asset) => positionHistoryCache.load(asset, () => fetchPositionHistory(asset));
+
 // Botão Atualizar do topo: descarta o cache do cliente da moeda (velas mais recentes e ordens abertas)
 // e das suas ordens executadas. Páginas antigas de velas ficam, porque não mudam mais.
 // Só a página mais recente de velas de uma moeda + vela (tempo real: faltaram velas, recarrega)
@@ -76,6 +80,7 @@ export function invalidateLatestKlines(asset, interval) {
 export function invalidateAssetCache(asset) {
   klinesCache.deleteWhere((key) => key.startsWith(`${asset}|`) && key.endsWith("|"));
   openOrdersCache.delete(asset);
+  positionHistoryCache.delete(asset);
   myOrdersCache.expire(MY_ORDERS);
 }
 

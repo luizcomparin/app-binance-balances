@@ -2,7 +2,7 @@
 titulo: Referência da API local
 resumo: Todas as rotas HTTP do server, com parâmetros, validação, resposta, erros, serviço responsável e quem consome na página.
 arquivos: [server/routes.js, public/api/binance.js]
-rotas: [GET /settings/api-key, POST /settings/api-key, GET /settings/coinalyze-key, POST /settings/coinalyze-key, POST /cache/clear, GET /raw, GET /balances, GET /positions, GET /avg-buy-prices, GET /orders, GET /orders/:asset, GET /order-history/:asset, GET /trade-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost, GET /market-assets, GET /executed-orders, GET /price-chart/:asset, GET /live, GET /site, GET /site/:page]
+rotas: [GET /settings/api-key, POST /settings/api-key, GET /settings/coinalyze-key, POST /settings/coinalyze-key, POST /cache/clear, GET /raw, GET /balances, GET /positions, GET /avg-buy-prices, GET /orders, GET /orders/:asset, GET /order-history/:asset, GET /trade-history/:asset, GET /position-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost, GET /market-assets, GET /executed-orders, GET /price-chart/:asset, GET /live, GET /site, GET /site/:page]
 eventos: []
 storage: []
 ---
@@ -13,7 +13,7 @@ Todas as rotas estão em `server/routes.js`. Do lado da página, as funções co
 
 **Validação comum de `:asset`:** o middleware `validAsset` (em `routes.js`) faz `String(param).toUpperCase()` + `/^[A-Z0-9]{1,20}$/`, senão responde `400 { error: "Moeda inválida" }`. A moeda normalizada fica em `req.asset`. Vale para todas as rotas com `:asset`.
 
-**Sem chave da Binance:** as rotas que chamam `signedGet` respondem `401 { code: "API_KEY_MISSING" }`. São elas `/raw`, `/balances`, `/positions`, `/avg-buy-prices`, `/orders*`, `/order-history`, `/trade-history` e `/executed-orders`. As rotas de mercado (`/price-chart`, `/liquidation-map`, `/futures-data`, `/fear-greed`, `/mining-cost`) funcionam sem chave.
+**Sem chave da Binance:** as rotas que chamam `signedGet` respondem `401 { code: "API_KEY_MISSING" }`. São elas `/raw`, `/balances`, `/positions`, `/avg-buy-prices`, `/orders*`, `/order-history`, `/trade-history`, `/position-history` e `/executed-orders`. As rotas de mercado (`/price-chart`, `/liquidation-map`, `/futures-data`, `/fear-greed`, `/mining-cost`) funcionam sem chave.
 
 ## Conta exibida (`?account=`)
 
@@ -37,6 +37,7 @@ Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**)
 | `GET /orders/:asset` | idem, filtrado | `fetchOpenOrdersForAsset` | gráfico de preço (`chartData.loadOpenOrders`) | 15 s |
 | `GET /order-history/:asset` | `buildOrderHistory` | `fetchOrderHistory` | `orderHistoryTable.js` | `allOrders` 60 s + trades |
 | `GET /trade-history/:asset` | `buildAssetTrades` | `fetchAssetTrades` | `tradeHistoryTable.js` | 30 s + trades |
+| `GET /position-history/:asset` | `buildPositionHistory` | `fetchPositionHistory` | gráfico de preço, no replay (`chartData.loadPositionHistory`) | 30 s + trades |
 | `GET /liquidation-map/:asset` | `buildLiquidationMap` | `fetchLiquidationMap` | PriceChartPanel (camada mapa) | 5 min (+ `/liquidations` 1h, com chave) |
 | `GET /futures-data/:asset` | `buildFuturesData` | `fetchFuturesData` | PriceChartPanel (painéis), signalsPanel (sinal de funding, `period=1d`) | 2 min |
 | `GET /liquidations/:asset` | `buildLiquidations` | `fetchLiquidations` | PriceChartPanel (painel e camada sobre o gráfico; esta com `interval=1h` também), signalsPanel (sinal de liquidações, `interval=1d`) | 5 min |
@@ -140,6 +141,9 @@ Só cobre as moedas **em carteira**, excluindo stablecoins em USD, BRL e `LD*`. 
 
 ### `GET /trade-history/:asset`
 `{ asset, trades: [{ id, orderId, symbol, baseAsset, quoteAsset, time, side, price, qty, quoteQty, totalUSDT | null, commission, commissionAsset, isMaker }], errors, generatedAt }`, ordenados por `time` desc.
+
+### `GET /position-history/:asset`
+`{ asset, steps: [{ t, qty, avgBuyPriceUSDT | null, avgSellPriceUSDT | null, realizedPnlCycleUSDT }], errors, generatedAt }`: a posição logo depois de cada trade, do mais antigo ao mais novo, com a conta de `/positions`. Vale também para moeda fora da carteira. Estáveis e BRL: `steps: []`.
 
 ### `GET /executed-orders`
 `{ orders: [{ symbol, orderId, baseAsset, quoteAsset, side, qty, quoteQty, totalUSDT | null (sem cotação), fees: {asset: qty}, feeUSDT, fills, time, avgPrice }], errors, generatedAt }`. São os trades agrupados por ordem, **só das moedas em carteira**.

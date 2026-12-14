@@ -304,7 +304,7 @@ function pollAccount(account) {
 		}
 		if (!assets.length && !ordersChanged) return;
 		// históricos DESTA conta guardados no server (allOrders 60 s, trades por moeda 30 s): a página vai pedir de novo
-		clearCacheWhere((key) => key.startsWith(`${account}:allOrders:`) || key.startsWith(`${account}:assetTrades:`));
+		clearCacheWhere((key) => key.startsWith(`${account}:allOrders:`) || key.startsWith(`${account}:assetTrades:`) || key.startsWith(`${account}:positionHistory:`));
 		broadcastTo(account, "account", { balances: assets.length > 0, orders: ordersChanged, assets });
 	})
 		.catch((err) => console.warn(`[live] polling da conta ${account} falhou: ${err.message}`))
