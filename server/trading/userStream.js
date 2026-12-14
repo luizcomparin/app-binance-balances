@@ -5,7 +5,7 @@
 //   - "live" só depois de a Binance confirmar a inscrição (subscriptionId);
 //   - heartbeat (session.status a cada 60 s): sem resposta em 15 s, a conexão é dada como morta e refeita;
 //   - renova a conexão antes das 24 h, e reconecta em serverShutdown / eventStreamTerminated / queda, com espera
-//     crescente (reconnectDelay);
+//     crescente (reconnectDelay). Conexão que falha antes de abrir, ou não abre em 15 s, também conta como queda;
 //   - erro de chave/assinatura/permissão PARA as tentativas (status "error"), em vez de insistir;
 //   - depois de cada (re)inscrição emite { kind: "resync" }: eventos podem ter sido perdidos no intervalo;
 //   - mensagem ilegível ou evento com formato inesperado = { kind: "invalid" } (a página recarrega tudo).
@@ -22,6 +22,7 @@ export function createUserStream({
 	maxClockFailures = 3, // -1021 seguidos mesmo depois de ressincronizar: para com erro (não insiste para sempre)
 	heartbeatMs = 60_000,
 	heartbeatTimeoutMs = 15_000,
+	openTimeoutMs = 15_000, // conexão que não abre nesse tempo: desiste dela e tenta outra
 	lifetimeMs = 23 * 60 * 60 * 1000, // a Binance encerra a conexão com 24 h
 	log = (msg) => console.warn(`[conta ao vivo] ${msg}`),
 }) {
@@ -34,7 +35,7 @@ export function createUserStream({
 	let nextId = 1;
 	let subscribeId = null;
 	let pendingBeat = null; // id do session.status aguardando resposta
-	let timers = { retry: null, life: null, beat: null, beatTimeout: null, subscribeTimeout: null };
+	let timers = { retry: null, life: null, beat: null, beatTimeout: null, subscribeTimeout: null, open: null };
 	let state = { status: "off", error: null };
 
 	function setStatus(status, error = null) {
@@ -49,7 +50,8 @@ export function createUserStream({
 		clearInterval(timers.beat);
 		clearTimeout(timers.beatTimeout);
 		clearTimeout(timers.subscribeTimeout);
-		timers = { retry: null, life: null, beat: null, beatTimeout: null, subscribeTimeout: null };
+		clearTimeout(timers.open);
+		timers = { retry: null, life: null, beat: null, beatTimeout: null, subscribeTimeout: null, open: null };
 	}
 
 	function send(socket, msg) {
@@ -88,8 +90,13 @@ export function createUserStream({
 			return;
 		}
 		ws = socket;
+		timers.open = setTimeout(() => {
+			log(`a conexão não abriu em ${openTimeoutMs / 1000} s: tentando de novo`);
+			drop(socket);
+		}, openTimeoutMs);
 		socket.addEventListener("open", () => {
 			if (ws !== socket) return;
+			clearTimeout(timers.open);
 			let params;
 			try {
 				params = buildSubscribeParams({ apiKey: ctx.apiKey, signer: ctx.signer, timestamp: Math.round(now()) });
@@ -107,7 +114,8 @@ export function createUserStream({
 			}, heartbeatTimeoutMs);
 		});
 		socket.addEventListener("message", (e) => onMessage(socket, e.data));
-		socket.addEventListener("error", () => {}); // o "close" vem em seguida e cuida da reconexão
+		// conexão que falha antes de abrir (recusada, DNS, HTTP 5xx): o WebSocket do Node 22 só dispara "error", sem "close"
+		socket.addEventListener("error", () => drop(socket));
 		socket.addEventListener("close", () => closed(socket));
 	}
 
@@ -204,12 +212,13 @@ export function createUserStream({
 
 	// Fecha e já trata como fechada (o "close" de uma conexão morta pode nunca vir)
 	function drop(socket, { immediate = false } = {}) {
+		if (ws !== socket) return;
+		closed(socket, { immediate }); // antes do close(): ele pode disparar "error" de novo, já ignorado
 		try {
 			socket.close();
 		} catch {
 			// já fechada
 		}
-		closed(socket, { immediate });
 	}
 
 	function closed(socket, { immediate = false } = {}) {

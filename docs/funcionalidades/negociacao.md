@@ -262,6 +262,7 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
 - `trading/userEvents.js` (puro): `buildSubscribeParams` assina a inscrição (payload em ordem alfabética: `apiKey`, `recvWindow`, `timestamp`). `parseUserEvent` lê `executionReport` (no cancelamento, o id da ordem vem de `C`), `outboundAccountPosition`, `balanceUpdate`, `listStatus`, `eventStreamTerminated` e `serverShutdown`; campo faltando ou inválido = erro. `isFatalSubscribeError` identifica os erros de chave, assinatura e permissão.
 - `trading/userStream.js` (`createUserStream`): a conexão.
   - Só fica "live" quando a Binance confirma a inscrição (`subscriptionId`). Sem resposta à inscrição em 15 s, refaz a conexão.
+  - Conexão que falha antes de abrir (o WebSocket do Node 22 só dispara `error` nesse caso, sem `close`) ou que não abre em 15 s conta como queda: tenta de novo, com espera crescente.
   - A inscrição é assinada com a **hora da Binance** (`tradingServerNow`), como as requisições. Em `-1021` (relógio fora da janela), mede de novo a diferença (`resyncTradingTime`) e só **depois** reconecta. Depois de 3 `-1021` seguidos, para, pedindo para acertar o relógio do Windows.
   - *Heartbeat* com `session.status` a cada 60 s: sem resposta em 15 s, ou se a sessão perdeu a inscrição, a conexão é refeita.
   - Renova antes das 24 h. Reconecta em queda, `eventStreamTerminated` e `serverShutdown`, com espera crescente (`reconnectDelay` do `streamClient`).

@@ -338,3 +338,56 @@ test("-1021: a reconexão só sai DEPOIS de a ressincronização do relógio ter
 	t.mock.timers.tick(1000);
 	assert.equal(FakeWS.all.length, 2);
 });
+
+test("reconexão que falha antes de abrir (só error, sem close) não para as tentativas", (t) => {
+	const s = setup(t);
+	s.stream.start();
+	s.subscribe();
+	s.socket().serverClose();
+	s.tick(1000);
+	s.socket().dispatchEvent(new Event("error"));
+	s.socket().dispatchEvent(new Event("error")); // o Node repete o error ao fechar: não agenda duas vezes
+	assert.equal(s.stream.status().status, "reconnecting");
+	s.tick(2000);
+	assert.equal(FakeWS.all.length, 3);
+	s.subscribe();
+	assert.equal(s.stream.status().status, "live");
+	assert.deepEqual(s.events, [{ kind: "resync" }, { kind: "resync" }]); // o que se perdeu no intervalo é relido
+});
+
+test("error seguido de close conta como uma queda só", (t) => {
+	const s = setup(t);
+	s.stream.start();
+	s.subscribe();
+	s.socket().dispatchEvent(new Event("error"));
+	FakeWS.all[0].serverClose();
+	s.tick(1000);
+	assert.equal(FakeWS.all.length, 2);
+	s.tick(2000);
+	assert.equal(FakeWS.all.length, 2);
+});
+
+test("conexão que não abre no prazo é abandonada; a que abre não é derrubada por ele", (t) => {
+	const s = setup(t);
+	s.stream.start();
+	s.tick(15_000);
+	assert.equal(FakeWS.all[0].closed, true);
+	s.tick(1000);
+	assert.equal(FakeWS.all.length, 2);
+	FakeWS.all[0].open(); // atrasada: nada é enviado por ela
+	assert.equal(FakeWS.all[0].sent.length, 0);
+	s.subscribe();
+	s.tick(20_000);
+	assert.equal(FakeWS.all.length, 2);
+	assert.equal(s.stream.status().status, "live");
+});
+
+test("desligar o modo com a conexão abrindo ou falhando: fica 'off' e não tenta de novo", (t) => {
+	const s = setup(t);
+	s.stream.start();
+	s.stream.stop();
+	s.socket().dispatchEvent(new Event("error"));
+	s.tick(60_000);
+	assert.equal(FakeWS.all.length, 1);
+	assert.equal(s.stream.status().status, "off");
+});
