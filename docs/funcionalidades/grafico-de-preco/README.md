@@ -41,7 +41,8 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 | `chart/overlays.js`, `chart/legend.js`, `chart/tooltip.js` | Linhas de preço, marcadores, legenda, tooltip | [sobreposicoes-e-legenda](sobreposicoes-e-legenda.md) |
 | `indicatorControls.js`, `chart/movingAverage.js`, `chart/bollinger.js` | Indicadores | [indicadores](indicadores.md) |
 | `chart/drawings.js`, `chart/fibonacci.js`, `chart/drawingStyles.js`, `drawingSettings.js`, `drawingStyleLibrary.js`, `chart/undoHistory.js`, `chart/drawingToolbar.js`, `chart/measureTool.js` | Desenhos (com copiar/colar, desfazer/refazer, configurações e estilos salvos) e régua | [desenhos-e-regua](desenhos-e-regua.md) |
-| `chart/pricePick.js` | Escolha do preço da boleta com um clique no gráfico | [negociacao](../negociacao.md) |
+| `chart/pricePick.js` | Escolha, com um clique no gráfico, do preço da boleta ou da vela em que o replay começa | [negociacao](../negociacao.md), [replay](replay.md) |
+| `replay.js`, `replayBar.js` | Replay: corte das velas e das séries na data, busca das páginas, menu, barra e atalhos | [replay](replay.md) |
 | `buySimulator.js` | Simulador de compra e médios projetados | [simulador-e-projecoes](simulador-e-projecoes.md) |
 | `volatility.js` | Faixa estatística | [faixa-estatistica](faixa-estatistica.md) |
 | `maProjection.js` | Projetor de médias: caminho suposto do preço, médias projetadas, encontro e curva de encontro (o formulário da engrenagem fica em `paneSettings.js`) | [projetor-de-medias](projetor-de-medias.md) |
@@ -79,6 +80,7 @@ Fica em `PriceChartPanel.js`, no nível do módulo.
 | `fng` | `{ data, at }` ou `{ loading: true, data }` do Fear & Greed Index: um só para todas as moedas e velas |
 | `showMining`, `mining` | Camada do custo de mineração (só BTC): ligada? e `{ data, at }` ou `{ loading: true, data }`, um só para todas as velas |
 | `showMaProj`, `maProj` | Projetor de médias: ligado? (persistido) e o cache da última projeção `{ key, points, result, chart }` |
+| `replay` | `null` ou o estado do [replay](replay.md). Com ele ligado, `points` é só o trecho já revelado |
 
 ## Ciclo de vida
 
@@ -125,7 +127,7 @@ O **Saldo** (primeiro bloco, logo depois do par) é a quantidade da carteira (`s
 
 1. Em `PriceChartPanel.html`, adicione um `<label class="price-chart-sim-toggle pc-chip" id="price-chart-x-label"><input type="checkbox" id="price-chart-x">…` dentro de `#price-chart-layers`, no grupo certo: abaixo do título "No gráfico" (desenha sobre o gráfico principal) ou "Painéis abaixo do gráfico" (cria painel separado). A lista desliza para a esquerda quando não cabe na largura da janela e ganha rolagem própria quando não cabe na altura (`keepPopInWindow` em `popPlacement.js`, também usado pelo menu de layouts). Se a camada tiver texto, crie também uma caixa `<div class="price-chart-stats" id="price-chart-x-box" data-title="…" hidden>`.
 2. Em `PriceChartPanel.js`, adicione a constante `X_STORAGE_KEY`, `view.showX = readStored(...) === "1"` e `view.x`. Ligue o checkbox em `initPriceChartPanel()`. Em `openPriceChart()` e em `refreshLayers()` (Atualizar do topo), zere e recarregue. Crie `loadX(asset)` com proteção de corrida (`if (view.asset !== asset) return`) e `renderX()` para a caixa.
-3. Em `render()`, passe o dado novo para `chart.update`.
+3. Em `render()`, passe o dado novo para `chart.update`. Em `replayOptions()`, decida se a camada some no [replay](replay.md) ou é cortada na data (senão ela mostra o futuro).
 4. Em `chart/createChart.js` `update()`, desenhe usando uma linha de preço (`overlays.drawPriceLines`), um primitive anexado à série (padrão de `LiquidationOverlay`/`BandFill`) ou um painel (`futuresPanes`). Lembre de limpar em `clear()`.
 5. Se a camada usar dado novo do server, siga o [checklist de rota](../../arquitetura/convencoes.md#nova-rota).
 6. Docs: um subdoc novo aqui, a linha na tabela acima, a chave em [armazenamento-local](../../referencia/armazenamento-local.md) e a linha no `AGENTS.md`.

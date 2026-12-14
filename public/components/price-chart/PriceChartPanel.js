@@ -8,7 +8,7 @@ import { parsePosition, POSITION_STORAGE_KEY, positionPrices, positionWindow, sa
 import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, CHART_ASSET_CHANGED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, TAB_CHANGED } from "../../core/events.js";
+import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, CHART_ASSET_CHANGED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, REPLAY_CHANGED, TAB_CHANGED } from "../../core/events.js";
 import { isLiveEnabled, setLiveChart } from "../../core/live.js";
 import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
@@ -16,7 +16,7 @@ import { addLiveLiquidations, liveOnlyLiquidations, rememberLiquidations, withLi
 import { isTabActive, showTab } from "../tabs/Tabs.js";
 import { getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
-import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimContext, updateSimAvailability } from "./buySimulator.js";
+import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimBlocked, setSimContext, updateSimAvailability } from "./buySimulator.js";
 import { keepPopInWindow } from "./popPlacement.js";
 import { initAssetPicker } from "./assetPicker.js";
 import { initWatchlist } from "./watchlist.js";
@@ -39,7 +39,22 @@ import {
   mountPaneSettings,
   refreshMaProjectionFocus,
 } from "./paneSettings.js";
-import { formatAxisPrice, priceFormatFor } from "./chart/axis.js";
+import { formatAxisPrice, formatChartTime, INTRADAY, priceFormatFor, toChartTime } from "./chart/axis.js";
+import {
+  closeOf,
+  cutData,
+  cutFutures,
+  loadReplayAhead,
+  loadReplayCandles,
+  parseReplayDate,
+  randomReplayTime,
+  REPLAY_AHEAD_MIN,
+  REPLAY_DEFAULT_SPEED,
+  REPLAY_MIN_CANDLES,
+  replayCutoff,
+  visibleCount,
+} from "./replay.js";
+import { initReplayBar } from "./replayBar.js";
 import { durationText, FLAT_MAX_BARS, futureTimes, projectMovingAverages } from "./maProjection.js";
 import { FNG_CACHE_MS, loadFearGreed as loadFearGreedData } from "./fearGreedData.js";
 import { fetchFuturesData, fetchLiquidationMap, fetchLiquidations, fetchMiningCost } from "../../api/binance.js";
@@ -186,6 +201,9 @@ const view = {
   maProj: null, // { key, version, result, chart }
   // muda só quando as velas são carregadas (moeda, vela, Atualizar, histórico antigo), não a cada vela do tempo real
   pointsVersion: 0,
+  // replay (seção "replay"): null ou { cursor, all, reachedEnd, loadingAhead, playing, restore, paused }; `points` é o
+  // trecho de `all` já revelado
+  replay: null,
 };
 
 function clampStatsDays(n) {
@@ -228,7 +246,7 @@ function readStartPosition() {
 
 // grava a posição do gráfico, se a pessoa o moveu (force: grava de qualquer jeito)
 function savePosition(force = false) {
-  if (view.loading || !view.shownPosition || !isOpen()) return;
+  if (view.loading || view.replay || !view.shownPosition || !isOpen()) return; // a posição no replay não é guardada
   const place = chart.getPosition();
   if (!place || (!force && samePlace(place, view.shownPosition))) return;
   view.shownPosition = place;
@@ -258,6 +276,7 @@ function trackPosition(container) {
 
 // salva período e vela juntos (os dois definem o que a aba mostra ao abrir de novo)
 function saveTimeframe() {
+  if (view.replay) return; // ao sair do replay, o gráfico volta ao período e à vela de antes
   writeStored(RANGE_STORAGE_KEY, view.range);
   writeStored(INTERVAL_STORAGE_KEY, view.interval);
 }
@@ -398,7 +417,7 @@ function customRangeLabel(range) {
 function chartSummary() {
   if (!view.asset) return "";
   const range = RANGE_LABELS[view.range] || customRangeLabel(view.range);
-  return [pairLabel(view.asset), INTERVAL_LABELS[view.interval] || view.interval, range].filter(Boolean).join(" · ");
+  return [view.replay && "Replay", pairLabel(view.asset), INTERVAL_LABELS[view.interval] || view.interval, range].filter(Boolean).join(" · ");
 }
 
 // a aba do gráfico está na tela? (fora dela, o que mudar é redesenhado ao voltar)
@@ -444,6 +463,7 @@ function render(extra = {}) {
     fearGreed: fearGreedForChart(),
     miningCost: miningCostForChart(),
     maProjection: view.showMaProj ? maProjection()?.chart ?? null : null,
+    ...(view.replay ? replayOptions() : null),
     ...extra,
   });
   renderMaProj();
@@ -832,11 +852,18 @@ function showBubblesMin() {
 // posiciona pela vela do gráfico
 function liquidationBubblesForChart() {
   if (!view.showLiqBubbles || !view.points) return null;
-  const data = liqRealData();
+  let data = liqRealData();
   if (!data || data === PANE_LOADING) return null;
   if (view.liqHourly?.asset !== view.asset) loadLiqHourly(view.asset);
+  let hourly = view.liqHourly?.data || null;
+  if (view.replay) {
+    const cutoff = replayCutoff(view.points, view.interval);
+    data = cutData(data, cutoff);
+    hourly = cutData(hourly, cutoff);
+    if (!data) return null;
+  }
   return {
-    events: liquidationEvents(view.points, data.rows, view.liqHourly?.data || null, view.liqBubblesSource),
+    events: liquidationEvents(view.points, data.rows, hourly, view.liqBubblesSource),
     style: view.liqBubblesStyle,
     minUsd: view.liqBubblesMin,
     pct: view.liqBubblesPct,
@@ -1221,8 +1248,10 @@ async function loadOlder() {
     if (older.length < KLINES_PAGE) view.reachedStart = true;
     if (!older.length) return;
     view.points = [...older, ...view.points];
+    if (view.replay) view.replay.all = [...older, ...view.replay.all];
     view.pointsVersion++;
     render({ prepended: older.length });
+    renderReplayBar();
   } catch {
     // falhou: tenta de novo no próximo arrasto
   } finally {
@@ -1393,7 +1422,8 @@ export function initPriceChartPanel() {
     getCurrent: () => view.asset,
     onSelect: openPriceChart,
     // a moeda aberta mostra na lista o mesmo preço da última vela do gráfico
-    getLivePrice: (asset) => (asset === view.asset ? (view.points?.at(-1)?.close ?? null) : null),
+    // (no replay a última vela é do passado: vale a cotação da lista)
+    getLivePrice: (asset) => (asset === view.asset && !view.replay ? (view.points?.at(-1)?.close ?? null) : null),
   });
   on(BALANCES_UPDATED, () => {
     watchlist.refresh();
@@ -1427,13 +1457,20 @@ export function initPriceChartPanel() {
             ensureWarmup();
           }),
         // "Preço médio das ordens": as ordens executadas da moeda, e escolher a ferramenta liga as bolinhas delas
-        getMyOrders: () => executedOrdersOnChart(view.asset),
+        getMyOrders: () => {
+          const orders = executedOrdersOnChart(view.asset);
+          if (!view.replay) return orders;
+          const cutoff = replayCutoff(view.points, view.interval);
+          return orders.filter((o) => o.time < cutoff);
+        },
         onDrawingTool: (tool) => {
           if (tool === "orderavg") showMyOrdersLayer();
         },
       }
     );
   }
+
+  initReplay();
 
   // painéis de volume, CVD/Delta, RSI e MACD (configurações pela engrenagem no título de cada um)
   for (const [id, flag, storage] of [
@@ -1744,6 +1781,7 @@ export function initPriceChartPanel() {
     if (tab !== PANEL_TAB) {
       picker?.close();
       cancelChartPricePick();
+      pauseReplay();
       return;
     }
     if (!view.asset) {
@@ -1763,7 +1801,7 @@ export function initPriceChartPanel() {
   if (chart) trackPosition(container);
   initChartTemplates({
     // período mudado pela rolagem: só é gravado ao salvar um layout
-    hasUnsavedRange: () => view.range !== readStoredRange(),
+    hasUnsavedRange: () => !view.replay && view.range !== readStoredRange(),
     beforeSave() {
       saveTimeframe();
       savePosition();
@@ -1798,6 +1836,7 @@ export const getChartAsset = () => view.asset || null;
  */
 export function pickChartPrice(onEnd, visibleBottom = window.innerHeight) {
   showTab(PANEL_TAB);
+  if (view.replay) return false; // preço do passado nunca vai para uma ordem
   if (!view.points || !chart?.pickPrice(onEnd)) return false;
   const wrap = document.getElementById("price-chart-canvas-wrap");
   const r = wrap.getBoundingClientRect();
@@ -1815,7 +1854,11 @@ export function pickChartPrice(onEnd, visibleBottom = window.innerHeight) {
 export const cancelChartPricePick = () => chart?.cancelPickPrice();
 
 /** Linhas de prévia da ordem da boleta: [{ kind, price (na cotação do gráfico), title }] ([] = tira) */
-export const setChartOrderPreview = (preview) => chart?.setOrderPreview(preview);
+export function setChartOrderPreview(preview) {
+  orderPreview = preview;
+  if (!view.replay) chart?.setOrderPreview(preview);
+}
+let orderPreview = []; // a última pedida: volta ao gráfico quando o replay termina
 
 export function openPriceChart(asset) {
   asset = chartAssetOf(asset); // BRL abre no USDT/BRL
@@ -1857,6 +1900,359 @@ export function openPriceChart(asset) {
 }
 
 // ---------------------------------------------------------------------------
+// replay: o gráfico volta a uma data e as velas seguintes entram uma a uma (regras em replay.js, botões em replayBar.js)
+// ---------------------------------------------------------------------------
+
+// Na reprodução, cada vela entra pelo caminho rápido (chart.tick); painéis e sobreposições, no máximo a cada REPLAY_RENDER_MS
+const REPLAY_RENDER_MS = 400;
+let replayBar = null;
+let replaySpeed = REPLAY_DEFAULT_SPEED;
+let replayBusy = false; // pausando ou religando o Ao vivo e a negociação
+let replayStartId = 0; // pedido de data mais recente: um novo, ou o Sair, descarta o anterior
+let replayTimer = null;
+let replayRenderTimer = null;
+let lastReplayRender = 0;
+// pausa e retoma o "Ao vivo" e a negociação: vem do Topbar, dono dessa regra (setReplayGuard)
+let replayGuard = { suspend: async () => null, resume: async () => {} };
+
+/** guard = { suspend(): Promise<estado anterior>, resume(estado) }; suspend que lança impede o replay de começar */
+export function setReplayGuard(guard) {
+  replayGuard = guard;
+}
+
+function initReplay() {
+  if (!chart) {
+    document.getElementById("price-chart-replay-wrap").hidden = true; // sem a biblioteca do gráfico
+    return;
+  }
+  replayBar = initReplayBar({
+    onPick() {
+      pauseReplay();
+      replayBar.message("");
+      chart.pickCandle((time) => time !== null && startReplay(closeOf({ time }, view.interval)));
+    },
+    onDate(text) {
+      const cursor = parseReplayDate(text);
+      if (cursor === null) return replayBar.message("Data inválida.");
+      startReplay(cursor);
+    },
+    onRandom: startRandomReplay,
+    onStep(direction) {
+      pauseReplay();
+      stepReplay(direction);
+    },
+    onTogglePlay: () => (view.replay?.playing ? pauseReplay() : playReplay()),
+    onSpeed(speed) {
+      replaySpeed = speed;
+      if (view.replay?.playing) playReplay();
+    },
+    onExit: () => exitReplay(),
+    isActive: () => !!view.replay && isOpen(),
+    isChartBusy: () => chart.isBusy(),
+  });
+}
+
+// O que muda em chart.update no replay: some o que usa a posição ou o preço de hoje, e as séries param no corte
+function replayOptions() {
+  const cutoff = replayCutoff(view.points, view.interval);
+  const until = (data, cut) => (data === PANE_LOADING ? data : cut(data, cutoff));
+  return {
+    replay: true,
+    avg: null,
+    avgSell: null,
+    breakeven: null,
+    openOrders: null,
+    projectedAvg: null,
+    projectedSellAvg: null,
+    statBand: null,
+    fixedAvg: null,
+    dcaAvg: null,
+    liquidation: null,
+    orders: view.showMyOrders ? ordersOnChart(view.points, view.asset, cutoff) : { buys: [], sells: [], totals: [] },
+    futures: until(futuresForChart(), cutFutures),
+    liquidations: until(liquidationsForChart(), cutData),
+    fearGreed: until(fearGreedForChart(), cutData),
+    miningCost: until(miningCostForChart(), cutData),
+  };
+}
+
+const replayPage = (asset, interval) => async (before) => (await getKlines(asset, interval, before)).points || [];
+
+// Velas em volta do cursor, para a moeda e a vela atuais. win.fromMs = começo do que vai aparecer
+function fetchReplay(cursor, win) {
+  return loadReplayCandles({
+    fetchPage: replayPage(view.asset, view.interval),
+    interval: view.interval,
+    cursor,
+    fromMs: win.fromMs,
+    warmup: maxMaPeriod(),
+    maxBefore: MAX_CANDLES,
+  });
+}
+
+// janela do período escolhido terminando no cursor (toMs null = encostada na última vela)
+function replayWindow(cursor) {
+  const days = rangeDays(view.range);
+  return { ...clampWindow({ fromMs: days === Infinity ? 0 : cursor - days * DAY, toMs: cursor }, view.interval), toMs: null };
+}
+
+async function startRandomReplay() {
+  if (replayBusy || !view.asset) return;
+  pauseReplay();
+  replayBar.message("");
+  const asset = view.asset;
+  const startId = ++replayStartId;
+  try {
+    // as velas mensais cabem todas numa página: a primeira diz quando a moeda foi listada
+    const firstMs = (await getKlines(asset, "1M")).points?.[0]?.time;
+    if (view.asset !== asset || startId !== replayStartId) return;
+    const cursor = firstMs && randomReplayTime({ firstMs, now: Date.now(), interval: view.interval });
+    if (!cursor) throw new Error(`${pairLabel(asset)} ainda não tem histórico suficiente.`);
+    await startReplay(cursor);
+  } catch (e) {
+    replayBar.message(`Não foi possível sortear uma data: ${e.message}`);
+  }
+}
+
+// Começa o replay em `cursor` ou, com ele já ligado, pula para essa data
+async function startReplay(cursor) {
+  if (replayBusy || !view.asset || !chart) return;
+  pauseReplay();
+  replayBar.message("");
+  if (cursor > Date.now()) return replayBar.message("Escolha uma data no passado (a vela precisa já ter fechado).");
+  const startId = ++replayStartId;
+  const { asset, interval } = view;
+  try {
+    // confere antes de mudar qualquer coisa (as páginas ficam no cache para a carga logo abaixo)
+    replayBar.message("Buscando as velas dessa data...");
+    const { points, reachedEnd } = await fetchReplay(cursor, replayWindow(cursor));
+    if (startId !== replayStartId) return;
+    if (view.asset !== asset || view.interval !== interval) return startReplay(cursor); // trocou no meio: confere de novo
+    replayBar.message("");
+    const n = visibleCount(points, cursor, interval);
+    if (n < REPLAY_MIN_CANDLES) throw new Error(`${pairLabel(asset)} ainda não tinha histórico nessa data.`);
+    if (n === points.length && reachedEnd) throw new Error("não há velas fechadas depois dessa data.");
+
+    if (!view.replay) {
+      replayBusy = true;
+      replayBar.setBusy(true);
+      savePosition();
+      const place = view.loading ? null : chart.getPosition();
+      const restore = { interval, range: view.range, position: place && { asset, interval, range: view.range, ...place } };
+      const paused = await replayGuard.suspend();
+      view.replay = { cursor, all: [], reachedEnd: false, loadingAhead: false, playing: false, restore, paused };
+      setSimBlocked(true);
+      chart.setOrderPreview([]);
+      emit(REPLAY_CHANGED, true);
+      replayBusy = false;
+      replayBar.setBusy(false);
+    }
+    view.replay.cursor = cursor;
+    view.points = null;
+    chart.clear(); // escala de preço automática: a faixa de outra época deixaria as velas fora da tela
+    await loadReplay();
+    watchlist?.refresh();
+  } catch (e) {
+    if (startId !== replayStartId) return;
+    replayBusy = false;
+    replayBar.setBusy(false);
+    replayBar.message(`Não foi possível começar o replay: ${e.message}`);
+  }
+}
+
+// Carrega o replay na moeda, vela e período atuais, na mesma data (o loadChart do replay)
+async function loadReplay({ keepWindow = false } = {}) {
+  pauseReplay();
+  const r = view.replay;
+  const requestId = ++view.requestId;
+  view.loading = true;
+  view.loadingOlder = false;
+  view.reachedStart = false;
+  const wrap = document.getElementById("price-chart-canvas-wrap");
+  const error = document.getElementById("price-chart-error");
+  wrap?.classList.add("is-loading");
+  wrap?.classList.remove("is-loading-older");
+  if (error) error.hidden = true;
+  highlightInterval();
+  renderReplayBar();
+
+  const shown = keepWindow ? chart.getVisibleWindow() : null;
+  let win = replayWindow(r.cursor);
+  if (shown) {
+    win = { ...clampWindow({ ...shown, toMs: shown.toMs ?? r.cursor }, view.interval), toMs: shown.toMs };
+    if (win.fromMs > shown.fromMs) {
+      view.range = rangeForSpan(((shown.toMs ?? r.cursor) - win.fromMs) / DAY, view.range);
+      highlightRange();
+    }
+  }
+  try {
+    const { points: all, reachedStart, reachedEnd } = await fetchReplay(r.cursor, win);
+    if (requestId !== view.requestId) return; // trocou de moeda/período/vela, ou saiu do replay
+    const n = visibleCount(all, r.cursor, view.interval);
+    if (n < REPLAY_MIN_CANDLES) {
+      exitReplay(`${pairLabel(view.asset)} não tem velas suficientes (${INTERVAL_LABELS[view.interval]}) até a data do replay: ele foi encerrado.`);
+      return;
+    }
+    Object.assign(r, { all, reachedEnd, loadingAhead: false });
+    view.points = all.slice(0, n);
+    view.pointsVersion++;
+    view.reachedStart = reachedStart;
+    render({ window: win.fromMs <= 0 ? null : win });
+    if (win.toMs === null) {
+      // folga à direita: é onde as próximas velas entram
+      const bars = Math.max(10, view.points.filter((p) => p.time >= win.fromMs).length);
+      chart.setPosition({ bars: bars * 1.12, right: bars * 0.12, endMs: null }, null);
+    }
+    renderInfo();
+  } catch (e) {
+    if (requestId !== view.requestId) return;
+    view.points = null;
+    chart.clear();
+    if (error) {
+      error.hidden = false;
+      error.textContent = `Não foi possível carregar o replay: ${e.message}`;
+    }
+  } finally {
+    if (requestId === view.requestId) {
+      view.loading = false;
+      wrap?.classList.remove("is-loading");
+      renderReplayBar();
+    }
+  }
+}
+
+// Anda uma vela para a frente ou para trás
+function stepReplay(direction) {
+  const r = view.replay;
+  if (!r || view.loading || !view.points) return;
+  const n = view.points.length + direction;
+  if (direction > 0 && r.all.length - n < REPLAY_AHEAD_MIN) loadMoreReplay();
+  if (n > r.all.length) {
+    if (r.reachedEnd) pauseReplay();
+    return; // as próximas estão a caminho: o play tenta de novo na batida seguinte
+  }
+  if (n < REPLAY_MIN_CANDLES) return;
+  view.points = r.all.slice(0, n);
+  r.cursor = closeOf(view.points.at(-1), view.interval);
+  if (isOpen()) {
+    if (r.playing && chart.tick(view.points)) scheduleReplayRender();
+    else renderReplay();
+  }
+  if (n === r.all.length && r.reachedEnd) pauseReplay();
+  renderReplayBar();
+}
+
+function renderReplay() {
+  clearTimeout(replayRenderTimer);
+  replayRenderTimer = null;
+  if (!view.replay || !view.points || view.loading || !isOpen()) return;
+  view.pointsVersion++; // o projetor de médias parte da vela nova
+  render();
+  renderInfo();
+  lastReplayRender = Date.now(); // depois de desenhar: com muitos painéis, o intervalo é de folga, não de trabalho
+}
+
+function scheduleReplayRender() {
+  if (replayRenderTimer) return;
+  replayRenderTimer = setTimeout(renderReplay, Math.max(0, lastReplayRender + REPLAY_RENDER_MS - Date.now()));
+}
+
+// Página seguinte de velas, antes de as carregadas acabarem
+async function loadMoreReplay() {
+  const r = view.replay;
+  if (r.loadingAhead || r.reachedEnd) return;
+  r.loadingAhead = true;
+  const { requestId, asset, interval } = view;
+  try {
+    const { points, reachedEnd } = await loadReplayAhead({ fetchPage: replayPage(asset, interval), interval, last: r.all.at(-1) });
+    if (requestId !== view.requestId) return;
+    r.all = [...r.all, ...points];
+    r.reachedEnd = reachedEnd;
+    replayBar.message("");
+  } catch (e) {
+    if (requestId !== view.requestId) return;
+    // com velas ainda guardadas, a próxima vela tenta de novo em silêncio; sem elas, para e avisa
+    if (view.points?.length >= r.all.length) {
+      pauseReplay();
+      replayBar.message(`Não foi possível buscar as próximas velas: ${e.message}`);
+    }
+  } finally {
+    if (requestId === view.requestId) {
+      r.loadingAhead = false;
+      renderReplayBar();
+    }
+  }
+}
+
+function playReplay() {
+  const r = view.replay;
+  if (!r || view.loading || !view.points || replayAtEnd()) return;
+  clearInterval(replayTimer);
+  r.playing = true;
+  replayTimer = setInterval(() => stepReplay(1), 1000 / replaySpeed);
+  renderReplayBar();
+}
+
+function pauseReplay() {
+  clearInterval(replayTimer);
+  replayTimer = null;
+  if (!view.replay?.playing) return;
+  view.replay.playing = false;
+  renderReplay(); // o que a reprodução deixou para depois (painéis)
+  renderReplayBar();
+}
+
+const replayAtEnd = () => !!view.replay?.reachedEnd && view.points?.length >= view.replay.all.length;
+
+function renderReplayBar() {
+  const r = view.replay;
+  const last = view.points?.at(-1);
+  replayBar?.update(
+    r && {
+      date: last ? formatChartTime(toChartTime(last.time, view.interval), INTRADAY.has(view.interval)) : "Carregando...",
+      playing: r.playing,
+      ready: !view.loading && !!last,
+      atStart: view.points?.length <= REPLAY_MIN_CANDLES,
+      atEnd: replayAtEnd(),
+    }
+  );
+}
+
+// Volta ao gráfico de agora, na vela, no período e na posição de antes, e religa o que o replay pausou.
+// message: o app encerrou o replay sozinho, por este motivo
+async function exitReplay(message = "") {
+  const r = view.replay;
+  if (!r || replayBusy) return;
+  replayStartId++; // uma data ainda sendo buscada não recomeça o replay
+  pauseReplay();
+  clearTimeout(replayRenderTimer);
+  replayRenderTimer = null;
+  chart.cancelPickPrice();
+  view.replay = null;
+  view.interval = r.restore.interval;
+  view.range = r.restore.range;
+  view.points = null;
+  chart.clear();
+  setSimBlocked(false);
+  chart.setOrderPreview(orderPreview);
+  highlightRange();
+  renderReplayBar();
+  replayBar.message(message);
+  emit(REPLAY_CHANGED, false);
+  loadChart({ position: r.restore.position });
+  replayBusy = true;
+  replayBar.setBusy(true);
+  try {
+    await replayGuard.resume(r.paused);
+  } catch (e) {
+    alert(`O replay terminou, mas não foi possível religar a Negociação, que continua desligada: ${e.message}`);
+  } finally {
+    replayBusy = false;
+    replayBar.setBusy(false);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // tempo real: vela em andamento (core/live.js → CANDLE_UPDATED)
 // ---------------------------------------------------------------------------
 
@@ -1872,7 +2268,7 @@ let lastResyncAt = 0;
 const RESYNC_MIN_GAP_MS = 30 * 1000;
 
 function onLiveCandle({ asset, interval, point }) {
-  if (asset !== view.asset || interval !== view.interval || view.loading || !view.points?.length) return;
+  if (view.replay || asset !== view.asset || interval !== view.interval || view.loading || !view.points?.length) return;
   const merged = mergeLivePoint(view.points, point, INTERVAL_MS[interval]);
   if (merged === "gap") {
     if (isOpen()) resyncLatest(); // com a aba escondida, a próxima vela depois de voltar pede a recarga
@@ -1983,7 +2379,8 @@ export function refreshPriceChart() {
     loadSignals(asset, { fresh: true }),
     ...refreshLayers(asset),
   ];
-  if (isOpen()) {
+  // no replay as velas não mudam: o Atualizar busca só as ordens e as camadas
+  if (isOpen() && !view.replay) {
     savePosition();
     const place = view.loading ? null : chart?.getPosition();
     tasks.push(loadChart(place ? { position: { asset, interval: view.interval, ...place } } : { keepWindow: true }));
@@ -2137,6 +2534,11 @@ function renderInfo() {
   if (!info || !view.points?.length) return;
 
   const lastPrice = view.points.at(-1).close;
+  if (view.replay) {
+    // saldo, preço médio e P&L são os de hoje: não entram no replay
+    info.innerHTML = `<div class="pc-stat"><span class="pc-label">Preço no replay</span><span class="pc-stat-value">${formatPrice(lastPrice)} <small>${quoteOf(view.asset)}</small></span></div>`;
+    return;
+  }
   const avg = state.positions?.[view.asset]?.avgBuyPriceUSDT ?? null;
   // valores de 1 ou mais com 2 casas (78.086,17); abaixo de 1, dígitos significativos
   const big = (v) => (v >= 1 ? v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : formatPrice(v));
@@ -2242,6 +2644,7 @@ function renderInfo() {
  * position → volta para essa posição do gráfico (Atualizar; na primeira carga, a de antes do F5).
  */
 async function loadChart({ keepWindow = false, position = null } = {}) {
+  if (view.replay) return loadReplay({ keepWindow });
   setLiveChart(view.asset, view.interval); // o tempo real passa a mandar a vela deste par + vela
   const firstLoad = !view.requestId;
   if (firstLoad) position = view.startPosition;

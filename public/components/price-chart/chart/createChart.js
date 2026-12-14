@@ -212,7 +212,7 @@ export function createPriceChart(els, handlers = {}) {
     const last = s.points?.at(-1);
     const height = last && s.series ? chart.paneSize(0)?.height : 0;
     const y = height ? s.series.priceToCoordinate(last.close) : null;
-    const closeMs = last ? candleCloseMs(Date.now(), s.interval) : null;
+    const closeMs = last && !s.opts?.replay ? candleCloseMs(Date.now(), s.interval) : null; // no replay a última vela já fechou
     // etiqueta do ponteiro (~20 px, centrada no mouse) sobre o contador (y+10 a y+24): esconde o contador,
     // que é HTML e ficaria por cima do canvas da biblioteca
     const underCrosshair = crosshairY !== null && y !== null && crosshairY > y && crosshairY < y + 34;
@@ -850,6 +850,16 @@ export function createPriceChart(els, handlers = {}) {
       return pricePick.start(onEnd);
     },
     cancelPickPrice: () => pricePick.cancel(),
+
+    /** próximo clique no gráfico devolve a vela (início do replay): onEnd(abertura em ms | null se cancelado) */
+    pickCandle(onEnd) {
+      drawings.setTool(null);
+      measure.clear();
+      return pricePick.start(onEnd, "candle");
+    },
+
+    /** há algo no gráfico que o Esc cancela: escolha, ferramenta, desenho selecionado ou régua */
+    isBusy: () => pricePick.active() || drawings.isActive() || measure.active() || drawingSettings.isOpen(),
 
     /** linhas de prévia da ordem da boleta: [{ kind, price, title }] ([] = tira) */
     setOrderPreview(preview) {

@@ -34,6 +34,8 @@ export const TRADING_STREAM_CHANGED = "trading:stream-changed";
 // Negociação: evento da conta de negociação (detail = evento lido no server: { kind: "execution" | "balances" |
 // "balanceUpdate" | "listStatus" | "resync" | "invalid", ... }) — só dispara releituras
 export const TRADING_ACCOUNT_EVENT = "trading:account-event";
+// Replay do gráfico de preço começou ou terminou (detail = true | false) — o topo trava Ao vivo e Negociação
+export const REPLAY_CHANGED = "replay:changed";
 // Moeda aberta no gráfico de preço mudou (detail = "BTC") — a boleta acompanha
 export const CHART_ASSET_CHANGED = "chart:asset-changed";
 

@@ -21,8 +21,14 @@ export function setSimContext({ asset, lastPrice }) {
   context.lastPrice = lastPrice;
 }
 
+let blocked = false;
+/** Replay do gráfico: o simulador parte da posição e do preço de hoje, então fica suspenso (a escolha continua) */
+export function setSimBlocked(on) {
+  blocked = on;
+}
+
 export function isSimEnabled() {
-  return sim.enabled;
+  return sim.enabled && !blocked;
 }
 
 /**

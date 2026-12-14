@@ -3,7 +3,7 @@ titulo: Eventos e estado compartilhado do front
 resumo: Campos de core/state.js e eventos de core/events.js, com quem escreve, quem emite e quem escuta.
 arquivos: [public/core/state.js, public/core/events.js]
 rotas: []
-eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, WATCH_QUOTES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED]
+eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, WATCH_QUOTES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED, REPLAY_CHANGED]
 storage: []
 ---
 
@@ -55,6 +55,7 @@ Os componentes também guardam estado **próprio**, que não fica em `state`:
 | `TRADING_MODE_CHANGED` | `trading:mode-changed` | `{ env, configured, keyType, keyHint, enabled, error }` | `core/trading.js` (boot, ligar/desligar, 403 de sessão) | Topbar (interruptor), OrderTicket (mostra/esconde e carrega a boleta) |
 | `TRADING_STREAM_CHANGED` | `trading:stream-changed` | `{ status, error }` | `core/trading.js` (canal SSE `/trading/events`) | OrderTicket (indicador "conta ao vivo") |
 | `TRADING_ACCOUNT_EVENT` | `trading:account-event` | evento lido no server (`{ kind, ... }`) | `core/trading.js` | OrderTicket (atividade e releitura da lista e dos saldos) |
+| `REPLAY_CHANGED` | `replay:changed` | `true` ao começar, `false` ao terminar | PriceChartPanel (`startReplay`, `exitReplay`) | Topbar (trava Ao vivo e Negociação) |
 | `CHART_ASSET_CHANGED` | `chart:asset-changed` | `"BTC"` | PriceChartPanel (`openPriceChart`) | OrderTicket (troca o par da boleta) |
 
 ## Chamadas diretas entre componentes

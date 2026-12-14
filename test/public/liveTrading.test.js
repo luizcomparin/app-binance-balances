@@ -119,3 +119,45 @@ test("queda sem resposta do server: insiste até desligar, mesmo que a conexão 
   assert.equal(s.dropped, 1);
   assert.equal(s.trading, false);
 });
+
+test("replay: pausa os dois e volta ao que era", async () => {
+  const { s, rule } = setup({ trading: true });
+  const before = await rule.suspend();
+  assert.deepEqual(before, { live: true, trading: true });
+  assert.deepEqual(s.calls, ["trading:false", "live:false"]);
+  await rule.resume(before);
+  assert.deepEqual(s.calls.slice(2), ["live:true", "trading:true"]);
+});
+
+test("replay: não liga o que já estava desligado", async () => {
+  const off = setup({ live: false });
+  await off.rule.resume(await off.rule.suspend());
+  assert.equal(off.s.live, false);
+  assert.equal(off.s.server, false);
+
+  const onlyLive = setup();
+  await onlyLive.rule.resume(await onlyLive.rule.suspend());
+  assert.equal(onlyLive.s.live, true);
+  assert.equal(onlyLive.s.server, false);
+});
+
+test("replay: negociação ligada em outra aba também é pausada e volta", async () => {
+  const { s, rule } = setup({ trading: false, server: true });
+  const before = await rule.suspend();
+  assert.equal(before.trading, true);
+  assert.equal(s.server, false);
+  await rule.resume(before);
+  assert.equal(s.server, true);
+});
+
+test("replay: se a negociação não desliga, não começa; se não religa, o erro sobe com o Ao vivo já de volta", async () => {
+  const stuck = setup({ trading: true, onSet: () => Promise.reject(new Error("sem resposta")) });
+  await assert.rejects(stuck.rule.suspend(), /sem resposta/);
+  assert.equal(stuck.s.live, true);
+
+  const refused = setup({ live: false, onSet: () => Promise.reject(new Error("chave recusada")) });
+  await assert.rejects(refused.rule.resume({ live: true, trading: true }), /chave recusada/);
+  assert.equal(refused.s.live, true);
+  const ignored = setup({ live: false, onSet: () => {} });
+  await assert.rejects(ignored.rule.resume({ live: true, trading: true }), /continua desligada/);
+});

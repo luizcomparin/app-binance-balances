@@ -106,9 +106,9 @@ export function executedOrdersOnChart(asset) {
  * Encaixa cada ordem da moeda na vela/ponto do gráfico em que ela aconteceu.
  * Retorna { buys, sells, totals }, cada item de buys/sells = { idx (índice da vela), y (preço na cotação do
  * gráfico), order }; totals = valores em USDT de todas as ordens da moeda, inclusive as fora do período
- * carregado (referência do tamanho das bolinhas, ver markerSizeScale).
+ * carregado (referência do tamanho das bolinhas, ver markerSizeScale). until (ms): só ordens antes desse instante (replay).
  */
-export function ordersOnChart(points, asset) {
+export function ordersOnChart(points, asset, until = Infinity) {
   const list = myOrdersList();
   if (!list || !points.length) return { buys: [], sells: [], totals: [] };
   const buys = [];
@@ -121,7 +121,7 @@ export function ordersOnChart(points, asset) {
   for (const o of list) {
     if (o.baseAsset !== asset || !o.qty) continue;
     if (o.totalUSDT > 0) totals.push(o.totalUSDT);
-    if (o.time < first || o.time > last) continue;
+    if (o.time < first || o.time > last || o.time >= until) continue;
     // sem valor na cotação do gráfico (sem cotação) não há preço para posicionar o marcador
     const total = executedTotalOnChart(asset, o, state.usdtBrlPrice);
     if (total == null) continue;

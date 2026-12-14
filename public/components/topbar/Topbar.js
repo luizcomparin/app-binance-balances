@@ -3,14 +3,14 @@
 // "Ao vivo" (tempo real, core/live.js) e o interruptor "Negociação off" ⇄ "Negociável" (core/trading.js).
 // Os botões (TopbarActions.html) aparecem duas vezes, no topo e na barra do rodapé (StatusBar.html): tudo aqui é
 // achado pela classe e vale para as duas cópias.
-import { on, BALANCES_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED } from "../../core/events.js";
+import { on, BALANCES_UPDATED, LIVE_STATUS, REPLAY_CHANGED, TRADING_MODE_CHANGED } from "../../core/events.js";
 import { isLiveEnabled, liveStatus, setLiveEnabled } from "../../core/live.js";
 import { isTradingEnabled, refreshTradingStatus, setTradingEnabled, tradingStatus } from "../../core/trading.js";
 import { createLiveTradingRule } from "../../core/liveTrading.js";
 import { loadBalances } from "../balances/BalancesPanel.js";
 import { loadOrders } from "../orders/OrdersPanel.js";
 import { refreshExecutedOrders } from "../executed/ExecutedOrdersPanel.js";
-import { refreshPriceChart } from "../price-chart/PriceChartPanel.js";
+import { refreshPriceChart, setReplayGuard } from "../price-chart/PriceChartPanel.js";
 import { applyAccountTemplate } from "../price-chart/chartTemplates.js";
 import { clearServerCache, fetchAccounts } from "../../api/binance.js";
 import { setViewAccount, viewAccount } from "../../core/viewAccount.js";
@@ -34,6 +34,9 @@ const liveTrading = createLiveTradingRule({
   },
 });
 let tradingDropped = false; // a negociação foi desligada porque a conexão caiu (o botão diz, até ligar de novo)
+
+let inReplay = false; // replay do gráfico: Ao vivo e Negociação ficam desligados e travados até ele terminar
+const REPLAY_TITLE = "Desligado durante o replay do gráfico. Volta a como estava ao sair do replay.";
 
 const all = (selector) => [...document.querySelectorAll(selector)];
 const onClick = (selector, fn) => all(selector).forEach((el) => el.addEventListener("click", fn));
@@ -64,6 +67,13 @@ export function initTopbar() {
     liveTrading.enforce();
   });
   renderTradingToggle(tradingStatus());
+
+  setReplayGuard({ suspend: liveTrading.suspend, resume: liveTrading.resume });
+  on(REPLAY_CHANGED, (active) => {
+    inReplay = active;
+    renderLiveToggle(liveStatus());
+    renderTradingToggle(tradingStatus());
+  });
 
   initAccountSwitch();
 }
@@ -165,6 +175,11 @@ function renderTradingButton(btn, s) {
   else if (!s.configured) btn.title = "Negociação off. Para negociar, configure a chave de negociação (TRADING_* no .env; ver docs/funcionalidades/negociacao.md).";
   else btn.title = `Negociação off. Clique para ligar o modo Negociável (${env}).`;
   if (!on && tradingDropped) btn.title = `A conexão do "Ao vivo" caiu e a negociação foi desligada. ${btn.title}`;
+  // (ligada por outra aba no meio do replay, continua podendo ser desligada aqui)
+  if (inReplay && !on) {
+    btn.disabled = true;
+    btn.title = REPLAY_TITLE;
+  }
   btn.classList.toggle("is-read-error", Boolean(s.readError));
   if (s.readError) btn.title = `${s.readError}. Estado mostrado: o último conhecido (${on ? "Negociável" : "Negociação off"}); recarregue a página.`;
 }
@@ -197,7 +212,8 @@ function renderLiveToggle(status) {
     btn.setAttribute("aria-pressed", String(on));
     btn.classList.toggle("is-live", on && status === "live");
     btn.classList.toggle("is-waiting", on && ["connecting", "reconnecting", "idle"].includes(status));
-    btn.title = LIVE_TITLES[status] || LIVE_TITLES.off;
+    btn.disabled = inReplay && !on;
+    btn.title = btn.disabled ? REPLAY_TITLE : LIVE_TITLES[status] || LIVE_TITLES.off;
   }
 }
 

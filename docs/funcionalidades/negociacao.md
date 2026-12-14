@@ -33,6 +33,7 @@ storage: []
 - Fica **desabilitado** sem chave de negociação ou com erro de configuração. O `title` explica o motivo.
 - Ligar pede confirmação (`confirm`) e chama `POST /trading/mode`, que testa a chave. Em caso de erro, aparece um `alert` com a mensagem. Desligar é imediato.
 - Ligado, fica âmbar com o texto "Negociável (testnet)".
+- **O [replay do gráfico](grafico-de-preco/replay.md) pausa a negociação:** ela é desligada ao entrar e religada ao sair, sem novo pedido de confirmação, mas passando pela mesma conferência da chave no server (`suspend`/`resume` em `core/liveTrading.js`). Durante o replay, a mira de preço e a prévia no gráfico não funcionam.
 - **Ligar o Negociável também liga o "Ao vivo"** ([tempo real](tempo-real.md)), se estiver desligado: preços e a vela do gráfico passam a se atualizar sozinhos. Desligar o Negociável não mexe no "Ao vivo".
 - **Para negociar, sempre ao vivo** (`core/liveTrading.js`): desligar o "Ao vivo" desliga a negociação antes, inclusive se ela foi ligada em outra aba. Se a negociação não desligar, o "Ao vivo" continua ligado e um aviso mostra o erro. Se a página abrir com a negociação já ligada no server e o "Ao vivo" desligado, ele é ligado.
 - **Conexão caiu, negociação desligada** (`core/liveTrading.js`): quando o "Ao vivo" passa a "reconectando" (página sem o server, ou server sem o stream da Binance), a negociação é desligada na hora.

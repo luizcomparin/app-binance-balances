@@ -36,6 +36,7 @@
           <span class="pc-caret" aria-hidden="true">▾</span>
         </button>
         <div class="pc-pop pc-layers-pop" id="price-chart-layers" hidden>
+          <p class="pc-tpl-hint pc-replay-note">No replay, as camadas apagadas não aparecem: elas usam a sua posição ou o preço de hoje.</p>
           <span class="pc-label pc-layers-group">No gráfico</span>
           <label class="price-chart-sim-toggle pc-chip" id="price-chart-avg-label" title="Linhas do preço médio dinâmico de compra e de venda e do preço de empate do ciclo (com as vendas já feitas) no gráfico">
             <input type="checkbox" id="price-chart-avg" />
@@ -259,6 +260,24 @@
         </div>
       </div>
       <div class="pc-chart-actions">
+        <!-- replay: o gráfico volta a uma data e as velas seguintes entram uma a uma (replayBar.js) -->
+        <div class="pc-custom" id="price-chart-replay-wrap">
+          <button type="button" class="pc-btn" id="price-chart-replay-btn" title="Replay: voltar o gráfico a uma data e avançar vela a vela, para treinar a leitura" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-replay-pop">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M10 9l5 3-5 3z"/></svg>
+            Replay
+            <span class="pc-caret" aria-hidden="true">▾</span>
+          </button>
+          <div class="pc-pop pc-replay-pop" id="price-chart-replay-pop" hidden>
+            <span class="pc-label">Começar o replay em</span>
+            <button type="button" class="pc-btn" id="price-chart-replay-random">Data aleatória</button>
+            <button type="button" class="pc-btn" id="price-chart-replay-pick">Escolher uma vela no gráfico</button>
+            <form class="pc-pop-row" id="price-chart-replay-form">
+              <input type="date" id="price-chart-replay-date-input" min="2017-07-01" required aria-label="Data em que o replay começa" />
+              <button type="submit" class="pc-btn pc-btn-accent">Ir</button>
+            </form>
+            <p class="pc-tpl-hint">Durante o replay, o Ao vivo e a Negociação ficam desligados e voltam ao sair.</p>
+          </div>
+        </div>
         <!-- layouts (no código, templates): conjuntos salvos de configurações do gráfico (chartTemplates.js) -->
         <div class="pc-templates" id="price-chart-templates-wrap">
           <button type="button" class="pc-btn" id="price-chart-templates-btn" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-templates">
@@ -310,6 +329,18 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
         </button>
       </div>
+      <div class="pc-replay-bar" id="price-chart-replay-bar" role="toolbar" aria-label="Controles do replay" hidden>
+        <span class="pc-replay-badge">REPLAY</span>
+        <b class="pc-replay-date" id="price-chart-replay-date" title="Última vela visível"></b>
+        <button type="button" class="pc-btn" id="price-chart-replay-back" title="Voltar uma vela (←)">◀ Vela</button>
+        <button type="button" class="pc-btn pc-replay-play" id="price-chart-replay-play" title="Reproduzir ou pausar (Espaço)" aria-pressed="false">▶ Reproduzir</button>
+        <button type="button" class="pc-btn" id="price-chart-replay-next" title="Avançar uma vela (→)">Vela ▶</button>
+        <select id="price-chart-replay-speed" title="Velocidade da reprodução" aria-label="Velocidade da reprodução"></select>
+        <span class="muted" id="price-chart-replay-end" hidden>Fim do histórico</span>
+        <button type="button" class="pc-btn" id="price-chart-replay-again" title="Recomeçar em outra data sorteada">Outra data aleatória</button>
+        <button type="button" class="pc-btn pc-replay-exit" id="price-chart-replay-exit" title="Sair do replay e voltar ao gráfico atual (Esc)">✕ Sair</button>
+      </div>
+      <p class="pc-replay-msg" id="price-chart-replay-msg" role="status" hidden></p>
     </div>
   <div class="price-chart-body">
     <!-- gráfico e, à direita, a lista de moedas (watchlist) -->

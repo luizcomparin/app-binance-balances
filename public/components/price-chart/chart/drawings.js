@@ -1110,6 +1110,8 @@ export function createDrawings(chart, handlers) {
   return {
     primitive,
     setTool,
+    /** ferramenta escolhida ou desenho selecionado (o Esc os solta) */
+    isActive: () => !!(tool || selected),
     setVisible,
     isVisible: () => visible,
     /** linha de tendência, raio ou caminho em andamento: o Shift + clique dele trava o ângulo (a régua de medição não começa) */

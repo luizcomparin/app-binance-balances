@@ -6,6 +6,8 @@ O plano do **tempo real** (fases e progresso) fica em [tempo-real.md](tempo-real
 
 O plano de **negociar pelo app** (criar e cancelar ordens Spot reais, com foco em segurança) fica em [negociacao-spot.md](negociacao-spot.md), e o das **subcontas** (Acumulação + Trade) em [subcontas.md](subcontas.md).
 
+O do **replay do gráfico** (o que falta: preço médio e sinais da época; ideias: vela se formando e operações simuladas) fica em [replay.md](replay.md).
+
 As ideias dos **sinais de compra e venda** (varredura de ativos, backtest, sinais candidatos) ficam na documentação própria: [sinais/planejamento.md](../sinais/planejamento.md).
 
 ## Liquidez real no livro de ofertas (paredes de ordens)

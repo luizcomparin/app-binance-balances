@@ -44,10 +44,11 @@ export function initLive() {
 export const isLiveEnabled = () => enabled;
 export const liveStatus = () => status;
 
-export function setLiveEnabled(on) {
+// persist: false = pausa temporária (replay do gráfico): a escolha salva não muda, e recarregar a página volta a ela
+export function setLiveEnabled(on, { persist = true } = {}) {
   enabled = !!on;
   try {
-    localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0");
+    if (persist) localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0");
   } catch {
     // sem armazenamento: vale só até recarregar
   }

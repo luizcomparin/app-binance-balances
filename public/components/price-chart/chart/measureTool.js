@@ -276,6 +276,8 @@ export function createMeasureTool(chart, { getSeries, getPoints, getInterval, is
     clear,
     /** medição em andamento (o segundo clique ainda não foi dado) */
     busy: () => phase === "drawing",
+    /** medida em andamento ou na tela (o Esc a apaga) */
+    active: () => phase !== "idle",
     /** mira mexeu: durante a medição o fim segue o mouse. true = medindo (esconder a tooltip da vela) */
     move(param) {
       if (phase !== "drawing") return false;

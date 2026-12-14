@@ -3,7 +3,8 @@
 //   - negociação ligada com o "Ao vivo" desligado (acabou de ser ligada, ou já estava no server ao abrir a página)
 //     liga o "Ao vivo";
 //   - conexão do "Ao vivo" caiu (status "reconnecting": com o server ou do server com a Binance) desliga a
-//     negociação. Sem resposta do server, tenta de novo até confirmar. Ela não religa sozinha quando a conexão volta.
+//     negociação. Sem resposta do server, tenta de novo até confirmar. Ela não religa sozinha quando a conexão volta;
+//   - o replay do gráfico pausa os dois (suspend) e, ao sair, volta cada um ao que era (resume).
 // As dependências (core/live.js e core/trading.js) vêm de fora para a regra ser testada sem navegador.
 const RETRY_MS = 3000;
 
@@ -22,7 +23,7 @@ export function createLiveTradingRule({
   const isConnectionDown = () => isLiveEnabled() && liveStatus() === "reconnecting";
 
   /** Desliga o "Ao vivo" e, antes dele, a negociação. Lança (com o "Ao vivo" ainda ligado) se ela não desligar. */
-  async function turnLiveOff() {
+  async function turnLiveOff(options) {
     await refreshTradingStatus(); // outra aba pode ter ligado a negociação depois da última leitura
     if (isTradingEnabled()) {
       try {
@@ -33,7 +34,23 @@ export function createLiveTradingRule({
       }
       if (isTradingEnabled()) throw new Error("o server respondeu que a negociação continua ligada.");
     }
-    setLiveEnabled(false);
+    setLiveEnabled(false, options);
+  }
+
+  /** Replay do gráfico: desliga os dois sem mexer na escolha salva. Devolve o estado anterior, para resume(). Lança se a negociação não desligar. */
+  async function suspend() {
+    await refreshTradingStatus(); // a negociação pode ter sido ligada em outra aba
+    const before = { live: isLiveEnabled(), trading: isTradingEnabled() };
+    await turnLiveOff({ persist: false });
+    return before;
+  }
+
+  /** Fim do replay: religa o que estava ligado. A negociação passa de novo pela conferência da chave no server; lança se ela não ligar. */
+  async function resume(before) {
+    if (before.live && !isLiveEnabled()) setLiveEnabled(true, { persist: false });
+    if (!before.trading || isTradingEnabled()) return;
+    await setTradingEnabled(true);
+    if (!isTradingEnabled()) throw new Error("o server respondeu que a negociação continua desligada.");
   }
 
   // Uma vez vista a queda, desliga mesmo que a conexão volte antes de o server confirmar
@@ -62,5 +79,5 @@ export function createLiveTradingRule({
     else if (isConnectionDown()) await turnTradingOffByDrop();
   }
 
-  return { turnLiveOff, enforce, isConnectionDown };
+  return { turnLiveOff, suspend, resume, enforce, isConnectionDown };
 }

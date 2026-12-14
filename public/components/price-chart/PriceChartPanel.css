@@ -360,7 +360,7 @@
   display: none;
 }
 
-@media (max-width: 1619px) {
+@media (max-width: 1739px) {
   #price-chart-ranges > .pc-seg,
   #price-chart-custom-label {
     display: none;
@@ -1500,4 +1500,118 @@
   color: #8a93b2;
   font-size: 11px;
   line-height: 1.4;
+}
+
+/* replay: menu do botão, barra de controles (segunda linha da barra fixa) e o que some enquanto ele está ligado */
+.pc-replay-pop {
+  width: 270px;
+}
+
+.pc-replay-pop .pc-btn {
+  justify-content: center;
+}
+
+.pc-replay-pop input[type="date"] {
+  flex: 1;
+  min-width: 0;
+  color-scheme: dark;
+}
+
+.pc-replay-bar {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(240, 185, 11, 0.45);
+  border-radius: 10px;
+  background: rgba(240, 185, 11, 0.07);
+}
+
+.pc-replay-bar[hidden],
+.pc-replay-msg[hidden] {
+  display: none;
+}
+
+.price-chart-toolbar .pc-replay-bar .pc-btn,
+.pc-replay-bar select {
+  height: 34px;
+}
+
+.pc-replay-bar select,
+.pc-replay-pop input[type="date"] {
+  padding: 0 10px;
+  background: #0d1430;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: #e5ecff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.pc-replay-bar .pc-btn:disabled,
+#price-chart-replay-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pc-replay-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f0b90b;
+  color: #0b1024;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+/* larguras fixas: os botões não andam quando a data ou o texto do play mudam */
+.pc-replay-date {
+  min-width: 130px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-replay-bar .pc-replay-play {
+  justify-content: center;
+  min-width: 124px;
+}
+
+.pc-replay-bar .pc-replay-exit {
+  margin-left: auto;
+}
+
+.pc-replay-msg {
+  flex: 1 0 100%;
+  margin: 0;
+  color: #f0b90b;
+  font-size: 13px;
+}
+
+.pc-replay-note {
+  display: none;
+}
+
+.is-replay .pc-replay-note {
+  display: block;
+}
+
+.is-replay #price-chart-signals,
+.is-replay #price-chart-stats-box,
+.is-replay #price-chart-dca-box,
+.is-replay #price-chart-liq-box {
+  display: none;
+}
+
+.is-replay :is(
+    #price-chart-avg-label,
+    #price-chart-open-orders-label,
+    #price-chart-projected-label,
+    #price-chart-dca-label,
+    #price-chart-sim-label,
+    #price-chart-liq-label,
+    #price-chart-stats-label
+  ) {
+  opacity: 0.4;
+  pointer-events: none;
 }
