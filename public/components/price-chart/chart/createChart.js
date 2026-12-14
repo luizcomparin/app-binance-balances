@@ -143,6 +143,7 @@ export function createPriceChart(els, handlers = {}) {
     onUndo: () => drawings.undo(),
     onRedo: () => drawings.redo(),
     onSettings: () => (drawingSettings.isOpen() ? drawingSettings.commit() : drawingSettings.open(drawings.editStyle())),
+    onDelete: () => drawings.removeSelected(),
   });
   const drawingSettings = createDrawingSettings(wrap);
   const drawings = createDrawings(chart, {
@@ -163,6 +164,7 @@ export function createPriceChart(els, handlers = {}) {
     getDefaultStyle: defaultStyle,
     onSelectionChange: ({ id, configurable }) => {
       toolbar.setConfigurable(configurable);
+      toolbar.setDeletable(!!id);
       drawingSettings.selectionChanged(id);
     },
     onOpenSettings: () => drawingSettings.open(drawings.editStyle()),

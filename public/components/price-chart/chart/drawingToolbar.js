@@ -25,6 +25,8 @@ const REDO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="m15 1
 
 const GEAR_SVG = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.08l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.2 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.8 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/><circle cx="12" cy="12" r="3"/></svg>';
 
+const TRASH_SVG = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5.5M14 11v5.5"/></svg>';
+
 const EYE_SVG = (on) =>
   `<svg class="lwc-draw-eye-icon" viewBox="0 0 24 24" width="20" height="20">${
     on
@@ -36,9 +38,10 @@ const EYE_SVG = (on) =>
  * onSelect(tool): botão clicado (o mesmo de novo = desligar). onToggleVisible(): olho clicado.
  * onUndo() / onRedo(): botões ↶ ↷ clicados.
  * onSettings(): engrenagem clicada (configurações do desenho selecionado).
- * Devolve { setActive(tool|null), setVisible(visible), setHistory({ canUndo, canRedo }), setConfigurable(on) }
+ * onDelete(): lixeira clicada (exclui o desenho selecionado).
+ * Devolve { setActive(tool|null), setVisible(visible), setHistory({ canUndo, canRedo }), setConfigurable(on), setDeletable(on) }
  */
-export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo, onSettings } = {}) {
+export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo, onSettings, onDelete } = {}) {
   const bar = document.createElement("div");
   bar.className = "lwc-draw-toolbar";
   bar.innerHTML =
@@ -47,6 +50,7 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
     `<button type="button" class="lwc-draw-undo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>${UNDO_SVG}</button>` +
     `<button type="button" class="lwc-draw-redo" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled>${REDO_SVG}</button>` +
     `<button type="button" class="lwc-draw-settings" aria-label="Configurações do desenho" disabled>${GEAR_SVG}</button>` +
+    `<button type="button" class="lwc-draw-delete" aria-label="Excluir desenho" disabled>${TRASH_SVG}</button>` +
     `<span class="lwc-draw-sep" aria-hidden="true"></span>` +
     Object.entries(TOOLS)
       .map(
@@ -63,6 +67,7 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
     if (e.target.closest(".lwc-draw-undo")) return onUndo?.();
     if (e.target.closest(".lwc-draw-redo")) return onRedo?.();
     if (e.target.closest(".lwc-draw-settings")) return onSettings?.();
+    if (e.target.closest(".lwc-draw-delete")) return onDelete?.();
     const btn = e.target.closest("button[data-tool]");
     if (btn) onSelect(btn.dataset.tool === active ? null : btn.dataset.tool);
   });
@@ -105,15 +110,23 @@ export function createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, 
   const undoBtn = bar.querySelector(".lwc-draw-undo");
   const redoBtn = bar.querySelector(".lwc-draw-redo");
   const settingsBtn = bar.querySelector(".lwc-draw-settings");
+  const deleteBtn = bar.querySelector(".lwc-draw-delete");
   // engrenagem: só com um desenho configurável selecionado
   const setConfigurable = (on) => {
     settingsBtn.disabled = !on;
     settingsBtn.title = on ? "Configurações do desenho" : "Configurações do desenho (selecione um desenho)";
   };
   setConfigurable(false);
+  // lixeira: só com um desenho selecionado
+  const setDeletable = (on) => {
+    deleteBtn.disabled = !on;
+    deleteBtn.title = on ? "Excluir desenho (Del)" : "Excluir desenho (selecione um desenho)";
+  };
+  setDeletable(false);
 
   return {
     setConfigurable,
+    setDeletable,
     setVisible(visible) {
       eye.innerHTML = EYE_SVG(visible);
       eye.title = visible ? "Ocultar todos os desenhos" : "Exibir os desenhos";

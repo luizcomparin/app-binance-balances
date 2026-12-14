@@ -91,9 +91,11 @@ Uso:
   - Testadas em `test/public/orderAverage.test.js`.
 - A etiqueta de preço no eixo de cada linha horizontal é uma **linha de preço nativa invisível** (`createPriceLine` com `lineVisible: false`), mantida por `syncAxisLabels()`: criada, movida (ao arrastar), recolorida (cor da linha) e removida junto com o desenho ou quando a etiqueta é desligada nas configurações, e recriada na série nova quando o modo Linha/Velas muda (no `attached` do primitive).
   - **Não use `priceAxisViews` no primitive.** O Lightweight Charts 5.0.8 não encaixa essas etiquetas no arranjo que afasta as etiquetas sobrepostas, e com elas presentes as outras (ordens abertas, preços médios, médias) iam parar empilhadas no topo do eixo, longe das suas linhas. O problema aparecia só nas moedas com linhas horizontais desenhadas.
-- `createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange, onHistoryChange, getDefaultStyle, onSelectionChange, onOpenSettings, getOrders })` devolve `{ primitive, setTool, setVisible, isVisible, undo, redo, editStyle, move(param), setAsset(asset) }`. `onHistoryChange({ canUndo, canRedo })` avisa a barra a cada mudança e ao trocar de moeda. `getOrders()` = ordens executadas da moeda (`[{ time, side, qty, price }]`), para o preço médio das ordens.
+- `createDrawings(chart, { container, getSeries, getPoints, getInterval, isBusy, isLog, onToolChange, onVisibleChange, onHistoryChange, getDefaultStyle, onSelectionChange, onOpenSettings, getOrders })` devolve `{ primitive, setTool, setVisible, isVisible, undo, redo, editStyle, removeSelected, move(param), setAsset(asset) }`. `onHistoryChange({ canUndo, canRedo })` avisa a barra a cada mudança e ao trocar de moeda. `getOrders()` = ordens executadas da moeda (`[{ time, side, qty, price }]`), para o preço médio das ordens.
 
-**Barra** (`chart/drawingToolbar.js`): flutua sobre o gráfico e pode ser arrastada pela alça. A posição fica em `price-chart-draw-toolbar`. `createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo, onSettings })` devolve `{ setActive, setVisible, setHistory, setConfigurable }`. Ordem dos botões: alça, olho, ↶, ↷, engrenagem, divisória (`.lwc-draw-sep`) e as ferramentas.
+**Barra** (`chart/drawingToolbar.js`): flutua sobre o gráfico e pode ser arrastada pela alça. A posição fica em `price-chart-draw-toolbar`. `createDrawingToolbar(wrap, onSelect, onToggleVisible, { onUndo, onRedo, onSettings, onDelete })` devolve `{ setActive, setVisible, setHistory, setConfigurable, setDeletable }`. Ordem dos botões: alça, olho, ↶, ↷, engrenagem, lixeira, divisória (`.lwc-draw-sep`) e as ferramentas.
+
+**Lixeira** da barra (`.lwc-draw-delete`): exclui o desenho selecionado, como a tecla Del (sem confirmação; Ctrl+Z desfaz). Fica desativada sem desenho selecionado.
 
 **Persistência:** `price-chart-drawings` = `{ MOEDA: [desenhos] }`. Cada desenho é validado ao carregar (`validDrawing`).
 
@@ -141,7 +143,7 @@ Uso:
 
 ## Como verificar
 
-1. Desenhe um canal, troque a vela de D para 4h (o canal fica no lugar), troque de moeda e volte (o desenho foi salvo) e apague com Del.
+1. Desenhe um canal, troque a vela de D para 4h (o canal fica no lugar), troque de moeda e volte (o desenho foi salvo) e apague com Del. Desfaça com Ctrl+Z, selecione-o e apague pela lixeira da barra: ela só fica ativa com um desenho selecionado.
 2. Faça Shift+clique, mova o mouse e clique para medir; o próximo clique apaga a medida.
 3. Escolha "Linha de tendência", clique no primeiro ponto e aperte o botão direito (de novo com Esc e com Del): a linha some, não abre o menu do navegador e a ferramenta volta ao cursor.
 4. Escolha "Medição de preço" na barra, marque dois pontos: a medida fica. Troque de moeda e volte (continua lá), arraste pelas bolinhas e apague com Del.

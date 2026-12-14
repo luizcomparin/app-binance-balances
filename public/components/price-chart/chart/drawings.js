@@ -155,7 +155,7 @@ function loadAll() {
  * onVisibleChange(visible): desenhos exibidos/ocultos mudou (para o olho da barra)
  * onHistoryChange({ canUndo, canRedo }): dá ou não para desfazer/refazer (para os botões ↶ ↷ da barra)
  * getDefaultStyle(tipo): configurações de um desenho novo (undefined = Padrão)
- * onSelectionChange({ id, configurable }): desenho selecionado mudou (para a engrenagem da barra)
+ * onSelectionChange({ id, configurable }): desenho selecionado mudou (para a engrenagem e a lixeira da barra)
  * onOpenSettings(): duplo clique num desenho configurável
  * getOrders(): suas ordens executadas da moeda exibida, [{ time, side, qty, price (na cotação do gráfico) }]
  *   (preço médio das ordens)
@@ -1119,6 +1119,10 @@ export function createDrawings(chart, handlers) {
     undo,
     redo,
     editStyle,
+    /** exclui o desenho selecionado (um passo do desfazer); sem seleção, nada */
+    removeSelected() {
+      if (selected && !drag) remove(selected);
+    },
 
     /** mira mexeu: com uma ferramenta ativa, o próximo ponto segue o mouse. true = esconder a tooltip */
     move(param) {
