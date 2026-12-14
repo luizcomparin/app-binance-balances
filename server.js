@@ -7,6 +7,7 @@ import cors from "cors";
 import path from "node:path";
 import { fileURLToPath } from "url";
 import { registerRoutes } from "./server/routes.js";
+import { alerts } from "./server/services/alerts.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -72,6 +73,7 @@ app.listen(PORT, "127.0.0.1", (err) => {
 		);
 		process.exit(1);
 	}
+	alerts.start(); // só depois de abrir a porta: um segundo server não pode vigiar (e avisar) em dobro
 	const base = `http://localhost:${PORT}`;
 	console.log(`🚀 Dashboard: ${base}/site${LIVERELOAD ? "  (livereload ligado)" : ""}
 API (só neste computador):
@@ -91,6 +93,7 @@ API (só neste computador):
    • ${base}/settings/api-key            status da chave da Binance (POST troca)
    • ${base}/settings/coinalyze-key      status da chave da Coinalyze (POST troca)
    • ${base}/trading/status              negociação: ambiente, chave e modo (sempre começa em Negociação off)
+   • ${base}/alerts                      alertas de preço e de ordens executadas (som e notificação do Windows)
    • ${base}/raw  ·  /avg-buy-prices     dados crus da conta / compatibilidade
 `);
 });

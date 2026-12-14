@@ -1,4 +1,5 @@
-﻿import "./core/format.js";
+﻿import "./core/alertLink.js"; // primeiro: a moeda e a conta da notificação clicada valem antes de qualquer leitura
+import "./core/format.js";
 import { showLoading, hideLoading } from "./core/dom.js";
 import { initTooltip } from "./core/tooltip.js";
 import { initAppShell } from "./components/app/AppShell.js";

@@ -56,6 +56,7 @@ import {
   visibleCount,
 } from "./replay.js";
 import { initReplayBar } from "./replayBar.js";
+import { initAlertsMenu } from "./alerts/alertsMenu.js";
 import { durationText, FLAT_MAX_BARS, futureTimes, projectMovingAverages } from "./maProjection.js";
 import { FNG_CACHE_MS, loadFearGreed as loadFearGreedData } from "./fearGreedData.js";
 import { fetchFuturesData, fetchLiquidationMap, fetchLiquidations, fetchMiningCost } from "../../api/binance.js";
@@ -1471,6 +1472,8 @@ export function initPriceChartPanel() {
   }
 
   initReplay();
+  // preço de agora: o do replay é do passado e o alerta vigia o atual
+  initAlertsMenu({ getAsset: getChartAsset, getPrice: () => (view.replay ? null : (view.points?.at(-1)?.close ?? null)) });
 
   // painéis de volume, CVD/Delta, RSI e MACD (configurações pela engrenagem no título de cada um)
   for (const [id, flag, storage] of [

@@ -40,7 +40,7 @@ storage: []
   - Sem resposta do server, a página tenta de novo a cada 3 s até confirmar, mesmo que a conexão volte antes.
   - O botão mostra "Negociação off (conexão caiu)". Ela **não religa sozinha**, e ligar com a conexão caída é recusado com um aviso.
   - As ordens já enviadas continuam na Binance.
-  - Não contam como queda: recarregar ou sair da página, aba escondida (pausa), troca de moeda no gráfico, a renovação programada do stream (a cada 23 h) e a queda só do canal da conta (*user data stream*).
+  - Não contam como queda: recarregar ou sair da página, aba escondida (pausa; com [alerta](grafico-de-preco/alertas.md) ativo ela não pausa, e aí uma queda desliga a negociação também com a aba escondida), troca de moeda no gráfico, a renovação programada do stream (a cada 23 h) e a queda só do canal da conta (*user data stream*).
 - `core/trading.js` guarda o status e o token da sessão (só em memória) e emite `TRADING_MODE_CHANGED`. Num 403, relê o status: o server pode ter reiniciado, o que gera token novo e volta o modo a Negociação off.
 
 ### Boleta (`#order-ticket`, `components/order-ticket/`)

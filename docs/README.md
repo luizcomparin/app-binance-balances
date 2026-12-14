@@ -99,6 +99,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [grafico-de-preco/fear-and-greed.md](funcionalidades/grafico-de-preco/fear-and-greed.md): `/fear-greed` (Alternative.me) e painel do Fear & Greed Index.
 - [grafico-de-preco/custo-de-mineracao.md](funcionalidades/grafico-de-preco/custo-de-mineracao.md): `/mining-cost` (mempool.space) e faixa do custo de mineração do BTC.
 - [grafico-de-preco/replay.md](funcionalidades/grafico-de-preco/replay.md): replay do gráfico (voltar a uma data e avançar vela a vela).
+- [grafico-de-preco/alertas.md](funcionalidades/grafico-de-preco/alertas.md): alertas de preço e de ordem executada, com som e notificação do Windows.
 - [grafico-de-preco/templates.md](funcionalidades/grafico-de-preco/templates.md): layouts do gráfico (perfis salvos de configurações, exportar/importar).
 - [grafico-de-preco/watchlist-e-seletor.md](funcionalidades/grafico-de-preco/watchlist-e-seletor.md): lista lateral e seletor do título.
 - [grafico-de-preco/abas-de-ordens.md](funcionalidades/grafico-de-preco/abas-de-ordens.md): ordens abertas, histórico de ordens e de trades.
@@ -137,6 +138,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `server/services/orderHistory.js`, `assetTrades.js` | [abas-de-ordens](funcionalidades/grafico-de-preco/abas-de-ordens.md) |
 | `server/services/liquidationMap.js` | [mapa-de-liquidacao](funcionalidades/grafico-de-preco/mapa-de-liquidacao.md) |
 | `server/services/positionHistory.js` | [replay](funcionalidades/grafico-de-preco/replay.md) |
+| `server/services/alerts.js`, `server/alerts/*` | [alertas](funcionalidades/grafico-de-preco/alertas.md) |
 | `server/services/futuresData.js` | [paineis-de-futuros](funcionalidades/grafico-de-preco/paineis-de-futuros.md) |
 | `server/services/liquidations.js` | [liquidacoes-reais](funcionalidades/grafico-de-preco/liquidacoes-reais.md) |
 | `server/services/fearGreed.js` | [fear-and-greed](funcionalidades/grafico-de-preco/fear-and-greed.md) |

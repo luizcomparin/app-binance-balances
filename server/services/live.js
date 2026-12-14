@@ -9,6 +9,7 @@
 //     vê saldos ou ordens abertas diferentes do que a página buscou: a página busca de novo o que mudou;
 //   - "futures": { asset, mark, nextFunding: { r, t }, oi: { t, v } } do contrato perpétuo da moeda do gráfico
 //     (mark price e funding previsto do stream, open interest em USDT por polling a cada 30 s), até 1 vez por segundo;
+//   - "alerts": estado dos alertas (mesmo formato de GET /alerts), ao conectar e a cada mudança (services/alerts.js);
 //   - "liquidations": { asset, events: [{ t, side, usd, price }] } liquidações da Binance nesse contrato (stream
 //     forceOrder: a Binance manda no máximo uma por segundo por contrato, a maior).
 // O server mantém UMA conexão WebSocket com a Binance (streams públicos, sem chave) só enquanto houver página
@@ -45,6 +46,7 @@ import {
 	walletBalancesKnown,
 } from "./wallet.js";
 import { livePositions } from "./positions.js";
+import { alerts, onAlertsChange } from "./alerts.js";
 import { resolveChartSymbol } from "./priceChart.js";
 import { klineRowToPoint } from "../lib/klines.js";
 import { quotesFor, watchSymbol } from "../lib/marketAssets.js";
@@ -172,6 +174,8 @@ function send(client, event, data) {
 function broadcast(event, data) {
 	for (const c of clients) send(c, event, data);
 }
+
+onAlertsChange(() => clients.size && broadcast("alerts", alerts.state()));
 
 // carteira e posições da conta com os preços ao vivo; null antes da primeira carteira dela
 function pricesPayload(account) {
@@ -351,6 +355,7 @@ export async function openLiveStream(res, chart, account, watch = []) {
 	});
 
 	send(client, "status", { status });
+	send(client, "alerts", alerts.state());
 	if (withAccount(account, walletBalancesKnown)) {
 		sync();
 		const payload = pricesPayload(account);

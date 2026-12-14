@@ -278,6 +278,81 @@
             <p class="pc-tpl-hint">Durante o replay, o Ao vivo e a Negociação ficam desligados e voltam ao sair.</p>
           </div>
         </div>
+        <!-- alertas de preço e de ordens executadas (alerts/alertsMenu.js); quem vigia é o server -->
+        <div class="pc-custom" id="price-chart-alerts-wrap">
+          <button type="button" class="pc-btn" id="price-chart-alerts-btn" title="Alertas com som e notificação do Windows" aria-haspopup="dialog" aria-controls="price-chart-alerts-pop">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <span id="price-chart-alerts-label">Alertas (0)</span>
+          </button>
+          <!-- janela (dialog nativo): .pc-pop + hidden dizem aos atalhos do teclado que há um menu aberto -->
+          <dialog class="pc-pop al-pop" id="price-chart-alerts-pop" aria-labelledby="price-chart-alerts-title" hidden>
+            <div class="al-head">
+              <h3 id="price-chart-alerts-title">Alertas</h3>
+              <button type="button" class="pc-btn" id="price-chart-alerts-close" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+            </div>
+            <ul class="al-problems" id="price-chart-alerts-problems" role="alert" hidden></ul>
+            <div class="al-cols">
+            <form class="al-form" id="price-chart-alerts-form">
+              <span class="pc-label" id="price-chart-alerts-form-title">Novo alerta</span>
+              <div class="al-row">
+                <select name="kind" aria-label="Tipo de alerta">
+                  <option value="price">Preço</option>
+                  <option value="order">Ordem executada</option>
+                </select>
+                <select name="direction" data-kind="price" aria-label="Condição">
+                  <option value="cross">Cruzar (sobe ou cai)</option>
+                  <option value="up">Subir até</option>
+                  <option value="down">Cair até</option>
+                </select>
+                <select name="side" data-kind="order" aria-label="Lado da ordem">
+                  <option value="any">Compra ou venda</option>
+                  <option value="BUY">Só compra</option>
+                  <option value="SELL">Só venda</option>
+                </select>
+              </div>
+              <label class="al-field" data-kind="price">
+                <span id="price-chart-alerts-target-label">Preço</span>
+                <input type="number" name="target" min="0" step="any" required />
+              </label>
+              <label class="al-check" data-kind="order"><input type="checkbox" name="allAssets" checked /> Todas as moedas da conta</label>
+              <input type="text" name="note" maxlength="80" placeholder="Observação (opcional)" aria-label="Observação" autocomplete="off" />
+              <label class="al-check"><input type="checkbox" name="repeat" /> Repetir a cada nova ocorrência</label>
+              <label class="al-field" id="price-chart-alerts-cooldown">
+                <span>Intervalo mínimo</span>
+                <select name="cooldownMin">
+                  <option value="1">1 min</option>
+                  <option value="5" selected>5 min</option>
+                  <option value="15">15 min</option>
+                  <option value="60">1 hora</option>
+                  <option value="240">4 horas</option>
+                  <option value="1440">1 dia</option>
+                </select>
+              </label>
+              <label class="al-check" title="A notificação fica na tela e o som se repete até você fechá-la"><input type="checkbox" name="insistent" /> Insistente: tocar até eu fechar</label>
+              <div class="al-row">
+                <select name="sound" aria-label="Som"></select>
+                <button type="button" class="pc-btn" id="price-chart-alerts-test" title="Mostrar uma notificação com este som">Testar</button>
+              </div>
+              <div class="al-row">
+                <button type="submit" class="pc-btn pc-btn-accent" id="price-chart-alerts-save">Criar alerta</button>
+                <button type="button" class="pc-btn" id="price-chart-alerts-cancel" hidden>Cancelar</button>
+              </div>
+              <p class="al-msg" id="price-chart-alerts-msg" role="status" hidden></p>
+            </form>
+            <div class="al-side">
+            <label class="al-check"><input type="checkbox" id="price-chart-alerts-muted" /> Silenciar todos (só a notificação, sem som)</label>
+            <span class="pc-label">Meus alertas</span>
+            <ul class="al-list" id="price-chart-alerts-list"></ul>
+            <details class="al-history">
+              <summary>Últimos disparos</summary>
+              <ul class="al-list" id="price-chart-alerts-history"></ul>
+              <button type="button" class="pc-btn" id="price-chart-alerts-clear">Limpar lista</button>
+            </details>
+            </div>
+            </div>
+            <p class="pc-tpl-hint">Os alertas valem para as duas contas e funcionam com o navegador fechado, enquanto o server estiver rodando.</p>
+          </dialog>
+        </div>
         <!-- layouts (no código, templates): conjuntos salvos de configurações do gráfico (chartTemplates.js) -->
         <div class="pc-templates" id="price-chart-templates-wrap">
           <button type="button" class="pc-btn" id="price-chart-templates-btn" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-templates">

@@ -18,6 +18,7 @@ import { buildMiningCost } from "./services/miningCost.js";
 import { buildMarketAssets } from "./services/marketAssets.js";
 import { parseWatch } from "./lib/marketAssets.js";
 import { clearAllCaches } from "./services/cacheReset.js";
+import { alerts } from "./services/alerts.js";
 import { openLiveStream } from "./services/live.js";
 import { openOrderBook } from "./services/orderBook.js";
 import { parseBookStep } from "./lib/orderBook.js";
@@ -124,6 +125,25 @@ export function registerRoutes(app) {
 			res.status(e.status || 500).json({ error: e.message, kind: e.kind || "unknown" });
 		}
 	});
+
+	// Alertas (server/services/alerts.js): a conta da página (?account=) é a conta do alerta criado.
+	// Toda mudança responde o estado completo, como o GET.
+	const alertRoute = (fn) => async (req, res) => {
+		try {
+			res.json(await fn(req));
+		} catch (e) {
+			res.status(e.status || 500).json({ error: e.message });
+		}
+	};
+	const alertWrite = [localDashboardOnly, jsonBody, express.json({ limit: "2kb" })];
+	app.get("/alerts", localDashboardOnly, alertRoute(() => alerts.state()));
+	app.post("/alerts", ...alertWrite, alertRoute((req) => alerts.create(currentAccount(), req.body)));
+	app.post("/alerts/test", ...alertWrite, alertRoute((req) => alerts.test(currentAccount(), req.body)));
+	app.post("/alerts/muted", ...alertWrite, alertRoute((req) => alerts.setMuted(req.body?.muted)));
+	app.delete("/alerts/history", localDashboardOnly, alertRoute(() => alerts.clearHistory()));
+	app.put("/alerts/:id", ...alertWrite, alertRoute((req) => alerts.update(req.params.id, req.body)));
+	app.post("/alerts/:id/active", ...alertWrite, alertRoute((req) => alerts.setActive(req.params.id, req.body?.active)));
+	app.delete("/alerts/:id", localDashboardOnly, alertRoute((req) => alerts.remove(req.params.id)));
 
 	// Chave da API da Binance (painel Configurações): status e troca (o secret nunca é devolvido)
 	app.get("/settings/api-key", (req, res) => res.json(apiKeyStatus()));

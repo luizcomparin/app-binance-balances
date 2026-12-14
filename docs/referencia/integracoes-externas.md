@@ -58,15 +58,16 @@ Cliente **separado** do de leitura, e a única porta de escrita do app. Hoje só
 Usado pelo tempo real ([tempo-real](../funcionalidades/tempo-real.md)). É gratuito, não pede chave e **não consome o peso** da API REST. O cliente fica em `server/stream/streamClient.js` (`createStreamClient`) e usa o `WebSocket` nativo do Node 22, sem dependência nova. Nunca abra WebSocket da Binance fora dele.
 
 - **Endpoint:** `wss://stream.binance.com:9443/stream` (streams combinados: cada mensagem vem como `{ stream, data }`). Assinatura dinâmica com `{"method":"SUBSCRIBE"|"UNSUBSCRIBE","params":[...],"id":n}`.
-- **Limites da Binance:** 5 mensagens enviadas por segundo por conexão (o cliente manda no máximo 1 a cada 250 ms), 1024 streams por conexão (`MAX_STREAMS`), 300 conexões a cada 5 min por IP (o app usa uma, e outra enquanto o livro de ordens da boleta está aberto), conexão encerrada pela Binance com 24 h (o cliente renova com 23 h). Os pings da Binance são respondidos pelo próprio WebSocket do Node.
+- **Limites da Binance:** 5 mensagens enviadas por segundo por conexão (o cliente manda no máximo 1 a cada 250 ms), 1024 streams por conexão (`MAX_STREAMS`), 300 conexões a cada 5 min por IP (o app usa uma, outra enquanto houver alerta de preço ativo, e outra enquanto o livro de ordens da boleta está aberto), conexão encerrada pela Binance com 24 h (o cliente renova com 23 h). Os pings da Binance são respondidos pelo próprio WebSocket do Node.
 - **Reconexão:** espera de 1 s, 2 s, 4 s… até 30 s (`reconnectDelay`), reassinando tudo. Conexão que falha antes de abrir também conta (o WebSocket do Node 22 só dispara `error` nesse caso, sem `close`), e a que não abre em 15 s é abandonada. *Watchdog*: 2 min sem mensagens derruba e reconecta (conexão "meio aberta").
-- **Só enquanto houver página conectada** em `/live`; sem página, a conexão fecha.
+- **Só enquanto houver página conectada** em `/live`; sem página, a conexão fecha. A dos [alertas](../funcionalidades/grafico-de-preco/alertas.md) não depende de página: existe enquanto houver alerta de preço ativo.
 
 | Stream | Frequência | Usado em |
 |---|---|---|
 | `<par>@miniTicker` | ~1 s | preços e 24h da carteira (pares de `priceSymbolsInUSDT`) e USDT/BRL |
 | `<par>@depth@100ms` | 100 ms | livro de ordens da boleta (conexão própria; foto em `GET /api/v3/depth?limit=5000`, peso 250) |
 | `<par>@kline_<1h\|4h\|1d\|1w\|1M>` | ~2 s | vela em andamento do gráfico aberto |
+| `<par>@kline_1m` | ~2 s | alertas de preço (conexão própria) |
 
 **Futuros:** segunda conexão em `wss://fstream.binance.com/market/stream`, com o mesmo cliente e os mesmos limites (a Binance aceita 10 mensagens/s nos futuros). A Binance separou os endpoints de WebSocket dos futuros em `/market`, `/public` e `/private`; o antigo `/stream` aceita a assinatura, mas não manda mais `markPrice` nem `forceOrder`.
 
@@ -76,6 +77,8 @@ Usado pelo tempo real ([tempo-real](../funcionalidades/tempo-real.md)). É gratu
 | `<contrato>@forceOrder` | até 1 por segundo por contrato (a maior liquidação do segundo) | liquidações ao vivo da Binance (painel e liquidações sobre o gráfico) |
 
 O open interest atual não tem stream: vem de `GET /fapi/v1/openInterest?symbol` (peso 1) a cada 30 s por contrato acompanhado, pelo `fapiGet`.
+
+**Polling dos alertas de ordem:** com alerta de ordem ativo, `alerts/engine.js` lê `/api/v3/account` e `/api/v3/openOrders` a cada 45 s por conta (~2% do limite), com ou sem página. Se algo mudou, busca `allOrders` (peso 20) nos pares envolvidos, até 20 por leitura.
 
 **Polling da conta (tempo real, F4):** com página conectada em `/live` e chave configurada, `services/live.js` busca `/api/v3/account` (peso 20) e `/api/v3/openOrders` (peso 80) a cada 45 s pelo `signedGet` de sempre, com os caches de 15 s. São cerca de 133 de peso por minuto, ~2% do limite. Uma página que conecta de novo confere a conta 10 s depois, se o último *polling* foi há mais de 15 s. Saldo diferente também faz os pares das moedas que mudaram sincronizarem os trades na próxima consulta (`expireTradesFor`: `myTrades` de peso 20 por par, só nessas moedas).
 

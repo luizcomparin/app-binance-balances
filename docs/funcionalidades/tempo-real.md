@@ -3,7 +3,7 @@ titulo: Tempo real (preços, P&L e vela do gráfico)
 resumo: Ponte SSE (GET /live) entre os streams públicos da Binance e a página. Preços da carteira, P&L e a vela em andamento do gráfico se atualizam sozinhos; interruptor "Ao vivo" no topo.
 arquivos: [public/components/price-chart/liveFutures.js, server/stream/streamClient.js, server/stream/marketStore.js, server/services/live.js, server/lib/klines.js, server/lib/priceConversion.js, server/lib/accountSignature.js, public/core/live.js, public/core/wallet.js, public/components/price-chart/liveCandle.js]
 rotas: [GET /live]
-eventos: [PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, WATCH_QUOTES_UPDATED, LIVE_STATUS]
+eventos: [ALERTS_UPDATED, PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, WATCH_QUOTES_UPDATED, LIVE_STATUS]
 storage: [liveMode]
 ---
 
@@ -47,7 +47,7 @@ Também acompanham o tempo real:
 ## Página (front)
 
 - `public/core/live.js`: um único `EventSource` em `/live` (`?chart=MOEDA&interval=1h` com o gráfico aberto).
-  - `initLive()` (chamado no boot, depois de os componentes passarem a escutar os eventos) e o `visibilitychange`: abre ou fecha a conexão.
+  - `initLive()` (chamado no boot, depois de os componentes passarem a escutar os eventos) e o `visibilitychange`: abre ou fecha a conexão. Com [alerta](grafico-de-preco/alertas.md) ativo, ela **não** fecha com a aba escondida.
   - `setLiveEnabled(on)` / `isLiveEnabled()`: o interruptor, salvo em `liveMode`. O [replay do gráfico](grafico-de-preco/replay.md) o desliga com `{ persist: false }`, sem mexer na escolha salva, e o religa ao sair. Com a [negociação](negociacao.md) ligada, desligar o "Ao vivo" desliga a negociação antes, e a queda da conexão (`reconnecting`) também a desliga (`core/liveTrading.js`). A renovação programada do stream no server usa `connecting`, para não contar como queda.
   - `setLiveChart(asset, interval)`: chamado pelo `loadChart` do PriceChartPanel; troca de moeda ou de vela reabre a conexão pedindo o novo par.
   - `setLiveWatch(moedas)`: moedas adicionadas à watchlist (`&watch=SOL,LTC`). Mudança na lista reabre a conexão 0,8 s depois. Evento `quotes` → `WATCH_QUOTES_UPDATED`.

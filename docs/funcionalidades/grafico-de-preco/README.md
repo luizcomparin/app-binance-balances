@@ -43,6 +43,7 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 | `chart/drawings.js`, `chart/fibonacci.js`, `chart/drawingStyles.js`, `drawingSettings.js`, `drawingStyleLibrary.js`, `chart/undoHistory.js`, `chart/drawingToolbar.js`, `chart/measureTool.js` | Desenhos (com copiar/colar, desfazer/refazer, configurações e estilos salvos) e régua | [desenhos-e-regua](desenhos-e-regua.md) |
 | `chart/pricePick.js` | Escolha, com um clique no gráfico, do preço da boleta ou da vela em que o replay começa | [negociacao](../negociacao.md), [replay](replay.md) |
 | `replay.js`, `replayBar.js` | Replay: corte das velas e das séries na data, busca das páginas, menu, barra e atalhos | [replay](replay.md) |
+| `alerts/alertsMenu.js`, `alerts/alertForm.js` | Janela "Alertas (x)": criar e gerenciar alertas; quem vigia é o server | [alertas](alertas.md) |
 | `buySimulator.js` | Simulador de compra e médios projetados | [simulador-e-projecoes](simulador-e-projecoes.md) |
 | `volatility.js` | Faixa estatística | [faixa-estatistica](faixa-estatistica.md) |
 | `maProjection.js` | Projetor de médias: caminho suposto do preço, médias projetadas, encontro e curva de encontro (o formulário da engrenagem fica em `paneSettings.js`) | [projetor-de-medias](projetor-de-medias.md) |

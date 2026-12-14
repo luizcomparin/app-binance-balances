@@ -1,0 +1,212 @@
+// Janela "Alertas (x)" da barra do gráfico: criar, editar, pausar e excluir alertas, e os últimos disparos. Quem vigia e
+// notifica é o server (server/alerts/engine.js); aqui só entra o estado que ele manda (ALERTS_UPDATED).
+import { fetchAlerts, sendAlert } from "../../../api/binance.js";
+import { escapeHtml } from "../../../core/dom.js";
+import { ALERTS_UPDATED, CHART_ASSET_CHANGED, emit, on } from "../../../core/events.js";
+import { formatDateTime } from "../../../core/format.js";
+import { VIEW_ACCOUNT_LABELS, viewAccount } from "../../../core/viewAccount.js";
+import { pairLabel } from "../chartQuote.js";
+import { alertBody, alertStatus, suggestedTarget } from "./alertForm.js";
+
+const $ = (id) => document.getElementById(`price-chart-alerts-${id}`);
+
+/** getAsset(): moeda do gráfico ou null; getPrice(): preço de agora dela ou null */
+export function initAlertsMenu({ getAsset, getPrice }) {
+  const btn = $("btn");
+  const pop = $("pop");
+  const form = $("form");
+  const f = form.elements;
+  let data = null; // estado do server; null = ainda não chegou
+  let editing = null; // alerta em edição
+  let busy = false;
+
+  // ---- janela ----
+  const isOpen = () => pop.open;
+  btn.addEventListener("click", () => {
+    resetForm();
+    message("");
+    pop.hidden = false;
+    pop.showModal();
+    refresh();
+  });
+  pop.addEventListener("close", () => (pop.hidden = true)); // botão, Esc ou clique fora
+  $("close").addEventListener("click", () => pop.close());
+  // clique no fundo: o alvo é o próprio dialog, fora do retângulo dele
+  pop.addEventListener("mousedown", (e) => {
+    const r = pop.getBoundingClientRect();
+    if (e.target === pop && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) pop.close();
+  });
+
+  function message(text, isError = false) {
+    const el = $("msg");
+    el.textContent = text;
+    el.hidden = !text;
+    el.classList.toggle("is-error", isError);
+    if (text) el.scrollIntoView({ block: "nearest" });
+  }
+
+  function refresh() {
+    fetchAlerts()
+      .then((state) => emit(ALERTS_UPDATED, state))
+      .catch((err) => message(`Não foi possível ler os alertas: ${err.message}`, true));
+  }
+
+  // uma ação por vez: o server responde com o estado novo
+  async function act(request, success = "") {
+    if (busy) return false;
+    busy = true;
+    pop.setAttribute("aria-busy", "true");
+    message("");
+    try {
+      const state = await request();
+      if (state.alerts) emit(ALERTS_UPDATED, state);
+      message(success);
+      return true;
+    } catch (err) {
+      message(err.message, true);
+      refresh(); // a lista volta ao que vale no server
+      return false;
+    } finally {
+      busy = false;
+      pop.removeAttribute("aria-busy");
+    }
+  }
+
+  // ---- formulário ----
+  const formAsset = () => editing?.asset ?? getAsset();
+
+  function syncForm() {
+    const kind = f.kind.value;
+    for (const el of form.querySelectorAll("[data-kind]")) el.hidden = el.dataset.kind !== kind;
+    f.target.disabled = kind !== "price"; // campo escondido não pode barrar o envio
+    f.kind.disabled = !!editing;
+    $("cooldown").hidden = kind !== "price" || !f.repeat.checked;
+    const asset = formAsset();
+    $("target-label").textContent = `Preço${asset ? ` de ${pairLabel(asset)}` : ""}`;
+    f.allAssets.disabled = !asset;
+    f.allAssets.parentElement.lastChild.textContent = ` Todas as moedas${asset ? ` (desmarque para só ${asset})` : ""}`;
+    const account = VIEW_ACCOUNT_LABELS[editing?.account ?? viewAccount()];
+    $("form-title").textContent = `${editing ? "Editar alerta" : "Novo alerta"} · conta ${account}`;
+    $("save").textContent = editing ? "Salvar e ligar" : "Criar alerta";
+    $("cancel").hidden = !editing;
+    syncSounds();
+  }
+
+  function syncSounds(selected = f.sound.value) {
+    const list = data?.sounds[f.insistent.checked ? "insistent" : "short"] ?? [];
+    f.sound.innerHTML = list.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`).join("");
+    f.sound.value = list.some((s) => s.id === selected) ? selected : (list[0]?.id ?? "");
+  }
+
+  function resetForm() {
+    editing = null;
+    form.reset();
+    f.target.value = suggestedTarget(getPrice());
+    syncForm();
+  }
+
+  function startEdit(alert) {
+    editing = alert;
+    form.reset();
+    for (const key of ["kind", "direction", "side", "target", "note", "cooldownMin"]) if (key in alert) f[key].value = alert[key];
+    f.repeat.checked = alert.repeat;
+    f.insistent.checked = alert.insistent;
+    f.allAssets.checked = alert.asset === null;
+    syncForm();
+    syncSounds(alert.sound);
+    message("");
+    pop.scrollTop = 0;
+  }
+
+  f.kind.addEventListener("change", () => {
+    f.repeat.checked = f.kind.value === "order"; // padrão de cada tipo
+    syncForm();
+  });
+  f.repeat.addEventListener("change", syncForm);
+  f.insistent.addEventListener("change", syncForm);
+  $("cancel").addEventListener("click", () => {
+    resetForm();
+    message("");
+  });
+  $("test").addEventListener("click", () =>
+    act(() => sendAlert("POST", "/test", { sound: f.sound.value, insistent: f.insistent.checked }), "Notificação enviada ao Windows.")
+  );
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const asset = formAsset();
+    if (!asset && f.kind.value === "price") return message("Abra uma moeda no gráfico antes de criar o alerta.", true);
+    const fields = Object.fromEntries(
+      ["kind", "direction", "side", "target", "note", "cooldownMin", "sound"].map((k) => [k, f[k].value]).concat(["allAssets", "repeat", "insistent"].map((k) => [k, f[k].checked]))
+    );
+    const body = alertBody(fields, asset);
+    const target = editing;
+    const ok = await act(() => (target ? sendAlert("PUT", `/${target.id}`, body) : sendAlert("POST", "", body)), target ? "Alerta salvo e ligado." : "Alerta criado.");
+    if (ok) resetForm();
+  });
+  on(CHART_ASSET_CHANGED, () => {
+    if (editing || !isOpen()) return;
+    f.target.value = ""; // o preço digitado era da outra moeda
+    syncForm();
+  });
+
+  // ---- listas ----
+  const accountTag = (account) => `<span class="al-account">${escapeHtml(VIEW_ACCOUNT_LABELS[account] ?? account)}</span>`;
+  const noteHtml = (note) => (note ? `<span class="al-note">${escapeHtml(note)}</span>` : "");
+
+  function alertHtml(a) {
+    const status = alertStatus(a, formatDateTime);
+    return `
+      <li class="al-item ${status.cls}" data-id="${escapeHtml(a.id)}">
+        <div class="al-text">
+          <b>${escapeHtml(a.label)}</b>
+          ${noteHtml(a.note)}
+          <span class="al-meta">${accountTag(a.account)}${a.insistent ? `<span title="Toca até você fechar">🔔</span>` : ""}${escapeHtml(status.text)}</span>
+        </div>
+        <button type="button" data-act="toggle">${a.active ? "Pausar" : "Ligar"}</button>
+        <button type="button" data-act="edit" title="Editar" aria-label="Editar ${escapeHtml(a.label)}">✎</button>
+        <button type="button" data-act="delete" title="Excluir" aria-label="Excluir ${escapeHtml(a.label)}">✕</button>
+      </li>`;
+  }
+
+  const historyHtml = (h) => `
+      <li class="al-item">
+        <div class="al-text">
+          <b>${escapeHtml(h.title)}</b>
+          <span>${escapeHtml(h.text)}</span>
+          ${noteHtml(h.note)}
+          <span class="al-meta">${accountTag(h.account)}${formatDateTime(h.at)}${h.late ? " · avisado com atraso" : ""}</span>
+        </div>
+      </li>`;
+
+  $("list").addEventListener("click", (e) => {
+    const action = e.target.closest("button")?.dataset.act;
+    const alert = data?.alerts.find((a) => a.id === e.target.closest("[data-id]")?.dataset.id);
+    if (!action || !alert) return;
+    if (action === "edit") return startEdit(alert);
+    if (editing?.id === alert.id) resetForm();
+    if (action === "toggle") act(() => sendAlert("POST", `/${alert.id}/active`, { active: !alert.active }));
+    else act(() => sendAlert("DELETE", `/${alert.id}`));
+  });
+  $("muted").addEventListener("change", (e) => act(() => sendAlert("POST", "/muted", { muted: e.target.checked })));
+  $("clear").addEventListener("click", () => act(() => sendAlert("DELETE", "/history")));
+
+  on(ALERTS_UPDATED, (state) => {
+    const first = !data;
+    data = state;
+    $("label").textContent = `Alertas (${state.activeCount})`;
+    btn.classList.toggle("active", state.activeCount > 0);
+    btn.classList.toggle("has-problem", state.problems.length > 0);
+    $("problems").hidden = !state.problems.length;
+    $("problems").innerHTML = state.problems.map((p) => `<li>${escapeHtml(p)}</li>`).join("");
+    $("muted").checked = state.muted;
+    $("list").innerHTML = state.alerts.map(alertHtml).join("") || `<li class="al-empty">Nenhum alerta ainda.</li>`;
+    $("history").innerHTML = state.history.map(historyHtml).join("") || `<li class="al-empty">Nenhum disparo ainda.</li>`;
+    $("clear").hidden = !state.history.length;
+    if (first) syncSounds();
+  });
+
+  // o tempo real avisa as mudanças; com ele desligado, confere ao abrir a janela e ao voltar para a aba
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && refresh());
+  syncForm();
+  refresh();
+}

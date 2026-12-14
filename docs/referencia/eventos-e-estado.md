@@ -3,7 +3,7 @@ titulo: Eventos e estado compartilhado do front
 resumo: Campos de core/state.js e eventos de core/events.js, com quem escreve, quem emite e quem escuta.
 arquivos: [public/core/state.js, public/core/events.js]
 rotas: []
-eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, WATCH_QUOTES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED, REPLAY_CHANGED]
+eventos: [BALANCES_UPDATED, POSITIONS_UPDATED, TAB_CHANGED, COINALYZE_KEY_CHANGED, PRICES_UPDATED, WATCH_QUOTES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, ALERTS_UPDATED, TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED, REPLAY_CHANGED]
 storage: []
 ---
 
@@ -51,6 +51,7 @@ Os componentes também guardam estado **próprio**, que não fica em `state`:
 | `FUTURES_UPDATED` | `futures:updated` | `{ asset, mark, nextFunding, oi }` | `core/live.js` (evento `futures` do `/live`) | PriceChartPanel (`onLiveFutures`) |
 | `LIQUIDATIONS_UPDATED` | `liquidations:updated` | `{ asset, events: [{ t, side, usd, price }] }` | `core/live.js` (evento `liquidations`) | PriceChartPanel (`onLiveLiquidations`) |
 | `LIVE_STATUS` | `live:status` | `"off"`, `"paused"`, `"connecting"`, `"live"`, `"reconnecting"` ou `"idle"` | `core/live.js` (só quando muda) | Topbar (`renderLiveToggle`; `reconnecting` desliga a negociação, `core/liveTrading.js`) |
+| `ALERTS_UPDATED` | `alerts:updated` | estado de `GET /alerts` | `core/live.js` (evento `alerts` do `/live`) e `alertsMenu.js` (resposta das ações) | `alertsMenu.js`; `core/live.js` (com alerta ativo, não pausa com a aba escondida) |
 | `COINALYZE_KEY_CHANGED` | `coinalyze-key:changed` | — | SettingsModal (salvou ou removeu a chave da Coinalyze) | PriceChartPanel (`reloadLiquidations`: painel, camada sobre o gráfico e mapa de liquidação); signalsPanel (limpa o cache de liquidações e recalcula os sinais) |
 | `TRADING_MODE_CHANGED` | `trading:mode-changed` | `{ env, configured, keyType, keyHint, enabled, error }` | `core/trading.js` (boot, ligar/desligar, 403 de sessão) | Topbar (interruptor), OrderTicket (mostra/esconde e carrega a boleta) |
 | `TRADING_STREAM_CHANGED` | `trading:stream-changed` | `{ status, error }` | `core/trading.js` (canal SSE `/trading/events`) | OrderTicket (indicador "conta ao vivo") |

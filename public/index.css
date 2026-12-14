@@ -14,6 +14,7 @@
 @import "./components/price-chart/chart/chart.css";
 @import "./components/price-chart/drawingSettings.css";
 @import "./components/price-chart/signals/signals.css";
+@import "./components/price-chart/alerts/alerts.css";
 @import "./components/order-ticket/OrderTicket.css";
 @import "./components/order-ticket/OrderBook.css";
 @import "./components/status-bar/StatusBar.css";

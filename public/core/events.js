@@ -18,6 +18,8 @@ export const ACCOUNT_CHANGED = "account:changed";
 export const FUTURES_UPDATED = "futures:updated";
 // Tempo real: liquidações da Binance nesse contrato (detail = { asset, events: [{ t, side, usd, price }] })
 export const LIQUIDATIONS_UPDATED = "liquidations:updated";
+// Alertas mudaram (detail = estado de GET /alerts): pelo tempo real ou por uma ação no menu Alertas
+export const ALERTS_UPDATED = "alerts:updated";
 // Tempo real: estado da conexão mudou (detail = "off" | "paused" | "connecting" | "live" | "reconnecting" | "idle")
 export const LIVE_STATUS = "live:status";
 // Posições/P&L mudaram de estado (carregando, carregadas ou com erro) — dados em `state`

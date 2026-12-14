@@ -1,15 +1,17 @@
 // Tempo real: uma conexão SSE com o server (GET /live) que traz os preços da carteira (com P&L), a vela em
 // andamento do gráfico aberto, o aviso de conta mudada (polling de saldos e ordens no server) e, do contrato
 // perpétuo da moeda do gráfico, funding, open interest e liquidações. Liga/desliga pelo interruptor "Ao vivo" do topo (lembrado no navegador) e fica
-// pausada com a aba do navegador escondida (ao voltar, o server manda o estado atual). Sem ela, o app volta ao
+// pausada com a aba do navegador escondida (ao voltar, o server manda o estado atual), a não ser que haja alerta
+// ativo: aí continua em tempo real também escondida. Sem ela, o app volta ao
 // modo foto: só o botão Atualizar busca de novo.
 import { applyLivePrices } from "./wallet.js";
 import { viewAccount, withAccountParam } from "./viewAccount.js";
-import { ACCOUNT_CHANGED, CANDLE_UPDATED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, PRICES_UPDATED, WATCH_QUOTES_UPDATED } from "./events.js";
+import { ACCOUNT_CHANGED, ALERTS_UPDATED, CANDLE_UPDATED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, LIVE_STATUS, on, PRICES_UPDATED, WATCH_QUOTES_UPDATED } from "./events.js";
 
 const STORAGE_KEY = "liveMode"; // "0" = desligado; ausente ou "1" = ligado
 
 let enabled = readEnabled();
+let hasAlerts = false; // há alerta ativo (em qualquer conta): não pausa com a aba escondida
 let source = null;
 let chart = null; // { asset, interval } do gráfico aberto
 let watch = ""; // "LTC,SOL": moedas adicionadas à lista do gráfico
@@ -31,6 +33,11 @@ function readEnabled() {
 
 export function initLive() {
   document.addEventListener("visibilitychange", reconcile);
+  on(ALERTS_UPDATED, ({ activeCount }) => {
+    if (hasAlerts === activeCount > 0) return;
+    hasAlerts = activeCount > 0;
+    reconcile();
+  });
   window.addEventListener("beforeunload", () => {
     leaving = true;
     setTimeout(() => {
@@ -77,7 +84,7 @@ export function setLiveWatch(assets) {
 }
 
 function reconcile() {
-  const want = enabled && document.visibilityState === "visible";
+  const want = enabled && (document.visibilityState === "visible" || hasAlerts);
   if (!want) {
     close();
     setStatus(enabled ? "paused" : "off");
@@ -117,6 +124,7 @@ function open() {
     ["candle", CANDLE_UPDATED],
     ["quotes", WATCH_QUOTES_UPDATED],
     ["account", ACCOUNT_CHANGED],
+    ["alerts", ALERTS_UPDATED],
     ["futures", FUTURES_UPDATED],
     ["liquidations", LIQUIDATIONS_UPDATED],
   ]) {

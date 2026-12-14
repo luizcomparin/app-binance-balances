@@ -44,6 +44,7 @@ server/
   binance/market.js        cotações, ticker 24h, exchangeInfo, conversão p/ USDT
   binance/futures.js       fapi pública: contrato perpétuo da moeda, séries /futures/data
   trading/                 negociação Spot (desligada por padrão): assinatura, regras de segurança e o único cliente de escrita
+  alerts/                  alertas: motor, regras, arquivo data/alerts.json e notificação do Windows
   coinalyze/client.js      GET autenticado na Coinalyze
   alternativeme/client.js  GET público na Alternative.me (Fear & Greed Index)
   mempool/client.js        GET público na mempool.space (hashrate da rede Bitcoin)
@@ -101,6 +102,7 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Camada: Fear & Greed Index (sentimento do mercado, Alternative.me) | [grafico-de-preco/fear-and-greed.md](docs/funcionalidades/grafico-de-preco/fear-and-greed.md) | `services/fearGreed.js`, `chart/fearGreed.js`, `chart/futuresPanes.js` |
 | Camada: custo de mineração do Bitcoin (faixa com dois cenários de energia, mempool.space) | [grafico-de-preco/custo-de-mineracao.md](docs/funcionalidades/grafico-de-preco/custo-de-mineracao.md) | `services/miningCost.js`, `chart/miningCost.js` |
 | **Replay** (voltar o gráfico a uma data e avançar vela a vela, para treinar a leitura) | [grafico-de-preco/replay.md](docs/funcionalidades/grafico-de-preco/replay.md) | `replay.js`, `replayBar.js`, `PriceChartPanel.js` |
+| **Alertas** de preço e de ordem executada (som e notificação do Windows; vigiados pelo server) | [grafico-de-preco/alertas.md](docs/funcionalidades/grafico-de-preco/alertas.md) | `server/alerts/*`, `services/alerts.js`, `price-chart/alerts/*` |
 | Layouts do gráfico (no código, "templates": perfis salvos com tempo gráfico, camadas, indicadores, desenhos) | [grafico-de-preco/templates.md](docs/funcionalidades/grafico-de-preco/templates.md) | `chartTemplates.js` |
 | Watchlist (moedas da carteira e adicionadas) e seletor de moeda | [grafico-de-preco/watchlist-e-seletor.md](docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md) | `watchlist.js`, `watchlistStore.js`, `watchlistSearch.js`, `assetPicker.js`, `services/marketAssets.js` |
 | Abas abaixo do gráfico (ordens abertas, históricos) | [grafico-de-preco/abas-de-ordens.md](docs/funcionalidades/grafico-de-preco/abas-de-ordens.md) | `*Table.js`, `periodFilter.js` |

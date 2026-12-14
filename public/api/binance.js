@@ -208,6 +208,23 @@ export async function fetchMarketAssets() {
   return getJson("/market-assets");
 }
 
+// ---- Alertas: toda mudança devolve o estado completo { alerts, activeCount, history, muted, sounds, problems } ----
+export async function fetchAlerts() {
+  return getJson("/alerts");
+}
+
+/** method + caminho depois de /alerts ("", "/<id>", "/<id>/active", "/test", "/muted", "/history"). Nunca repete sozinho. */
+export async function sendAlert(method, path = "", body = {}) {
+  const res = await fetch(withAccountParam(`/alerts${path}`, viewAccount()), {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: method === "DELETE" ? undefined : JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || res.statusText);
+  return json;
+}
+
 // Histórico de trades (execuções) de uma moeda: { trades, errors }
 export async function fetchAssetTrades(asset) {
   return getJson(`/trade-history/${encodeURIComponent(asset)}`);
