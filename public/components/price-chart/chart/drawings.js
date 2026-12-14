@@ -529,7 +529,7 @@ export function createDrawings(chart, handlers) {
           const stats = positionStats(entry, target, stop, g.style);
           const outcome = positionOutcome(getPoints(), { startMs: d.points[0].ms, endMs: d.points[1].ms, entry, target, stop }, d.type);
           const format = getSeries().priceFormatter();
-          const labels = positionLabels(stats, outcome, entry, d.type, g.style, (v) => format.format(v));
+          const labels = positionLabels(stats, outcome, entry, d.type, (v) => format.format(v));
           const active = d === preview || d.id === selected || d.id === hovered;
           paintPosition(scope, g, g.style, labels, g.style.labels === "always" || active);
           ctx.strokeStyle = COLOR; // bolinhas

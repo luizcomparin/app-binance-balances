@@ -88,14 +88,14 @@ test("positionOutcome: aguardando, em aberto, alvo e stop", () => {
 test("positionLabels: textos e resultado", () => {
   const stats = positionStats(100, 112, 95, POSITION_DEFAULT);
   const fmt = (v) => v.toFixed(2);
-  const open = positionLabels(stats, { status: "open", price: 103 }, 100, "long", POSITION_DEFAULT, fmt);
+  const open = positionLabels(stats, { status: "open", price: 103 }, 100, "long", fmt);
   assert.equal(open.target, "Alvo: 12.00 (12,00%), Valor: 24,00");
   assert.equal(open.stop, "Stop: 5.00 (5,00%), Valor: 10,00");
-  assert.deepEqual(open.center, ["P&L aberto: +6,00, Qtd: 2", "Risco/retorno: 2,40"]);
+  assert.deepEqual(open.center, ["P&L aberto: +6,00, R/R: 2,40"]);
   assert.equal(open.pnl, 6);
-  assert.equal(positionLabels(stats, { status: "open", price: 103 }, 100, "short", POSITION_DEFAULT, fmt).pnl, -6);
-  assert.equal(positionLabels(stats, { status: "stop" }, 100, "long", POSITION_DEFAULT, fmt).center[0], "Stop atingido: -10,00, Qtd: 2");
-  assert.equal(positionLabels(stats, { status: "waiting" }, 100, "long", POSITION_DEFAULT, fmt).center[0], "Aguardando entrada, Qtd: 2");
+  assert.equal(positionLabels(stats, { status: "open", price: 103 }, 100, "short", fmt).pnl, -6);
+  assert.equal(positionLabels(stats, { status: "stop" }, 100, "long", fmt).center[0], "Stop atingido: -10,00, R/R: 2,40");
+  assert.equal(positionLabels(stats, { status: "waiting" }, 100, "long", fmt).center[0], "Aguardando entrada, R/R: 2,40");
 });
 
 test("positionShape: bordas e área, com o fim antes ou depois do início", () => {

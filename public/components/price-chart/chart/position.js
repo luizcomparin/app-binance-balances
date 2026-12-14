@@ -161,8 +161,7 @@ const signed = (v) => `${v > 0 ? "+" : v < 0 ? "-" : ""}${money(Math.abs(v))}`;
  * Textos das etiquetas: { target, center: [linhas], stop, pnl } (pnl = resultado na moeda de cotação, para a cor da central).
  * fmt = formatador de preço (o do eixo do gráfico).
  */
-export function positionLabels(stats, outcome, entry, side, style, fmt) {
-  const qty = stats.qty.toLocaleString("pt-BR", { maximumFractionDigits: style.qtyDecimals });
+export function positionLabels(stats, outcome, entry, side, fmt) {
   let pnl = 0;
   let status;
   if (outcome.status === "target") {
@@ -179,7 +178,7 @@ export function positionLabels(stats, outcome, entry, side, style, fmt) {
   }
   return {
     target: `Alvo: ${fmt(stats.targetDiff)} (${pct(stats.targetPct)}), Valor: ${money(stats.targetAmount)}`,
-    center: [`${status}, Qtd: ${qty}`, `Risco/retorno: ${stats.rr.toFixed(2).replace(".", ",")}`],
+    center: [`${status}, R/R: ${stats.rr.toFixed(2).replace(".", ",")}`],
     stop: `Stop: ${fmt(stats.stopDiff)} (${pct(stats.stopPct)}), Valor: ${money(stats.stopAmount)}`,
     pnl,
   };
