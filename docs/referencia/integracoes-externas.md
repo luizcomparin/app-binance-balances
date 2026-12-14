@@ -59,7 +59,7 @@ Usado pelo tempo real ([tempo-real](../funcionalidades/tempo-real.md)). É gratu
 
 - **Endpoint:** `wss://stream.binance.com:9443/stream` (streams combinados: cada mensagem vem como `{ stream, data }`). Assinatura dinâmica com `{"method":"SUBSCRIBE"|"UNSUBSCRIBE","params":[...],"id":n}`.
 - **Limites da Binance:** 5 mensagens enviadas por segundo por conexão (o cliente manda no máximo 1 a cada 250 ms), 1024 streams por conexão (`MAX_STREAMS`), 300 conexões a cada 5 min por IP (o app usa uma, e outra enquanto o livro de ordens da boleta está aberto), conexão encerrada pela Binance com 24 h (o cliente renova com 23 h). Os pings da Binance são respondidos pelo próprio WebSocket do Node.
-- **Reconexão:** espera de 1 s, 2 s, 4 s… até 30 s (`reconnectDelay`), reassinando tudo. *Watchdog*: 2 min sem mensagens derruba e reconecta (conexão "meio aberta").
+- **Reconexão:** espera de 1 s, 2 s, 4 s… até 30 s (`reconnectDelay`), reassinando tudo. Conexão que falha antes de abrir também conta (o WebSocket do Node 22 só dispara `error` nesse caso, sem `close`), e a que não abre em 15 s é abandonada. *Watchdog*: 2 min sem mensagens derruba e reconecta (conexão "meio aberta").
 - **Só enquanto houver página conectada** em `/live`; sem página, a conexão fecha.
 
 | Stream | Frequência | Usado em |

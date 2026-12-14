@@ -13,6 +13,7 @@ const PARAMS_PER_MESSAGE = 100; // streams por SUBSCRIBE/UNSUBSCRIBE
 // esse tempo, derruba e reconecta (as velas chegam a cada ~2 s e o mark price a cada 1 s; uma moeda parada sozinha
 // pode ficar quieta, e o custo de um alarme falso é só uma reconexão)
 const SILENCE_MS = 2 * 60 * 1000;
+const OPEN_TIMEOUT_MS = 15 * 1000; // conexão que não abre nesse tempo: desiste dela e tenta outra
 export const MAX_STREAMS = 1024;
 
 // Espera antes da tentativa `attempt` (0, 1, 2...): 1 s, 2 s, 4 s... até 30 s
@@ -41,6 +42,7 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 	let attempt = 0;
 	let retryTimer = null;
 	let lifeTimer = null;
+	let openTimer = null;
 	let sendTimer = null;
 	let watchdog = null;
 	let lastMessageAt = 0;
@@ -81,8 +83,13 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 		onStatus(attempt ? "reconnecting" : "connecting");
 		const socket = new WebSocket(url);
 		ws = socket;
+		openTimer = setTimeout(() => {
+			console.warn(`[stream ${name}] a conexão não abriu em ${OPEN_TIMEOUT_MS / 1000} s: tentando de novo`);
+			drop(socket);
+		}, OPEN_TIMEOUT_MS);
 		socket.addEventListener("open", () => {
 			if (ws !== socket) return;
+			clearTimeout(openTimer);
 			ready = true;
 			attempt = 0;
 			active = new Set();
@@ -109,15 +116,18 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 			if (msg?.error) console.warn(`[stream ${name}] ${msg.error.msg || JSON.stringify(msg.error)}`);
 			else if (msg?.data) onMessage(msg.data, msg.stream);
 		});
-		socket.addEventListener("error", () => {}); // o "close" vem logo depois e cuida da reconexão
+		// conexão que falha antes de abrir (recusada, DNS, HTTP 5xx): o WebSocket do Node 22 só dispara "error", sem "close".
+		// Esperar o "close" deixaria o stream em "reconnecting" para sempre
+		socket.addEventListener("error", () => drop(socket));
 		socket.addEventListener("close", () => closed(socket));
 	}
 
 	// Fecha a conexão e já a trata como fechada: o "close" pode levar segundos (espera a resposta do outro lado, ou
 	// nunca vem numa conexão morta), e nesse meio tempo uma assinatura nova iria para um socket que está fechando
 	function drop(socket) {
+		if (ws !== socket) return;
+		closed(socket); // antes do close(): ele pode disparar "error" de novo, já ignorado
 		socket.close();
-		closed(socket);
 	}
 
 	// Renovação programada (antes das 24 h): reconecta na hora, com status "connecting". Não é queda, e
@@ -149,6 +159,7 @@ export function createStreamClient({ name, url, onMessage, onStatus = () => {} }
 		active = new Set();
 		queue.length = 0;
 		clearTimeout(lifeTimer);
+		clearTimeout(openTimer);
 		clearInterval(watchdog);
 	}
 

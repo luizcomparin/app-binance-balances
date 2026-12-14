@@ -47,3 +47,42 @@ test("queda de verdade passa por reconnecting e reconecta", (t) => {
 	sockets[1].fire("open");
 	assert.equal(statuses.at(-1), "live");
 });
+
+test("reconexão que falha antes de abrir (só error, sem close) não para as tentativas", (t) => {
+	const { sockets, statuses } = setup(t);
+	sockets[0].fire("close");
+	t.mock.timers.tick(1000);
+	sockets[1].fire("error");
+	sockets[1].fire("error"); // o Node repete o error ao fechar: não agenda duas vezes
+	t.mock.timers.tick(2000);
+	assert.equal(sockets.length, 3);
+	sockets[2].fire("error");
+	t.mock.timers.tick(4000);
+	assert.equal(sockets.length, 4);
+	sockets[3].fire("open");
+	assert.equal(statuses.at(-1), "live");
+});
+
+test("error seguido de close conta como uma queda só", (t) => {
+	const { sockets, statuses } = setup(t);
+	sockets[0].fire("error");
+	sockets[0].fire("close");
+	assert.deepEqual(statuses, ["connecting", "live", "reconnecting"]);
+	t.mock.timers.tick(1000);
+	assert.equal(sockets.length, 2);
+});
+
+test("conexão que não abre no prazo é abandonada; a que abre não é derrubada por ele", (t) => {
+	const { sockets, statuses } = setup(t);
+	sockets[0].fire("close");
+	t.mock.timers.tick(1000);
+	t.mock.timers.tick(15000); // sockets[1] não abre nem falha
+	t.mock.timers.tick(2000);
+	assert.equal(sockets.length, 3);
+	sockets[1].fire("open"); // atrasado: ignorado
+	assert.equal(statuses.at(-1), "reconnecting");
+	sockets[2].fire("open");
+	t.mock.timers.tick(20000);
+	assert.equal(sockets.length, 3);
+	assert.equal(statuses.at(-1), "live");
+});
