@@ -21,6 +21,8 @@ function setup(t, { data = emptyData() } = {}) {
 		orders: {},
 		unavailable: {},
 		candleCalls: [],
+		seriesCalls: [],
+		series: [],
 		saves: 0,
 		data,
 	};
@@ -43,9 +45,14 @@ function setup(t, { data = emptyData() } = {}) {
 			if (s.candleError) throw new Error(s.candleError);
 			return s.candles.filter((c) => from === null || c.time >= from);
 		},
+		fetchSeries: async (market, interval) => {
+			s.seriesCalls.push(interval);
+			if (s.seriesError) throw new Error(s.seriesError);
+			return structuredClone(s.series);
+		},
 		createStream(handlers) {
 			s.stream = handlers;
-			return { setSymbols: (list) => (s.symbols = list) };
+			return { setStreams: (list) => (s.symbols = list.map((x) => (x.interval === "1m" ? x.symbol : `${x.symbol}@${x.interval}`))) };
 		},
 		checkAccount: (account) => s.unavailable[account] ?? null,
 		readAccount: async (account) => {
@@ -59,7 +66,7 @@ function setup(t, { data = emptyData() } = {}) {
 		getSymbolInfo: async () => ({ BTCUSDT: { baseAsset: "BTC", quoteAsset: "USDT" }, ETHUSDT: { baseAsset: "ETH", quoteAsset: "USDT" } }),
 		now: () => s.clock,
 	});
-	s.tick = (point, closed = false, symbol = "BTCUSDT") => s.stream.onCandle(symbol, () => point, closed);
+	s.tick = (point, closed = false, symbol = "BTCUSDT", interval = "1m") => s.stream.onCandle(symbol, interval, () => point, closed);
 	return s;
 }
 
@@ -302,4 +309,82 @@ test("falha na notificação e na gravação aparecem; silenciar tira o som, men
 	s.saveError = "disco cheio";
 	await assert.rejects(s.engine.create("main", PRICE), /não foi gravada no disco/);
 	assert.match(s.engine.state().problems[0], /disco cheio/);
+});
+
+const H = 3_600_000;
+const hourBars = (closes) => closes.map((close, i) => ({ time: T0 - (closes.length - 1 - i) * H, open: close, high: close, low: close, close, volume: 1 }));
+const RSI = { kind: "indicator", asset: "BTC", interval: "1h", indicator: "rsi", period: 3, level: 60, direction: "above" };
+
+test("indicador: liga sem disparar o que já vale, dispara na vela em formação, uma vez por vela", async (t) => {
+	const s = setup(t);
+	s.engine.start();
+	t.after(() => s.engine.stop());
+	s.series = hourBars([10, 9, 8, 7, 6, 5]); // caindo: RSI baixo
+	const st = await s.engine.create("trade", RSI);
+	assert.equal(st.alerts[0].label, "BTC/USDT: RSI 3 cruzar acima de 60 · 1h");
+	assert.equal(st.alerts[0].repeat, true); // padrão dos indicadores
+	assert.ok(s.symbols.includes("BTCUSDT@1h"));
+
+	const tick = (close) => s.tick({ time: T0, open: 5, high: Math.max(5, close), low: Math.min(5, close), close, volume: 1 }, false, "BTCUSDT", "1h");
+	tick(5.5);
+	assert.equal(s.toasts.length, 0);
+	tick(9); // RSI exatamente 60: ainda não passou
+	assert.equal(s.toasts.length, 0);
+	tick(12); // a vela em formação puxa o RSI para cima
+	assert.equal(s.toasts.length, 1);
+	assert.equal(s.toasts[0].lines[0], "BTC/USDT: RSI 3 cruzou acima de 60 · 1h");
+	assert.match(s.toasts[0].lines[1], /^RSI \d.* · preço 12,00$/);
+	assert.match(s.toasts[0].lines[2], /Conta Trade/);
+	tick(5); // apaga
+	tick(12); // acende de novo na mesma vela
+	assert.equal(s.toasts.length, 1);
+	// vela seguinte: depois de apagar, pode disparar de novo
+	s.tick({ time: T0, open: 5, high: 12, low: 5, close: 12, volume: 1 }, true, "BTCUSDT", "1h");
+	s.tick({ time: T0 + H, open: 12, high: 12, low: 4, close: 4, volume: 1 }, false, "BTCUSDT", "1h");
+	s.tick({ time: T0 + H, open: 12, high: 20, low: 4, close: 20, volume: 1 }, false, "BTCUSDT", "1h");
+	assert.equal(s.toasts.length, 2);
+});
+
+test("indicador: histórico insuficiente e falha de leitura não criam o alerta", async (t) => {
+	const s = setup(t);
+	s.series = hourBars([10, 9]);
+	await assert.rejects(s.engine.create("main", RSI), (e) => e.status === 400 && /Histórico insuficiente.*2 velas/.test(e.message));
+	s.seriesError = "sem rede";
+	await assert.rejects(s.engine.create("main", RSI), (e) => e.status === 502 && /sem rede/.test(e.message));
+	assert.equal(s.engine.state().alerts.length, 0);
+	await assert.rejects(s.engine.create("main", { ...RSI, indicator: "nada" }), (e) => e.status === 400);
+});
+
+test("indicador: vela faltando ou reconexão buscam de novo e avisam o que passou, com atraso", async (t) => {
+	const s = setup(t);
+	s.engine.start();
+	t.after(() => s.engine.stop());
+	s.series = hourBars([10, 9, 8, 7, 6, 5]);
+	await s.engine.create("main", { ...RSI, repeat: false });
+	// a conexão caiu; nesse meio tempo uma vela fechou com o RSI alto
+	s.series = [...hourBars([10, 9, 8, 7, 6, 5]), { time: T0 + H, open: 5, high: 12, low: 5, close: 12, volume: 1 }, { time: T0 + 2 * H, open: 12, high: 12, low: 11, close: 11, volume: 1 }];
+	s.clock = T0 + 2 * H + 10 * MIN; // a vela T0+H fechou há 10 min
+	s.tick({ time: T0 + 2 * H, open: 12, high: 12, low: 11, close: 11, volume: 1 }, false, "BTCUSDT", "1h"); // pulou a vela T0
+	await flush();
+	assert.equal(s.toasts.length, 1);
+	assert.match(s.toasts[0].lines[2], /aconteceu em/);
+	assert.equal(s.engine.state().activeCount, 0); // sem repetir: desliga
+	assert.ok(!s.symbols.includes("BTCUSDT@1h"));
+});
+
+test("indicador: falha ao buscar as velas aparece como problema e é tentada de novo", async (t) => {
+	const s = setup(t);
+	s.engine.start();
+	t.after(() => s.engine.stop());
+	s.series = hourBars([10, 9, 8, 7, 6, 5]);
+	await s.engine.create("main", RSI);
+	s.seriesError = "fora do ar";
+	s.stream.onStatus("live");
+	await flush();
+	assert.match(s.engine.state().problems[0], /indicador.*1h.*fora do ar/);
+	s.seriesError = null;
+	s.clock += 10_000;
+	s.tick({ time: T0, open: 5, high: 5, low: 5, close: 5, volume: 1 }, false, "BTCUSDT", "1h");
+	await flush();
+	assert.deepEqual(s.engine.state().problems, []);
 });

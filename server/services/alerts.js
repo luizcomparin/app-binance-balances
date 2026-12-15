@@ -40,6 +40,12 @@ async function fetchCandles(market, from) {
 	}
 }
 
+// últimas velas do tempo gráfico de um alerta de indicador (a última é a em andamento)
+async function fetchSeries(market, interval) {
+	const rows = await publicGet(`/api/v3/klines?symbol=${market.symbol}&interval=${interval}&limit=${PAGE}`);
+	return rows.map((r) => klineRowToPoint(r, market));
+}
+
 // aberta ao clicar na notificação (lida por public/core/alertLink.js)
 function pageUrl(asset, account) {
 	const params = new URLSearchParams({ ...(asset ? { moeda: asset } : {}), conta: account });
@@ -51,6 +57,7 @@ export const alerts = createAlertEngine({
 	notify: ({ asset, account, ...toast }) => showToast(buildToastXml({ ...toast, url: pageUrl(asset, account) })),
 	resolveMarket: resolveChartSymbol,
 	fetchCandles,
+	fetchSeries,
 	createStream({ onCandle, onStatus }) {
 		const client = createStreamClient({
 			name: "alertas",
@@ -58,10 +65,10 @@ export const alerts = createAlertEngine({
 			onStatus,
 			onMessage(data) {
 				const k = parseKline(data);
-				if (k) onCandle(k.symbol, (market) => klineRowToPoint(k.row, market), k.closed);
+				if (k) onCandle(k.symbol, k.interval, (market) => klineRowToPoint(k.row, market), k.closed);
 			},
 		});
-		return { setSymbols: (symbols) => client.setStreams(symbols.map((s) => `${s.toLowerCase()}@kline_1m`)) };
+		return { setStreams: (list) => client.setStreams(list.map(({ symbol, interval }) => `${symbol.toLowerCase()}@kline_${interval}`)) };
 	},
 	checkAccount(account) {
 		if (account === "main") return hasCredentials() ? null : "chave da API da Binance não configurada (Configurações).";

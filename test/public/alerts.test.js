@@ -1,7 +1,7 @@
 // Alertas na página: corpo do formulário, estado na lista e link da notificação.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alertBody, alertInput, alertStatus, chartAlertLines, sideWarning, suggestedTarget } from "../../public/components/price-chart/alerts/alertForm.js";
+import { alertBody, alertInput, alertStatus, chartAlertLines, INDICATOR_FIELDS, sideWarning, suggestedInterval, suggestedTarget } from "../../public/components/price-chart/alerts/alertForm.js";
 import { lineAt } from "../../public/components/price-chart/chart/alertLines.js";
 import { parseAlertLink } from "../../public/core/alertLink.js";
 import { parseAlertInput } from "../../server/alerts/model.js";
@@ -73,4 +73,28 @@ test("lineAt: a linha mais próxima dentro da tolerância", () => {
   assert.equal(lineAt(lines, 104), "b");
   assert.equal(lineAt(lines, 102), "a");
   assert.equal(lineAt(lines, 120), null);
+});
+
+test("alertBody e alertInput de indicador: cada indicador vai e volta pelo server com os padrões", () => {
+  for (const [indicator, defaults] of Object.entries(INDICATOR_FIELDS)) {
+    const fields = { ...FIELDS, kind: "indicator", interval: "4h", indicator, indDirection: "below", maType: "", period: "", level: "", fast: "", slow: "", mult: "", factor: "" };
+    for (const [k, v] of Object.entries(defaults)) fields[k] = String(v);
+    const parsed = parseAlertInput(alertBody(fields, "ETH"));
+    assert.equal(parsed.indicator, indicator);
+    assert.equal(parsed.interval, "4h");
+    for (const [k, v] of Object.entries(defaults)) assert.equal(parsed[k], v, `${indicator}.${k}`);
+    // salvo → corpo de novo: mesma configuração
+    assert.deepEqual(parseAlertInput(alertInput({ ...parsed, id: "x", account: "main", active: true })), parsed);
+  }
+});
+
+test("alertBody de indicador: campo vazio vira erro claro do server", () => {
+  const fields = { ...FIELDS, kind: "indicator", interval: "1h", indicator: "rsi", indDirection: "above", period: "", level: "70" };
+  assert.throws(() => parseAlertInput(alertBody(fields, "BTC")), /Período do RSI/);
+});
+
+test("suggestedInterval: o do gráfico quando o alerta aceita", () => {
+  assert.equal(suggestedInterval("4h"), "4h");
+  assert.equal(suggestedInterval("1M"), "1h");
+  assert.equal(suggestedInterval(null), "1h");
 });

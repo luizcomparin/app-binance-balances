@@ -1921,6 +1921,7 @@ function initAlerts() {
     getAsset: getChartAsset,
     // preço de agora: o do replay é do passado e o alerta vigia o atual
     getPrice: () => (view.replay ? null : (view.points?.at(-1)?.close ?? null)),
+    getInterval: () => view.interval,
     pickPrice: (onEnd) => pickChartPrice(onEnd),
   });
   on(ALERTS_UPDATED, (state) => {

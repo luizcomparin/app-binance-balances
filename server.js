@@ -93,7 +93,7 @@ API (só neste computador):
    • ${base}/settings/api-key            status da chave da Binance (POST troca)
    • ${base}/settings/coinalyze-key      status da chave da Coinalyze (POST troca)
    • ${base}/trading/status              negociação: ambiente, chave e modo (sempre começa em Negociação off)
-   • ${base}/alerts                      alertas de preço e de ordens executadas (som e notificação do Windows)
+   • ${base}/alerts                      alertas de preço, indicadores e ordens executadas (som e notificação do Windows)
    • ${base}/raw  ·  /avg-buy-prices     dados crus da conta / compatibilidade
 `);
 });

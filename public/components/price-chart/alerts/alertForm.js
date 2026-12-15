@@ -1,14 +1,34 @@
 // Formulário dos alertas: valores dos campos ↔ corpo da API (funções puras).
 
+// Parâmetros de cada indicador (campos do formulário com o mesmo nome) e os padrões, iguais aos do server
+// (server/alerts/indicatorRule.js) e aos dos painéis do gráfico
+export const INDICATOR_FIELDS = {
+  rsi: { period: 14, level: 70 },
+  "price-ma": { maType: "EMA", period: 200 },
+  "ma-cross": { maType: "EMA", fast: 50, slow: 200 },
+  "macd-signal": {},
+  "macd-zero": {},
+  bollinger: { period: 20, mult: 2 },
+  volume: { period: 20, factor: 2 },
+};
+export const INDICATOR_INTERVALS = ["15m", "1h", "4h", "1d", "1w"];
+
 /** Campos do formulário (textos e booleanos) → corpo de POST/PUT /alerts. asset = moeda do alerta de preço ou da ordem */
 export function alertBody(f, asset) {
   const common = { kind: f.kind, note: f.note, repeat: f.repeat, insistent: f.insistent, sound: f.sound };
   if (f.kind === "order") return { ...common, asset: f.allAssets ? null : asset, side: f.side };
+  if (f.kind === "indicator") {
+    const params = Object.keys(INDICATOR_FIELDS[f.indicator] ?? {}).map((k) => [k, k === "maType" ? f[k] : Number(f[k])]);
+    return { ...common, asset, interval: f.interval, indicator: f.indicator, direction: f.indDirection, ...Object.fromEntries(params) };
+  }
   return { ...common, asset, direction: f.direction, target: Number(f.target), cooldownMin: Number(f.cooldownMin) };
 }
 
 /** Preço sugerido no campo: o atual, sem as casas sem sentido de um par invertido (1/preço) */
 export const suggestedTarget = (price) => (price > 0 ? String(Number(price.toPrecision(8))) : "");
+
+/** Tempo gráfico sugerido para um alerta de indicador novo: o do gráfico, se houver; senão 1h */
+export const suggestedInterval = (chartInterval) => (INDICATOR_INTERVALS.includes(chartInterval) ? chartInterval : "1h");
 
 /** Estado do alerta na lista: { text, cls } */
 export function alertStatus(a, formatDateTime) {
@@ -22,6 +42,10 @@ export function alertStatus(a, formatDateTime) {
 export function alertInput(a, target = a.target) {
   const common = { kind: a.kind, asset: a.asset, note: a.note, repeat: a.repeat, insistent: a.insistent, sound: a.sound };
   if (a.kind === "order") return { ...common, side: a.side };
+  if (a.kind === "indicator") {
+    const params = Object.keys(INDICATOR_FIELDS[a.indicator] ?? {}).map((k) => [k, a[k]]);
+    return { ...common, interval: a.interval, indicator: a.indicator, direction: a.direction, ...Object.fromEntries(params) };
+  }
   return { ...common, direction: a.direction, target, cooldownMin: a.cooldownMin };
 }
 

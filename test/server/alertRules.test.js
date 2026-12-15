@@ -9,6 +9,8 @@ import { isExecuted, matchesOrder, MAX_SYMBOLS, symbolsToCheck } from "../../ser
 import { describeAlert, orderEventText, parseAlertInput } from "../../server/alerts/model.js";
 import { buildToastXml } from "../../server/alerts/toast.js";
 import { openStore } from "../../server/alerts/store.js";
+import { describeIndicator, indicatorStates, parseIndicatorCondition, scanIndicator } from "../../server/alerts/indicatorRule.js";
+import { rsi } from "../../public/components/price-chart/chart/rsi.js";
 
 const range = (high, low, close) => ({ high, low, close });
 
@@ -160,4 +162,58 @@ test("openStore: grava e relê; arquivo ilegível é guardado e avisado", (t) =>
 	assert.match(broken.problem, /ilegível/);
 	assert.deepEqual(broken.data.alerts, []);
 	assert.equal(fs.readFileSync(`${file}.ilegivel-7`, "utf8"), "{quebrado");
+});
+
+
+const bars = (closes, volumes = []) => closes.map((close, i) => ({ time: i * 60_000, open: close, high: close, low: close, close, volume: volumes[i] ?? 1 }));
+
+test("parseIndicatorCondition: padrões, limites e erros claros", () => {
+	assert.deepEqual(parseIndicatorCondition({ indicator: "rsi", interval: "1h", direction: "above" }), { interval: "1h", indicator: "rsi", direction: "above", period: 14, level: 70 });
+	assert.equal(parseIndicatorCondition({ indicator: "volume", interval: "4h", direction: "below" }).direction, "above"); // volume só sobe
+	const bad = [
+		{ indicator: "rsi", interval: "1m", direction: "above" },
+		{ indicator: "rsi", interval: "1h", direction: "up" },
+		{ indicator: "rsi", interval: "1h", direction: "above", level: 100 },
+		{ indicator: "rsi", interval: "1h", direction: "above", period: 14.5 },
+		{ indicator: "ma-cross", interval: "1d", direction: "above", fast: 200, slow: 50 },
+		{ indicator: "price-ma", interval: "1d", direction: "above", maType: "WMA" },
+		{ indicator: "constructor", interval: "1d", direction: "above" },
+	];
+	for (const b of bad) assert.throws(() => parseIndicatorCondition(b), (e) => e.status === 400, JSON.stringify(b));
+	assert.equal(describeIndicator(parseIndicatorCondition({ indicator: "ma-cross", interval: "1d", direction: "above" })), "EMA 50 cruzar a EMA 200 para cima · Diário");
+});
+
+test("indicatorStates: mesmo valor do painel (RSI) e cada condição", () => {
+	const points = bars([10, 11, 12, 11, 13, 14, 13, 15, 16, 15]);
+	const c = parseIndicatorCondition({ indicator: "rsi", interval: "1h", direction: "above", period: 3, level: 60 });
+	const states = indicatorStates(c, points);
+	const r = rsi(points, 3);
+	assert.equal(states[2], null); // aquecimento
+	states.forEach((s, i) => s && assert.deepEqual(s, { on: r[i] > 60, value: r[i] }));
+
+	const ma = indicatorStates(parseIndicatorCondition({ indicator: "price-ma", interval: "1h", direction: "below", maType: "SMA", period: 2 }), bars([10, 12, 11]));
+	assert.deepEqual(ma.map((s) => s?.on ?? null), [null, false, true]);
+
+	const vol = indicatorStates(parseIndicatorCondition({ indicator: "volume", interval: "1h", direction: "above", period: 2, factor: 2 }), bars([1, 1, 1, 1], [10, 10, 15, 25]));
+	assert.deepEqual(vol.map((s) => s?.on ?? null), [null, null, false, true]); // a média é das velas anteriores
+});
+
+test("scanIndicator: dispara na passagem, uma vez por vela, e recupera velas fechadas", () => {
+	const points = bars([1, 1, 1, 1]);
+	const S = (...ons) => ons.map((on) => (on === null ? null : { on, value: 0 }));
+	// já valia ao ligar: não dispara
+	assert.deepEqual(scanIndicator({ on: true, checkedBar: null, lastBar: null }, points, S(null, true, true, true)).events, []);
+	// passou a valer na vela em formação
+	let r = scanIndicator({ on: false, checkedBar: 120_000, lastBar: null }, points, S(null, false, false, true));
+	assert.deepEqual(r.events, [{ index: 3 }]);
+	assert.equal(r.lastBar, 180_000);
+	assert.equal(r.checkedBar, 120_000);
+	// apagou e acendeu de novo na mesma vela: não repete
+	r = scanIndicator({ ...r, on: false }, points, S(null, false, false, true));
+	assert.deepEqual(r.events, []);
+	// recuperação: passagens nas velas fechadas depois da última conferida
+	r = scanIndicator({ on: false, checkedBar: 0, lastBar: null }, points, S(false, true, false, true), { catchUp: true });
+	assert.deepEqual(r.events, [{ index: 1 }, { index: 3 }]);
+	// sem catchUp, as fechadas não contam
+	assert.deepEqual(scanIndicator({ on: false, checkedBar: 0, lastBar: null }, points, S(false, true, false, false)).events, []);
 });

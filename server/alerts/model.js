@@ -1,6 +1,7 @@
 // Alertas: validação do que a página manda, sons disponíveis e textos (funções puras).
 import { ACCOUNT_LABELS } from "../lib/accountScope.js";
 import { formatPrice, formatQty } from "../../public/core/format.js";
+import { describeIndicator, parseIndicatorCondition, showIndicatorValue } from "./indicatorRule.js";
 
 export const MAX_ALERTS = 100;
 const NOTE_MAX = 80;
@@ -42,7 +43,7 @@ export function parseSound({ sound, insistent = false }) {
 /** Corpo mandado pela página → campos do alerta, completos e válidos. Campo inválido = erro, nunca um valor trocado. */
 export function parseAlertInput(body) {
 	if (!body || typeof body !== "object") throw alertError("Alerta inválido.");
-	const kind = oneOf(body.kind, ["price", "order"], "Tipo de alerta inválido.");
+	const kind = oneOf(body.kind, ["price", "order", "indicator"], "Tipo de alerta inválido.");
 	const allAssets = kind === "order" && body.asset === null; // ordem: null = qualquer moeda
 	if (!allAssets && !(typeof body.asset === "string" && /^[A-Z0-9]{1,20}$/.test(body.asset))) throw alertError("Moeda inválida.");
 	const note = body.note ?? "";
@@ -52,10 +53,11 @@ export function parseAlertInput(body) {
 		asset: body.asset,
 		// sem caracteres de controle: o XML da notificação não os aceita
 		note: note.replace(/[\u0000-\u001f\u007f￾￿]+/g, " ").trim().slice(0, NOTE_MAX),
-		repeat: oneOf(body.repeat ?? kind === "order", [true, false], "Opção de repetição inválida."),
+		repeat: oneOf(body.repeat ?? kind !== "price", [true, false], "Opção de repetição inválida."),
 		...parseSound(body),
 	};
 	if (kind === "order") return { ...common, side: oneOf(body.side ?? "any", Object.keys(SIDES), "Lado da ordem inválido.") };
+	if (kind === "indicator") return { ...common, ...parseIndicatorCondition(body) };
 	const { target } = body;
 	if (typeof target !== "number" || !Number.isFinite(target) || target <= 0) throw alertError("Informe um preço maior que zero.");
 	return {
@@ -70,8 +72,9 @@ const pairLabel = (asset) => (asset === "USDT" ? "USDT/BRL" : `${asset}/USDT`);
 
 export const accountLabel = (account) => `Conta ${ACCOUNT_LABELS[account]}`;
 
-/** O que o alerta vigia: "BTC/USDT cair até 60.000,00" / "Ordem executada: BTC, venda" */
+/** O que o alerta vigia: "BTC/USDT cair até 60.000,00" / "Ordem executada: BTC, venda" / "BTC/USDT: RSI 14 cruzar acima de 70 · 1h" */
 export function describeAlert(a) {
+	if (a.kind === "indicator") return `${pairLabel(a.asset)}: ${describeIndicator(a)}`;
 	if (a.kind === "price") return `${pairLabel(a.asset)} ${DIRECTIONS[a.direction]} ${formatPrice(a.target)}`;
 	return `Ordem executada: ${a.asset ?? "todas as moedas"}, ${SIDES[a.side]}`;
 }
@@ -80,6 +83,11 @@ export function describeAlert(a) {
 export function priceEventText(alert, { fired, price }) {
 	const verb = fired === "up" ? "subiu até" : "caiu até";
 	return { title: `${pairLabel(alert.asset)} ${verb} ${formatPrice(alert.target)}`, text: `Preço: ${formatPrice(price)}` };
+}
+
+/** Texto do disparo de indicador: { title, text }; value = valor do indicador, price = preço naquele momento */
+export function indicatorEventText(alert, { value, price }) {
+	return { title: `${pairLabel(alert.asset)}: ${describeIndicator(alert, true)}`, text: `${showIndicatorValue(alert, value)} · preço ${formatPrice(price)}` };
 }
 
 /** Texto do disparo de ordem executada: { title, text } */

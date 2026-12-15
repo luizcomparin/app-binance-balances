@@ -7,16 +7,17 @@ import { ALERTS_UPDATED, CHART_ASSET_CHANGED, emit, on } from "../../../core/eve
 import { formatDateTime, formatPrice } from "../../../core/format.js";
 import { VIEW_ACCOUNT_LABELS, viewAccount } from "../../../core/viewAccount.js";
 import { pairLabel } from "../chartQuote.js";
-import { alertBody, alertInput, alertStatus, sideWarning, suggestedTarget } from "./alertForm.js";
+import { alertBody, alertInput, alertStatus, INDICATOR_FIELDS, sideWarning, suggestedInterval, suggestedTarget } from "./alertForm.js";
 
 const $ = (id) => document.getElementById(`price-chart-alerts-${id}`);
 
 /**
  * getAsset(): moeda do gráfico ou null; getPrice(): preço de agora dela ou null (no replay, null);
+ * getInterval(): tempo gráfico aberto (sugestão do alerta de indicador);
  * pickPrice(onEnd): escolha de um preço com um clique no gráfico (false = não começou).
  * Devolve { openNew(price), openEdit(id), move(id, price) }
  */
-export function initAlertsMenu({ getAsset, getPrice, pickPrice }) {
+export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, pickPrice }) {
   const btn = $("btn");
   const pop = $("pop");
   const form = $("form");
@@ -86,6 +87,7 @@ export function initAlertsMenu({ getAsset, getPrice, pickPrice }) {
   function syncForm() {
     const kind = f.kind.value;
     for (const el of form.querySelectorAll("[data-kind]")) el.hidden = el.dataset.kind !== kind;
+    syncIndicator();
     f.target.disabled = kind !== "price"; // campo escondido não pode barrar o envio
     f.kind.disabled = !!editing;
     $("cooldown").hidden = kind !== "price" || !f.repeat.checked;
@@ -100,6 +102,35 @@ export function initAlertsMenu({ getAsset, getPrice, pickPrice }) {
     syncSounds();
   }
 
+  // só os parâmetros do indicador escolhido, desabilitados os outros (campo escondido não barra o envio)
+  const DIRECTION_TEXT = {
+    rsi: ["Cruzar acima do nível", "Cruzar abaixo do nível"],
+    "price-ma": ["Preço cruzar a média para cima", "Preço cruzar a média para baixo"],
+    "ma-cross": ["Rápida cruzar a lenta para cima", "Rápida cruzar a lenta para baixo"],
+    "macd-signal": ["MACD cruzar o sinal para cima", "MACD cruzar o sinal para baixo"],
+    "macd-zero": ["MACD cruzar o zero para cima", "MACD cruzar o zero para baixo"],
+    bollinger: ["Preço sair acima da banda superior", "Preço sair abaixo da banda inferior"],
+  };
+  function syncIndicator() {
+    const on = f.kind.value === "indicator";
+    const ind = f.indicator.value;
+    for (const el of form.querySelectorAll("[data-ind]")) {
+      const shown = el.dataset.ind.split(" ").includes(ind);
+      el.hidden = !shown;
+      for (const input of el.matches("select, input") ? [el] : el.querySelectorAll("select, input")) input.disabled = !on || !shown;
+    }
+    const [up, down] = DIRECTION_TEXT[ind] ?? ["Para cima", "Para baixo"];
+    f.indDirection.options[0].textContent = up;
+    f.indDirection.options[1].textContent = down;
+    $("ind-hint").textContent =
+      "Conta também a vela em formação: avisa quando a condição passa a valer, no máximo uma vez por vela (se já vale agora, espera deixar de valer e voltar)." +
+      (ind.startsWith("macd") ? " MACD 12/26/9, como no painel." : "");
+  }
+
+  function indicatorDefaults() {
+    for (const [k, v] of Object.entries(INDICATOR_FIELDS[f.indicator.value])) f[k].value = v;
+  }
+
   function syncSounds(selected = f.sound.value) {
     const list = data?.sounds[f.insistent.checked ? "insistent" : "short"] ?? [];
     f.sound.innerHTML = list.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`).join("");
@@ -110,13 +141,17 @@ export function initAlertsMenu({ getAsset, getPrice, pickPrice }) {
     editing = null;
     form.reset();
     f.target.value = suggestedTarget(getPrice());
+    f.interval.value = suggestedInterval(getInterval());
+    indicatorDefaults();
     syncForm();
   }
 
   function startEdit(alert) {
     editing = alert;
     form.reset();
-    for (const key of ["kind", "direction", "side", "target", "note", "cooldownMin"]) if (key in alert) f[key].value = alert[key];
+    const keys = alert.kind === "indicator" ? ["kind", "interval", "indicator", "note", ...Object.keys(INDICATOR_FIELDS[alert.indicator] ?? {})] : ["kind", "direction", "side", "target", "note", "cooldownMin"];
+    for (const key of keys) if (key in alert) f[key].value = alert[key];
+    if (alert.kind === "indicator") f.indDirection.value = alert.direction;
     f.repeat.checked = alert.repeat;
     f.insistent.checked = alert.insistent;
     f.allAssets.checked = alert.asset === null;
@@ -127,7 +162,11 @@ export function initAlertsMenu({ getAsset, getPrice, pickPrice }) {
   }
 
   f.kind.addEventListener("change", () => {
-    f.repeat.checked = f.kind.value === "order"; // padrão de cada tipo
+    f.repeat.checked = f.kind.value !== "price"; // padrão de cada tipo
+    syncForm();
+  });
+  f.indicator.addEventListener("change", () => {
+    indicatorDefaults();
     syncForm();
   });
   f.repeat.addEventListener("change", syncForm);
@@ -155,9 +194,9 @@ export function initAlertsMenu({ getAsset, getPrice, pickPrice }) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const asset = formAsset();
-    if (!asset && f.kind.value === "price") return message("Abra uma moeda no gráfico antes de criar o alerta.", true);
+    if (!asset && f.kind.value !== "order") return message("Abra uma moeda no gráfico antes de criar o alerta.", true);
     const fields = Object.fromEntries(
-      ["kind", "direction", "side", "target", "note", "cooldownMin", "sound"].map((k) => [k, f[k].value]).concat(["allAssets", "repeat", "insistent"].map((k) => [k, f[k].checked]))
+      ["kind", "direction", "side", "target", "note", "cooldownMin", "sound", "interval", "indicator", "indDirection", "maType", "period", "level", "fast", "slow", "mult", "factor"].map((k) => [k, f[k].value]).concat(["allAssets", "repeat", "insistent"].map((k) => [k, f[k].checked]))
     );
     const body = alertBody(fields, asset);
     const target = editing;

@@ -67,7 +67,7 @@ Usado pelo tempo real ([tempo-real](../funcionalidades/tempo-real.md)). É gratu
 | `<par>@miniTicker` | ~1 s | preços e 24h da carteira (pares de `priceSymbolsInUSDT`) e USDT/BRL |
 | `<par>@depth@100ms` | 100 ms | livro de ordens da boleta (conexão própria; foto em `GET /api/v3/depth?limit=5000`, peso 250) |
 | `<par>@kline_<1h\|4h\|1d\|1w\|1M>` | ~2 s | vela em andamento do gráfico aberto |
-| `<par>@kline_1m` | ~2 s | alertas de preço (conexão própria) |
+| `<par>@kline_1m` e `<par>@kline_<tempo>` | ~2 s | alertas de preço (1 min) e de indicador (tempo gráfico do alerta), na conexão própria dos alertas |
 
 **Futuros:** segunda conexão em `wss://fstream.binance.com/market/stream`, com o mesmo cliente e os mesmos limites (a Binance aceita 10 mensagens/s nos futuros). A Binance separou os endpoints de WebSocket dos futuros em `/market`, `/public` e `/private`; o antigo `/stream` aceita a assinatura, mas não manda mais `markPrice` nem `forceOrder`.
 

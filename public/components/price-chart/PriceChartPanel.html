@@ -299,6 +299,7 @@
                 <select name="kind" aria-label="Tipo de alerta">
                   <option value="price">Preço</option>
                   <option value="order">Ordem executada</option>
+                  <option value="indicator">Indicador</option>
                 </select>
                 <select name="direction" data-kind="price" aria-label="Condição">
                   <option value="cross">Cruzar (sobe ou cai)</option>
@@ -310,6 +311,40 @@
                   <option value="BUY">Só compra</option>
                   <option value="SELL">Só venda</option>
                 </select>
+              </div>
+              <div class="al-ind" data-kind="indicator">
+                <div class="al-row">
+                  <select name="indicator" aria-label="Indicador">
+                    <option value="rsi">RSI</option>
+                    <option value="price-ma">Preço × média móvel</option>
+                    <option value="ma-cross">Cruzamento de médias</option>
+                    <option value="macd-signal">MACD × linha de sinal</option>
+                    <option value="macd-zero">MACD × zero</option>
+                    <option value="bollinger">Bandas de Bollinger</option>
+                    <option value="volume">Volume acima da média</option>
+                  </select>
+                  <select name="interval" aria-label="Tempo gráfico">
+                    <option value="15m">15 min</option>
+                    <option value="1h">1h</option>
+                    <option value="4h">4h</option>
+                    <option value="1d">Diário</option>
+                    <option value="1w">Semanal</option>
+                  </select>
+                </div>
+                <select name="indDirection" aria-label="Direção" data-ind="rsi price-ma ma-cross macd-signal macd-zero bollinger">
+                  <option value="above">Para cima</option>
+                  <option value="below">Para baixo</option>
+                </select>
+                <div class="al-params">
+                  <label data-ind="price-ma ma-cross">Média <select name="maType"><option value="EMA">EMA</option><option value="SMA">SMA</option></select></label>
+                  <label data-ind="rsi price-ma bollinger volume">Período <input type="number" name="period" min="2" max="500" step="1" /></label>
+                  <label data-ind="rsi">Nível <input type="number" name="level" min="1" max="99" step="any" /></label>
+                  <label data-ind="ma-cross">Rápida <input type="number" name="fast" min="2" max="499" step="1" /></label>
+                  <label data-ind="ma-cross">Lenta <input type="number" name="slow" min="3" max="500" step="1" /></label>
+                  <label data-ind="bollinger">Desvios <input type="number" name="mult" min="0.5" max="5" step="any" /></label>
+                  <label data-ind="volume">Múltiplo <input type="number" name="factor" min="1.1" max="50" step="any" /></label>
+                </div>
+                <p class="pc-tpl-hint" id="price-chart-alerts-ind-hint"></p>
               </div>
               <label class="al-field" data-kind="price">
                 <span id="price-chart-alerts-target-label">Preço</span>

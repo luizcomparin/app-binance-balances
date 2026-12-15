@@ -2,10 +2,13 @@
 // Não lê .env nem rede por conta própria: tudo vem de fora (server/services/alerts.js), e por isso é testado em
 // test/server/alertEngine.test.js. Só avisa: nunca cria nem cancela ordens.
 //   - Preço: velas de 1 min pelo WebSocket; qualquer buraco (queda, suspensão, server desligado) é buscado no REST.
+//   - Indicadores: as últimas SERIES_MAX velas do tempo gráfico do alerta pelo REST, e a vela em formação pelo WebSocket.
 //   - Ordens: a conta é lida a cada ORDERS_POLL_MS.
 import crypto from "node:crypto";
 import { mapLimit } from "../lib/cache.js";
-import { accountLabel, alertError, describeAlert, MAX_ALERTS, orderEventText, parseAlertInput, parseSound, priceEventText, SOUNDS } from "./model.js";
+import { mergeLivePoint } from "../lib/klines.js";
+import { accountLabel, alertError, describeAlert, indicatorEventText, MAX_ALERTS, orderEventText, parseAlertInput, parseSound, priceEventText, SOUNDS } from "./model.js";
+import { describeIndicator, INDICATOR_INTERVALS, INTERVAL_MS, indicatorStates, scanIndicator } from "./indicatorRule.js";
 import { isExecuted, matchesOrder, orderKey, symbolsToCheck } from "./orderRule.js";
 import { evaluatePrice, isContiguous, mergeCandle, newRange, positionOf } from "./priceRule.js";
 
@@ -18,6 +21,7 @@ const MAX_CATCH_UP_MS = 30 * 24 * 60 * 60_000;
 const ORDERS_OVERLAP_MS = 10 * 60_000; // a leitura da conta pode vir do cache: olha um pouco antes da última
 const HISTORY_MAX = 50;
 const SEEN_MAX = 500;
+const SERIES_MAX = 1000; // velas guardadas por par e tempo gráfico (uma página do REST)
 const TOASTS_PER_POLL = 3; // ordens demais de uma vez: o resto vai numa notificação só
 
 /**
@@ -25,7 +29,8 @@ const TOASTS_PER_POLL = 3; // ordens demais de uma vez: o resto vai numa notific
  *   notify({ lines, asset, account, sound, insistent, muted }): Promise,
  *   resolveMarket(asset): Promise<{ symbol, inverted, usdtQuoted }>,
  *   fetchCandles(market, fromMs | null): Promise<[{ time, high, low, close }]> (a última é a em andamento; null = só as últimas),
- *   createStream({ onCandle(symbol, market => vela, closed), onStatus(status) }): { setSymbols(pares) },
+ *   fetchSeries(market, interval): Promise<velas> (as últimas SERIES_MAX; a última é a em andamento),
+ *   createStream({ onCandle(symbol, interval, market => vela, closed), onStatus(status) }): { setStreams([{ symbol, interval }]) },
  *   checkAccount(account): motivo de não poder ler a conta, ou null,
  *   readAccount(account): Promise<{ open: [{ symbol, orderId }], balances }>,
  *   fetchOrders(account, symbol): Promise<ordens>,
@@ -46,12 +51,21 @@ export function createAlertEngine(deps) {
 	const stream = deps.createStream({
 		onCandle,
 		onStatus(status) {
-			if (status === "live") for (const symbol of priceMarkets().keys()) quietly(catchUp(symbol)); // o que passou sem conexão
+			if (status !== "live") return;
+			// o que passou sem conexão
+			for (const symbol of priceMarkets().keys()) quietly(catchUp(symbol));
+			for (const key of indicatorSeries().keys()) quietly(loadSeries(key));
 		},
 	});
 
 	const activeAlerts = (kind) => data.alerts.filter((a) => a.active && a.kind === kind);
 	const priceMarkets = () => new Map(activeAlerts("price").map((a) => [a.market.symbol, a.market]));
+	const seriesKey = (a) => `${a.market.symbol}|${a.interval}`;
+	// par e tempo gráfico de cada alerta de indicador ativo: chave -> { market, interval }
+	const indicatorSeries = () => new Map(activeAlerts("indicator").map((a) => [seriesKey(a), { market: a.market, interval: a.interval }]));
+	const series = new Map(); // chave -> velas
+	const loadingSeries = new Map(); // chave -> busca em andamento
+	const seriesRetryAt = new Map(); // chave -> quando tentar de novo
 	const orderAccounts = () => [...new Set(activeAlerts("order").map((a) => a.account))];
 	// falha já registrada em `problems`
 	const quietly = (promise) => promise.catch(() => {});
@@ -83,6 +97,10 @@ export function createAlertEngine(deps) {
 		for (const symbol of Object.keys(data.candles)) if (!markets.has(symbol)) delete data.candles[symbol];
 		for (const symbol of [...retryAt.keys()]) if (!markets.has(symbol)) retryAt.delete(symbol);
 		if (!retryAt.size) setProblem("preço", null);
+		const wantedSeries = indicatorSeries();
+		for (const key of [...series.keys()]) if (!wantedSeries.has(key)) series.delete(key);
+		for (const key of [...seriesRetryAt.keys()]) if (!wantedSeries.has(key)) seriesRetryAt.delete(key);
+		if (!seriesRetryAt.size) setProblem("indicador", null);
 		const accounts = orderAccounts();
 		for (const account of Object.keys(data.orders)) if (!accounts.includes(account)) delete data.orders[account];
 		for (const key of [...problems.keys()]) {
@@ -90,7 +108,10 @@ export function createAlertEngine(deps) {
 			if (account && !accounts.includes(account)) setProblem(key, null);
 		}
 		if (!started) return;
-		stream.setSymbols([...markets.keys()]);
+		stream.setStreams([
+			...[...markets.keys()].map((symbol) => ({ symbol, interval: "1m" })),
+			...[...wantedSeries.values()].map(({ market, interval }) => ({ symbol: market.symbol, interval })),
+		]);
 		if (accounts.length) ordersTimer ??= setInterval(() => orderAccounts().forEach((a) => quietly(pollOrders(a))), ORDERS_POLL_MS);
 		else {
 			clearInterval(ordersTimer);
@@ -124,7 +145,12 @@ export function createAlertEngine(deps) {
 		if (!a.repeat) a.active = false;
 	}
 
-	function onCandle(symbol, toPoint, closed) {
+	function onCandle(symbol, interval, toPoint, closed) {
+		if (interval === "1m") onPriceCandle(symbol, toPoint, closed);
+		else onSeriesCandle(`${symbol}|${interval}`, toPoint);
+	}
+
+	function onPriceCandle(symbol, toPoint, closed) {
 		const market = priceMarkets().get(symbol);
 		if (!market || catching.has(symbol)) return;
 		const point = toPoint(market);
@@ -180,6 +206,75 @@ export function createAlertEngine(deps) {
 		const { title, text } = priceEventText(alert, event);
 		const times = event.times > 1 ? ` (${event.times} vezes no período; esta é a última)` : "";
 		announce([alert], { title, text: text + times, at: event.at, asset: alert.asset });
+	}
+
+	// ---- indicadores ----
+
+	function onSeriesCandle(key, toPoint) {
+		const spec = indicatorSeries().get(key);
+		if (!spec || loadingSeries.has(key)) return;
+		const s = series.get(key);
+		if (!s || seriesRetryAt.has(key)) {
+			if (now() >= (seriesRetryAt.get(key) ?? 0)) quietly(loadSeries(key));
+			return;
+		}
+		// vela mais velha ou faltando velas no meio: busca tudo de novo
+		const merged = mergeLivePoint(s.points, toPoint(spec.market));
+		if (!merged) return quietly(loadSeries(key));
+		s.points = merged.length > SERIES_MAX ? merged.slice(-SERIES_MAX) : merged;
+		evaluateSeries(key);
+	}
+
+	// Busca as velas no REST e avalia os alertas da série, inclusive as velas fechadas desde a última avaliação
+	function loadSeries(key, spec = indicatorSeries().get(key)) {
+		if (loadingSeries.has(key)) return loadingSeries.get(key);
+		if (!spec) return Promise.resolve();
+		const [symbol, interval] = key.split("|");
+		const run = deps
+			.fetchSeries(spec.market, spec.interval)
+			.then((points) => {
+				if (!points.length) throw new Error("a Binance não devolveu velas");
+				series.set(key, { points: points.slice(-SERIES_MAX) });
+				seriesRetryAt.delete(key);
+				if (!seriesRetryAt.size) setProblem("indicador", null);
+				evaluateSeries(key, { catchUp: true });
+			})
+			.catch((err) => {
+				// série ainda sem alerta ligado (criação): quem pediu recebe o erro
+				if (indicatorSeries().has(key)) {
+					seriesRetryAt.set(key, now() + RETRY_MS);
+					setProblem("indicador", `Alertas de indicador sem velas de ${symbol} (${INDICATOR_INTERVALS[interval]}) no momento (tentando de novo): ${err.message}`);
+				}
+				throw err;
+			})
+			.finally(() => loadingSeries.delete(key));
+		loadingSeries.set(key, run);
+		return run;
+	}
+
+	// Avalia os alertas de uma série. Várias passagens recuperadas viram um aviso só, com a conta.
+	function evaluateSeries(key, { catchUp = false } = {}) {
+		const { points } = series.get(key);
+		const fired = [];
+		for (const a of activeAlerts("indicator")) {
+			if (seriesKey(a) !== key) continue;
+			const states = indicatorStates(a, points);
+			const r = scanIndicator(a, points, states, { catchUp });
+			a.on = r.on;
+			a.checkedBar = r.checkedBar;
+			a.lastBar = r.lastBar;
+			if (!r.events.length) continue;
+			const { index } = a.repeat ? r.events.at(-1) : r.events[0];
+			const at = index === points.length - 1 ? now() : points[index].time + INTERVAL_MS[a.interval];
+			markFired(a, at);
+			fired.push([a, { value: states[index].value, price: points[index].close, at, times: a.repeat ? r.events.length : 1 }]);
+		}
+		for (const [a, e] of fired) {
+			const { title, text } = indicatorEventText(a, e);
+			const times = e.times > 1 ? ` (${e.times} vezes no período; esta é a última)` : "";
+			announce([a], { title, text: text + times, at: e.at, asset: a.asset });
+		}
+		if (fired.length) changed();
 	}
 
 	// ---- ordens ----
@@ -290,6 +385,7 @@ export function createAlertEngine(deps) {
 			}
 			return;
 		}
+		if (alert.kind === "indicator") return armIndicator(alert);
 		try {
 			alert.market = await deps.resolveMarket(alert.asset);
 			await catchUp(alert.market.symbol, alert.market);
@@ -297,6 +393,25 @@ export function createAlertEngine(deps) {
 		} catch (err) {
 			throw alertError(`Não foi possível ler o preço de ${alert.asset} para ligar o alerta: ${err.message}`, 502);
 		}
+	}
+
+	async function armIndicator(alert) {
+		try {
+			alert.market = await deps.resolveMarket(alert.asset);
+			const key = seriesKey(alert);
+			// só reaproveita a série que já está sendo acompanhada (a de uma tentativa que falhou ficou parada)
+			if (!indicatorSeries().has(key) || !series.has(key) || seriesRetryAt.has(key)) await loadSeries(key, { market: alert.market, interval: alert.interval });
+		} catch (err) {
+			throw alertError(`Não foi possível ler as velas de ${alert.asset} para ligar o alerta: ${err.message}`, 502);
+		}
+		const { points } = series.get(seriesKey(alert));
+		const current = indicatorStates(alert, points).at(-1);
+		if (!current) {
+			throw alertError(`Histórico insuficiente para "${describeIndicator(alert)}": ${alert.asset} tem ${points.length} velas nesse tempo gráfico.`);
+		}
+		alert.on = current.on; // se já vale agora, só dispara depois de deixar de valer e voltar
+		alert.checkedBar = points.at(-2)?.time ?? null;
+		alert.lastBar = null;
 	}
 
 	function find(id) {
@@ -312,7 +427,7 @@ export function createAlertEngine(deps) {
 			sounds: SOUNDS,
 			problems: [...problems.values()],
 			history: data.history,
-			alerts: data.alerts.map(({ market, position, since, ...a }) => ({ ...a, label: describeAlert(a) })),
+			alerts: data.alerts.map(({ market, position, since, on, checkedBar, lastBar, ...a }) => ({ ...a, label: describeAlert(a) })),
 		};
 	}
 
@@ -323,11 +438,15 @@ export function createAlertEngine(deps) {
 			started = true;
 			sync();
 			for (const symbol of priceMarkets().keys()) quietly(catchUp(symbol));
+			for (const key of indicatorSeries().keys()) quietly(loadSeries(key));
 			for (const account of orderAccounts()) quietly(pollOrders(account));
 			timers = [
 				setInterval(() => data.alerts.some((a) => a.active) && save(), SAVE_MS),
 				// moeda parada pode não mandar vela: a nova tentativa não depende dela
-				setInterval(() => [...retryAt].forEach(([symbol, at]) => now() >= at && quietly(catchUp(symbol))), RETRY_MS),
+				setInterval(() => {
+					for (const [symbol, at] of retryAt) if (now() >= at) quietly(catchUp(symbol));
+					for (const [key, at] of seriesRetryAt) if (now() >= at) quietly(loadSeries(key));
+				}, RETRY_MS),
 			];
 		},
 
@@ -336,7 +455,7 @@ export function createAlertEngine(deps) {
 			for (const t of [...timers, ordersTimer]) clearInterval(t);
 			timers = [];
 			ordersTimer = null;
-			stream.setSymbols([]);
+			stream.setStreams([]);
 		},
 
 		async create(account, body) {
