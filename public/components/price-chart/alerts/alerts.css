@@ -93,9 +93,16 @@
   font-size: 13px;
 }
 
-.al-field > :last-child {
+.al-field > select,
+.al-field > input {
   flex: 1;
   min-width: 0;
+}
+
+.al-pick {
+  flex: none;
+  height: 34px;
+  padding: 0 9px;
 }
 
 .al-check {
@@ -135,6 +142,29 @@
   background: rgba(255, 92, 92, 0.1);
   border-radius: 8px;
   font-size: 12px;
+}
+
+/* aviso rápido sob o botão (linha movida no gráfico) */
+.al-flash {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: 340px;
+  margin: 0;
+  padding: 8px 10px;
+  background: #11172e;
+  border: 1px solid rgba(82, 255, 168, 0.5);
+  border-radius: 8px;
+  color: #52ffa8;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.al-flash.is-error {
+  border-color: rgba(240, 185, 11, 0.6);
+  color: #f5c26b;
 }
 
 #price-chart-alerts-btn.has-problem {

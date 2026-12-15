@@ -1,7 +1,7 @@
 ---
 titulo: Alertas com som e notificação do Windows
-resumo: Alertas de preço e de ordem executada, vigiados pelo server (funcionam com o navegador fechado) e avisados por notificação do Windows com som. Configurados na janela "Alertas (x)" da barra do gráfico, valem para as duas contas.
-arquivos: [server/services/alerts.js, server/alerts/engine.js, server/alerts/priceRule.js, server/alerts/orderRule.js, server/alerts/model.js, server/alerts/toast.js, server/alerts/notifier.js, server/alerts/notify.ps1, server/alerts/store.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/alerts/alertForm.js, public/components/price-chart/alerts/alerts.css, public/core/alertLink.js, public/core/live.js, public/components/price-chart/PriceChartPanel.html]
+resumo: Alertas de preço e de ordem executada, vigiados pelo server (funcionam com o navegador fechado) e avisados por notificação do Windows com som. Configurados na janela "Alertas (x)" da barra do gráfico ou direto no gráfico (linha arrastável, Alt+A, mira); valem para as duas contas.
+arquivos: [server/services/alerts.js, server/alerts/engine.js, server/alerts/priceRule.js, server/alerts/orderRule.js, server/alerts/model.js, server/alerts/toast.js, server/alerts/notifier.js, server/alerts/notify.ps1, server/alerts/store.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/alerts/alertForm.js, public/components/price-chart/alerts/alerts.css, public/components/price-chart/chart/alertLines.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js, public/core/alertLink.js, public/core/live.js, public/components/price-chart/PriceChartPanel.html]
 rotas: [GET /alerts, POST /alerts, PUT /alerts/:id, POST /alerts/:id/active, DELETE /alerts/:id, POST /alerts/test, POST /alerts/muted, DELETE /alerts/history]
 eventos: [ALERTS_UPDATED]
 storage: []
@@ -17,6 +17,16 @@ O botão **Alertas (x)**, ao lado do Replay, mostra quantos alertas estão ativo
 |---|---|---|
 | **Preço** | a moeda do gráfico **sobe até**, **cai até** ou **cruza** o valor | uma vez, e desliga |
 | **Ordem executada** | uma compra e/ou venda da conta é executada (todas as moedas ou só a do gráfico) | repete a cada ordem |
+
+### No gráfico
+
+- Cada alerta de preço **ativo** da moeda aberta vira uma linha amarela tracejada, com a etiqueta no eixo: "Alerta ↑" (sobe até), "↓" (cai até) ou "↕" (cruza). Aparecem os alertas das duas contas; o de outra conta mostra o nome dela, e a observação também entra na etiqueta.
+- **Arrastar a linha** muda o preço do alerta, que volta a vigiar a partir de agora. Um aviso sob o botão confirma o preço. Se o alerta ficou do outro lado do preço atual (ex.: "sobe até" abaixo do preço), o aviso diz que ele só dispara depois de o preço voltar.
+- **Clicar na linha** abre a janela na edição do alerta.
+- **Alt+A**, com o gráfico na tela, abre a janela com um alerta novo no preço sob o mouse (sem o mouse no gráfico, no preço de agora).
+- **Mira** ao lado do campo de preço: a janela fecha, o clique no gráfico escolhe o preço e ela volta. Esc ou botão direito cancelam.
+- No **replay** as linhas somem (o gráfico é do passado) e nada disso funciona.
+- Com uma ferramenta de desenho escolhida, a régua em andamento ou a escolha de preço da boleta, o clique é delas, não da linha. Em cima de uma linha de alerta, o arraste é da linha, e não do desenho que estiver por baixo.
 
 - **Conta:** o alerta é da conta exibida quando foi criado. Ele dispara com qualquer conta na tela, e a notificação diz qual é.
 - **Som:** os do Windows. Curto por padrão; **Insistente** deixa a notificação na tela e repete o som até ela ser fechada. **Testar** mostra uma notificação com o som escolhido. **Silenciar todos** mantém as notificações, sem som.
@@ -57,6 +67,9 @@ O botão **Alertas (x)**, ao lado do Replay, mostra quantos alertas estão ativo
 
 - `alertsMenu.js`: janela (`<dialog>` nativo, `#price-chart-alerts-pop`), formulário e listas. `alertForm.js`: funções puras do formulário.
 - O estado chega pelo evento `alerts` do `/live` e pela resposta de cada ação; os dois viram `ALERTS_UPDATED`. Com o "Ao vivo" desligado, a página relê ao abrir a janela e ao voltar para a aba.
+- `chart/alertLines.js` (`createAlertLines`): as linhas (linhas de preço nativas da série principal, refeitas quando ela é trocada) e o arraste. Escuta o `pointerdown` em captura e é criada **antes** dos desenhos (`createChart.js`), para o arraste ser dela; `stopImmediatePropagation` e o `mousedown` impedem o gráfico de arrastar junto. O preço solto é arredondado nas casas do eixo. `lineAt`: função pura do acerto.
+- `PriceChartPanel.js`, seção "alertas": `renderAlertLines` (em `ALERTS_UPDATED`, troca de moeda e `REPLAY_CHANGED`), o Alt+A (`chart.cursorPrice()`) e a mira (`pickChartPrice`).
+- `alertForm.js`: `chartAlertLines` (quais linhas e as etiquetas), `alertInput` (o alerta salvo como corpo do `PUT`, com outro preço) e `sideWarning` (o aviso do outro lado).
 - `core/alertLink.js`: lê `?moeda=` e `?conta=` do link da notificação, grava como última moeda e conta vistas e limpa a URL. É o primeiro import de `index.js`.
 
 ## Casos de borda e armadilhas
@@ -71,13 +84,14 @@ O botão **Alertas (x)**, ao lado do Replay, mostra quantos alertas estão ativo
 
 1. Crie um alerta "Cruzar" a poucos dólares do preço do BTC: o botão vira "Alertas (1)" e, na passagem, aparece a notificação com som. O contador volta a 0.
 2. Clique na notificação: abre o gráfico da moeda, na conta do alerta.
-3. Marque **Insistente** e clique em **Testar**: o som se repete até fechar.
-4. Com alerta ativo, troque de aba no navegador: em DevTools → Network, o `/live` continua aberto. Sem alerta ativo, ele fecha.
-5. Com um alerta de ordem, execute uma ordem: o aviso chega em até cerca de 1 minuto.
+3. Abra o gráfico do BTC, ponha o mouse num preço e aperte **Alt+A**: a janela abre com esse preço. Crie: aparece a linha amarela "Alerta ↕".
+4. Passe o mouse na linha (o cursor vira seta vertical) e arraste: o aviso "Alerta movido para..." aparece e o gráfico não anda junto. Clique na linha: abre a edição.
+5. Marque **Insistente** e clique em **Testar**: o som se repete até fechar.
+6. Com alerta ativo, troque de aba no navegador: em DevTools → Network, o `/live` continua aberto. Sem alerta ativo, ele fecha.
+7. Com um alerta de ordem, execute uma ordem: o aviso chega em até cerca de 1 minuto.
 
 ## Próximas etapas
 
-- Criar o alerta pelo gráfico, com a linha visível e arrastável.
 - Variação % num período, distância do preço médio e P&L.
 - Indicadores (RSI, médias, MACD, Bollinger, volume), avisando **já durante a formação da vela** e repetindo a cada ocorrência (decisão de 14/12/2026).
 - Sinais, funding e Fear & Greed.

@@ -280,10 +280,11 @@
         </div>
         <!-- alertas de preço e de ordens executadas (alerts/alertsMenu.js); quem vigia é o server -->
         <div class="pc-custom" id="price-chart-alerts-wrap">
-          <button type="button" class="pc-btn" id="price-chart-alerts-btn" title="Alertas com som e notificação do Windows" aria-haspopup="dialog" aria-controls="price-chart-alerts-pop">
+          <button type="button" class="pc-btn" id="price-chart-alerts-btn" title="Alertas com som e notificação do Windows (Alt+A cria um no preço sob o mouse)" aria-haspopup="dialog" aria-controls="price-chart-alerts-pop">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
             <span id="price-chart-alerts-label">Alertas (0)</span>
           </button>
+          <p class="al-flash" id="price-chart-alerts-flash" role="status" hidden></p>
           <!-- janela (dialog nativo): .pc-pop + hidden dizem aos atalhos do teclado que há um menu aberto -->
           <dialog class="pc-pop al-pop" id="price-chart-alerts-pop" aria-labelledby="price-chart-alerts-title" hidden>
             <div class="al-head">
@@ -313,6 +314,9 @@
               <label class="al-field" data-kind="price">
                 <span id="price-chart-alerts-target-label">Preço</span>
                 <input type="number" name="target" min="0" step="any" required />
+                <button type="button" class="pc-btn al-pick" id="price-chart-alerts-pick" title="Escolher o preço com um clique no gráfico" aria-label="Escolher o preço no gráfico">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+                </button>
               </label>
               <label class="al-check" data-kind="order"><input type="checkbox" name="allAssets" checked /> Todas as moedas da conta</label>
               <input type="text" name="note" maxlength="80" placeholder="Observação (opcional)" aria-label="Observação" autocomplete="off" />
@@ -350,6 +354,7 @@
             </details>
             </div>
             </div>
+            <p class="pc-tpl-hint">No gráfico, arraste a linha de um alerta para mudar o preço e clique nela para editar. <b>Alt+A</b> cria um alerta no preço sob o mouse.</p>
             <p class="pc-tpl-hint">Os alertas valem para as duas contas e funcionam com o navegador fechado, enquanto o server estiver rodando.</p>
           </dialog>
         </div>

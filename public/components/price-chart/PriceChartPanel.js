@@ -8,7 +8,7 @@ import { parsePosition, POSITION_STORAGE_KEY, positionPrices, positionWindow, sa
 import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, CHART_ASSET_CHANGED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, REPLAY_CHANGED, TAB_CHANGED } from "../../core/events.js";
+import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, CHART_ASSET_CHANGED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, REPLAY_CHANGED, TAB_CHANGED, ALERTS_UPDATED } from "../../core/events.js";
 import { isLiveEnabled, setLiveChart } from "../../core/live.js";
 import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
@@ -57,6 +57,8 @@ import {
 } from "./replay.js";
 import { initReplayBar } from "./replayBar.js";
 import { initAlertsMenu } from "./alerts/alertsMenu.js";
+import { chartAlertLines } from "./alerts/alertForm.js";
+import { VIEW_ACCOUNT_LABELS, viewAccount } from "../../core/viewAccount.js";
 import { durationText, FLAT_MAX_BARS, futureTimes, projectMovingAverages } from "./maProjection.js";
 import { FNG_CACHE_MS, loadFearGreed as loadFearGreedData } from "./fearGreedData.js";
 import { fetchFuturesData, fetchLiquidationMap, fetchLiquidations, fetchMiningCost } from "../../api/binance.js";
@@ -1467,13 +1469,15 @@ export function initPriceChartPanel() {
         onDrawingTool: (tool) => {
           if (tool === "orderavg") showMyOrdersLayer();
         },
+        // linhas dos alertas de preço: arrastar muda o preço, clicar abre a edição
+        onAlertMove: (id, price) => alertsMenu?.move(id, price),
+        onAlertOpen: (id) => alertsMenu?.openEdit(id),
       }
     );
   }
 
   initReplay();
-  // preço de agora: o do replay é do passado e o alerta vigia o atual
-  initAlertsMenu({ getAsset: getChartAsset, getPrice: () => (view.replay ? null : (view.points?.at(-1)?.close ?? null)) });
+  initAlerts();
 
   // painéis de volume, CVD/Delta, RSI e MACD (configurações pela engrenagem no título de cada um)
   for (const [id, flag, storage] of [
@@ -1894,6 +1898,7 @@ export function openPriceChart(asset) {
   setHistoryAsset(asset, ordersTab === "history");
   setTradesAsset(asset, ordersTab === "trades");
   highlightRange();
+  renderAlertLines();
   loadChart();
   // sinais: velas diárias e semanais próprias, em paralelo ao gráfico (no replay, loadReplay mostra os da data)
   if (!view.replay) loadSignals(asset);
@@ -1904,6 +1909,41 @@ export function openPriceChart(asset) {
 }
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// alertas: janela "Alertas (x)" (alerts/alertsMenu.js) e as linhas deles no gráfico (chart/alertLines.js)
+// ---------------------------------------------------------------------------
+
+let alertsMenu = null;
+let alertsState = null; // último estado de GET /alerts
+
+function initAlerts() {
+  alertsMenu = initAlertsMenu({
+    getAsset: getChartAsset,
+    // preço de agora: o do replay é do passado e o alerta vigia o atual
+    getPrice: () => (view.replay ? null : (view.points?.at(-1)?.close ?? null)),
+    pickPrice: (onEnd) => pickChartPrice(onEnd),
+  });
+  on(ALERTS_UPDATED, (state) => {
+    alertsState = state;
+    renderAlertLines();
+  });
+  on(REPLAY_CHANGED, renderAlertLines);
+  // Alt+A: alerta no preço sob o mouse (ou no de agora), como no TradingView
+  window.addEventListener("keydown", (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.code !== "KeyA" || !isOpen() || view.replay || !view.points) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]") || [...document.querySelectorAll(".modal")].some((m) => m.getClientRects().length)) return;
+    e.preventDefault();
+    alertsMenu.openNew(chart?.cursorPrice() ?? view.points.at(-1).close);
+  });
+}
+
+// no replay, nenhuma: o gráfico é do passado e o alerta, do preço de agora
+function renderAlertLines() {
+  if (!chart) return;
+  const lines = alertsState && view.asset && !view.replay ? chartAlertLines(alertsState.alerts, view.asset, viewAccount(), VIEW_ACCOUNT_LABELS) : [];
+  chart.setAlertLines(lines);
+}
+
 // replay: o gráfico volta a uma data e as velas seguintes entram uma a uma (regras em replay.js, botões em replayBar.js)
 // ---------------------------------------------------------------------------
 

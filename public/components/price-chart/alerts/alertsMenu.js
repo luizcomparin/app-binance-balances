@@ -1,17 +1,22 @@
 // Janela "Alertas (x)" da barra do gráfico: criar, editar, pausar e excluir alertas, e os últimos disparos. Quem vigia e
-// notifica é o server (server/alerts/engine.js); aqui só entra o estado que ele manda (ALERTS_UPDATED).
+// notifica é o server (server/alerts/engine.js); aqui só entra o estado que ele manda (ALERTS_UPDATED). As linhas dos
+// alertas no gráfico (chart/alertLines.js) chamam openEdit e move; o atalho Alt+A e o clique no gráfico, openNew.
 import { fetchAlerts, sendAlert } from "../../../api/binance.js";
 import { escapeHtml } from "../../../core/dom.js";
 import { ALERTS_UPDATED, CHART_ASSET_CHANGED, emit, on } from "../../../core/events.js";
-import { formatDateTime } from "../../../core/format.js";
+import { formatDateTime, formatPrice } from "../../../core/format.js";
 import { VIEW_ACCOUNT_LABELS, viewAccount } from "../../../core/viewAccount.js";
 import { pairLabel } from "../chartQuote.js";
-import { alertBody, alertStatus, suggestedTarget } from "./alertForm.js";
+import { alertBody, alertInput, alertStatus, sideWarning, suggestedTarget } from "./alertForm.js";
 
 const $ = (id) => document.getElementById(`price-chart-alerts-${id}`);
 
-/** getAsset(): moeda do gráfico ou null; getPrice(): preço de agora dela ou null */
-export function initAlertsMenu({ getAsset, getPrice }) {
+/**
+ * getAsset(): moeda do gráfico ou null; getPrice(): preço de agora dela ou null (no replay, null);
+ * pickPrice(onEnd): escolha de um preço com um clique no gráfico (false = não começou).
+ * Devolve { openNew(price), openEdit(id), move(id, price) }
+ */
+export function initAlertsMenu({ getAsset, getPrice, pickPrice }) {
   const btn = $("btn");
   const pop = $("pop");
   const form = $("form");
@@ -22,12 +27,15 @@ export function initAlertsMenu({ getAsset, getPrice }) {
 
   // ---- janela ----
   const isOpen = () => pop.open;
+  function show() {
+    pop.hidden = false;
+    if (!pop.open) pop.showModal();
+    refresh();
+  }
   btn.addEventListener("click", () => {
     resetForm();
     message("");
-    pop.hidden = false;
-    pop.showModal();
-    refresh();
+    show();
   });
   pop.addEventListener("close", () => (pop.hidden = true)); // botão, Esc ou clique fora
   $("close").addEventListener("click", () => pop.close());
@@ -128,6 +136,19 @@ export function initAlertsMenu({ getAsset, getPrice }) {
     resetForm();
     message("");
   });
+  // a janela fecha para o clique chegar ao gráfico e volta com o preço escolhido (o resto do formulário fica)
+  $("pick").addEventListener("click", () => {
+    pop.close();
+    const started = pickPrice((price) => {
+      if (price !== null) f.target.value = suggestedTarget(price);
+      show();
+      if (price !== null) f.target.focus();
+    });
+    if (!started) {
+      show();
+      message("O gráfico ainda não tem velas (ou está no replay): digite o preço.", true);
+    }
+  });
   $("test").addEventListener("click", () =>
     act(() => sendAlert("POST", "/test", { sound: f.sound.value, insistent: f.insistent.checked }), "Notificação enviada ao Windows.")
   );
@@ -205,8 +226,49 @@ export function initAlertsMenu({ getAsset, getPrice }) {
     if (first) syncSounds();
   });
 
+  // aviso rápido sob o botão (mover uma linha no gráfico, com a janela fechada)
+  let flashTimer = null;
+  function flash(text, isError = false) {
+    const el = $("flash");
+    el.textContent = text;
+    el.classList.toggle("is-error", isError);
+    el.hidden = false;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (el.hidden = true), isError ? 8000 : 5000);
+  }
+
   // o tempo real avisa as mudanças; com ele desligado, confere ao abrir a janela e ao voltar para a aba
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && refresh());
   syncForm();
   refresh();
+
+  return {
+    /** janela aberta num alerta de preço novo, no preço dado */
+    openNew(price) {
+      resetForm();
+      if (price > 0) f.target.value = suggestedTarget(price);
+      message("");
+      show();
+      f.target.focus();
+    },
+    openEdit(id) {
+      const alert = data?.alerts.find((a) => a.id === id);
+      if (!alert) return;
+      show();
+      startEdit(alert);
+    },
+    /** linha do gráfico solta em outro preço: grava (e liga de novo) com o resto igual */
+    async move(id, price) {
+      const alert = data?.alerts.find((a) => a.id === id);
+      if (!alert) return;
+      try {
+        emit(ALERTS_UPDATED, await sendAlert("PUT", `/${id}`, alertInput(alert, price)));
+        const warning = sideWarning(alert.direction, price, getPrice());
+        flash(warning ? `Alerta movido para ${formatPrice(price)}. ${warning}` : `Alerta movido para ${formatPrice(price)}.`, !!warning);
+      } catch (err) {
+        flash(`O alerta não foi movido: ${err.message}`, true);
+        refresh(); // a linha volta para onde o server diz
+      }
+    },
+  };
 }

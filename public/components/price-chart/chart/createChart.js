@@ -22,6 +22,7 @@ import { createFuturesPanes } from "./futuresPanes.js";
 import { createMeasureTool } from "./measureTool.js";
 import { createDrawings } from "./drawings.js";
 import { createPricePick } from "./pricePick.js";
+import { createAlertLines } from "./alertLines.js";
 import { createDrawingToolbar } from "./drawingToolbar.js";
 import { createDrawingSettings } from "../drawingSettings.js";
 import { defaultStyle } from "../drawingStyleLibrary.js";
@@ -136,6 +137,20 @@ export function createPriceChart(els, handlers = {}) {
 
   // painéis de volume, open interest, long/short e funding (mesmo eixo de tempo)
   const futures = createFuturesPanes(chart, wrap, { mountSettings: handlers.mountPaneSettings });
+
+  // linhas dos alertas de preço, arrastáveis; criadas antes dos desenhos: em cima de uma delas, o arraste é dela
+  const alertLines = createAlertLines({
+    container,
+    getSeries: () => s.series,
+    inPane: (pt) => {
+      const pane = chart.paneSize(0);
+      return !!pane && pt.x >= 0 && pt.y >= 0 && pt.x <= pane.width && pt.y <= pane.height;
+    },
+    isBusy: () => pricePick.active() || drawings.hasTool() || measure.busy(),
+    round: (price) => Number(price.toFixed(Math.max(0, s.precision))),
+    onMove: (id, price) => handlers.onAlertMove?.(id, price),
+    onOpen: (id) => handlers.onAlertOpen?.(id),
+  });
 
   // ferramentas de desenho (linha de tendência, raio, horizontal, retângulo, canal, Fibonacci, caminho, medição) e a barra delas;
   // criadas antes da régua: nos cliques, a régua em andamento tem prioridade
@@ -314,6 +329,7 @@ export function createPriceChart(els, handlers = {}) {
     s.series.attachPrimitive(drawings.primitive);
     s.priceLines = [];
     s.orderPreviewLines = []; // foi embora com a série antiga
+    alertLines.reattach();
     s.mode = mode;
     return true;
   }
@@ -862,6 +878,15 @@ export function createPriceChart(els, handlers = {}) {
 
     /** há algo no gráfico que o Esc cancela: escolha, ferramenta, desenho selecionado ou régua */
     isBusy: () => pricePick.active() || drawings.isActive() || measure.active() || drawingSettings.isOpen(),
+
+    /** linhas dos alertas de preço da moeda: [{ id, price, title }] ([] = tira) */
+    setAlertLines: (lines) => alertLines.set(lines),
+
+    /** preço sob o mouse no painel de preço, ou null (atalho de criar alerta) */
+    cursorPrice() {
+      const price = crosshairY === null ? null : s.series?.coordinateToPrice(crosshairY);
+      return price > 0 ? Number(price.toFixed(Math.max(0, s.precision))) : null;
+    },
 
     /** linhas de prévia da ordem da boleta: [{ kind, price, title }] ([] = tira) */
     setOrderPreview(preview) {

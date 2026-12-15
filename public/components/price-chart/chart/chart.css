@@ -828,6 +828,12 @@
   cursor: crosshair !important;
 }
 
+/* em cima de uma linha de alerta: arrastar muda o preço do alerta (classes repetidas = ganha dos cursores dos desenhos) */
+.price-chart-lwc.is-alert-hover.is-alert-hover,
+.price-chart-lwc.is-alert-hover.is-alert-hover * {
+  cursor: ns-resize !important;
+}
+
 /* escolhendo o preço da boleta: mira também em cima dos desenhos (classes repetidas = ganha dos cursores deles) */
 .price-chart-lwc.is-picking-price.is-picking-price.is-picking-price,
 .price-chart-lwc.is-picking-price.is-picking-price.is-picking-price * {
