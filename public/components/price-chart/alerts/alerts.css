@@ -132,6 +132,33 @@
   width: 72px;
 }
 
+.al-line-style .al-row {
+  align-items: center;
+}
+
+.al-line-style .al-field {
+  flex: none;
+}
+
+/* amostra da linha com a espessura e o traço escolhidos (na cor das linhas, ALERT_COLOR) */
+.al-line-preview {
+  flex: 1;
+  min-width: 40px;
+  border-top: 1px dashed #f0b90b;
+}
+
+.al-line-preview[data-style="solid"] {
+  border-top-style: solid;
+}
+
+.al-line-preview[data-style="dotted"] {
+  border-top-style: dotted;
+}
+
+.al-line-preview[data-style="largeDashed"] {
+  border-image: repeating-linear-gradient(90deg, #f0b90b 0 12px, transparent 12px 18px) 1;
+}
+
 .al-check {
   display: flex;
   align-items: center;

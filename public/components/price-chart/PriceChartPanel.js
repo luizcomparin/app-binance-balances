@@ -1923,6 +1923,7 @@ function initAlerts() {
     getPrice: () => (view.replay ? null : (view.points?.at(-1)?.close ?? null)),
     getInterval: () => view.interval,
     pickPrice: (onEnd) => pickChartPrice(onEnd),
+    onLineStyle: (style) => chart?.setAlertLineStyle(style),
   });
   on(ALERTS_UPDATED, (state) => {
     alertsState = state;

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { alertBody, alertInput, alertStatus, chartAlertLines, INDICATOR_FIELDS, sideWarning, suggestedInterval, suggestedTarget } from "../../public/components/price-chart/alerts/alertForm.js";
-import { lineAt } from "../../public/components/price-chart/chart/alertLines.js";
+import { lineAt, normalizeAlertLineStyle } from "../../public/components/price-chart/chart/alertLines.js";
 import { parseAlertLink } from "../../public/core/alertLink.js";
 import { parseAlertInput } from "../../server/alerts/model.js";
 
@@ -97,4 +97,16 @@ test("suggestedInterval: o do gráfico quando o alerta aceita", () => {
   assert.equal(suggestedInterval("4h"), "4h");
   assert.equal(suggestedInterval("1M"), "1h");
   assert.equal(suggestedInterval(null), "1h");
+});
+
+test("normalizeAlertLineStyle: padrão para o que faltar ou for inválido", () => {
+  assert.deepEqual(normalizeAlertLineStyle(null), { width: 1, style: "dashed" });
+  assert.deepEqual(normalizeAlertLineStyle({ width: 3, style: "solid" }), { width: 3, style: "solid" });
+  assert.deepEqual(normalizeAlertLineStyle({ width: "3", style: "toString" }), { width: 1, style: "dashed" });
+  assert.deepEqual(normalizeAlertLineStyle({ width: 9, style: "dotted" }), { width: 1, style: "dotted" });
+});
+
+test("lineAt: tolerância maior para linha grossa", () => {
+  assert.equal(lineAt([{ id: "a", y: 100 }], 107), null);
+  assert.equal(lineAt([{ id: "a", y: 100 }], 107, 5 + 4 / 2), "a");
 });

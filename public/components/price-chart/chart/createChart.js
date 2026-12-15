@@ -881,6 +881,8 @@ export function createPriceChart(els, handlers = {}) {
 
     /** linhas dos alertas de preço da moeda: [{ id, price, title }] ([] = tira) */
     setAlertLines: (lines) => alertLines.set(lines),
+    /** espessura e traço das linhas dos alertas: { width, style } */
+    setAlertLineStyle: (style) => alertLines.setStyle(style),
 
     /** preço sob o mouse no painel de preço, ou null (atalho de criar alerta) */
     cursorPrice() {

@@ -380,6 +380,14 @@
             </form>
             <div class="al-side">
             <label class="al-check"><input type="checkbox" id="price-chart-alerts-muted" /> Silenciar todos (só a notificação, sem som)</label>
+            <div class="al-line-style">
+              <span class="pc-label">Linha dos alertas de preço no gráfico</span>
+              <div class="al-row">
+                <label class="al-field">Espessura <select id="price-chart-alerts-line-width"></select></label>
+                <label class="al-field">Traço <select id="price-chart-alerts-line-style"></select></label>
+                <span class="al-line-preview" id="price-chart-alerts-line-preview" aria-hidden="true"></span>
+              </div>
+            </div>
             <span class="pc-label">Meus alertas</span>
             <ul class="al-list" id="price-chart-alerts-list"></ul>
             <details class="al-history">

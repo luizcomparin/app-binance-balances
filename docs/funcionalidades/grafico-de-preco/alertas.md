@@ -4,7 +4,7 @@ resumo: Alertas de preço, de indicador (RSI, médias, MACD, Bollinger, volume) 
 arquivos: [server/services/alerts.js, server/alerts/engine.js, server/alerts/priceRule.js, server/alerts/indicatorRule.js, server/alerts/orderRule.js, server/alerts/model.js, server/alerts/toast.js, server/alerts/notifier.js, server/alerts/notify.ps1, server/alerts/store.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/alerts/alertForm.js, public/components/price-chart/alerts/alerts.css, public/components/price-chart/chart/alertLines.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js, public/core/alertLink.js, public/core/live.js, public/components/price-chart/PriceChartPanel.html]
 rotas: [GET /alerts, POST /alerts, PUT /alerts/:id, POST /alerts/:id/active, DELETE /alerts/:id, POST /alerts/test, POST /alerts/muted, DELETE /alerts/history]
 eventos: [ALERTS_UPDATED]
-storage: []
+storage: [alertLineStyle]
 ---
 
 # Alertas
@@ -41,6 +41,7 @@ Escolha o indicador e o tempo gráfico (15 min, 1h, 4h, Diário ou Semanal; vem 
 ### No gráfico
 
 - Cada alerta de preço **ativo** da moeda aberta vira uma linha amarela tracejada, com a etiqueta no eixo: "Alerta ↑" (sobe até), "↓" (cai até) ou "↕" (cruza). Aparecem os alertas das duas contas; o de outra conta mostra o nome dela, e a observação também entra na etiqueta.
+- **Espessura e traço** das linhas (1 a 4 px; contínua, tracejada, tracejada longa ou pontilhada) ficam na janela, em "Linha dos alertas de preço no gráfico", com uma amostra. Valem para todas as linhas e ficam salvos no navegador (`alertLineStyle`), fora dos layouts, como os estilos de desenho. A cor é sempre a amarela dos alertas.
 - **Arrastar a linha** muda o preço do alerta, que volta a vigiar a partir de agora. Um aviso sob o botão confirma o preço. Se o alerta ficou do outro lado do preço atual (ex.: "sobe até" abaixo do preço), o aviso diz que ele só dispara depois de o preço voltar.
 - **Clicar na linha** abre a janela na edição do alerta.
 - **Alt+A**, com o gráfico na tela, abre a janela com um alerta novo no preço sob o mouse (sem o mouse no gráfico, no preço de agora).
@@ -90,7 +91,7 @@ Escolha o indicador e o tempo gráfico (15 min, 1h, 4h, Diário ou Semanal; vem 
 
 - `alertsMenu.js`: janela (`<dialog>` nativo, `#price-chart-alerts-pop`), formulário e listas. `alertForm.js`: funções puras do formulário.
 - O estado chega pelo evento `alerts` do `/live` e pela resposta de cada ação; os dois viram `ALERTS_UPDATED`. Com o "Ao vivo" desligado, a página relê ao abrir a janela e ao voltar para a aba.
-- `chart/alertLines.js` (`createAlertLines`): as linhas (linhas de preço nativas da série principal, refeitas quando ela é trocada) e o arraste. Escuta o `pointerdown` em captura e é criada **antes** dos desenhos (`createChart.js`), para o arraste ser dela; `stopImmediatePropagation` e o `mousedown` impedem o gráfico de arrastar junto. O preço solto é arredondado nas casas do eixo. `lineAt`: função pura do acerto.
+- `chart/alertLines.js` (`createAlertLines`): as linhas (linhas de preço nativas da série principal, refeitas quando ela é trocada) e o arraste. Escuta o `pointerdown` em captura e é criada **antes** dos desenhos (`createChart.js`), para o arraste ser dela; `stopImmediatePropagation` e o `mousedown` impedem o gráfico de arrastar junto. O preço solto é arredondado nas casas do eixo. `lineAt`: função pura do acerto (a tolerância cresce com a espessura). `normalizeAlertLineStyle` e `setStyle`: espessura e traço; `alertsMenu.js` lê e grava `alertLineStyle` e repassa ao gráfico (`onLineStyle` → `chart.setAlertLineStyle`).
 - `PriceChartPanel.js`, seção "alertas": `renderAlertLines` (em `ALERTS_UPDATED`, troca de moeda e `REPLAY_CHANGED`), o Alt+A (`chart.cursorPrice()`) e a mira (`pickChartPrice`).
 - `alertForm.js`: `INDICATOR_FIELDS` (parâmetros e padrões de cada indicador; os campos do formulário têm os mesmos nomes), `suggestedInterval`, `chartAlertLines` (quais linhas e as etiquetas), `alertInput` (o alerta salvo como corpo do `PUT`, com outro preço) e `sideWarning` (o aviso do outro lado).
 - `core/alertLink.js`: lê `?moeda=` e `?conta=` do link da notificação, grava como última moeda e conta vistas e limpa a URL. É o primeiro import de `index.js`.

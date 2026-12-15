@@ -7,6 +7,7 @@ import { ALERTS_UPDATED, CHART_ASSET_CHANGED, emit, on } from "../../../core/eve
 import { formatDateTime, formatPrice } from "../../../core/format.js";
 import { VIEW_ACCOUNT_LABELS, viewAccount } from "../../../core/viewAccount.js";
 import { pairLabel } from "../chartQuote.js";
+import { ALERT_LINE_STYLES, ALERT_LINE_WIDTHS, normalizeAlertLineStyle } from "../chart/alertLines.js";
 import { alertBody, alertInput, alertStatus, INDICATOR_FIELDS, sideWarning, suggestedInterval, suggestedTarget } from "./alertForm.js";
 
 const $ = (id) => document.getElementById(`price-chart-alerts-${id}`);
@@ -14,10 +15,21 @@ const $ = (id) => document.getElementById(`price-chart-alerts-${id}`);
 /**
  * getAsset(): moeda do gráfico ou null; getPrice(): preço de agora dela ou null (no replay, null);
  * getInterval(): tempo gráfico aberto (sugestão do alerta de indicador);
- * pickPrice(onEnd): escolha de um preço com um clique no gráfico (false = não começou).
+ * pickPrice(onEnd): escolha de um preço com um clique no gráfico (false = não começou);
+ * onLineStyle({ width, style }): estilo das linhas dos alertas no gráfico (chamado já no início, com o salvo).
  * Devolve { openNew(price), openEdit(id), move(id, price) }
  */
-export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, pickPrice }) {
+const LINE_STYLE_KEY = "alertLineStyle"; // global: fora dos layouts, como os estilos de desenho
+
+function readLineStyle() {
+  try {
+    return normalizeAlertLineStyle(JSON.parse(localStorage.getItem(LINE_STYLE_KEY) || "null"));
+  } catch {
+    return normalizeAlertLineStyle(null);
+  }
+}
+
+export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, pickPrice, onLineStyle = () => {} }) {
   const btn = $("btn");
   const pop = $("pop");
   const form = $("form");
@@ -264,6 +276,32 @@ export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, p
     $("clear").hidden = !state.history.length;
     if (first) syncSounds();
   });
+
+  // estilo das linhas no gráfico: só no navegador (é aparência, não muda o alerta)
+  const widthSelect = $("line-width");
+  const styleSelect = $("line-style");
+  widthSelect.innerHTML = ALERT_LINE_WIDTHS.map((w) => `<option value="${w}">${w} px</option>`).join("");
+  styleSelect.innerHTML = Object.entries(ALERT_LINE_STYLES).map(([id, label]) => `<option value="${id}">${label}</option>`).join("");
+  function applyLineStyle(style) {
+    widthSelect.value = String(style.width);
+    styleSelect.value = style.style;
+    const preview = $("line-preview");
+    preview.style.borderTopWidth = `${style.width}px`;
+    preview.dataset.style = style.style;
+    onLineStyle(style);
+  }
+  function changeLineStyle() {
+    const style = normalizeAlertLineStyle({ width: Number(widthSelect.value), style: styleSelect.value });
+    try {
+      localStorage.setItem(LINE_STYLE_KEY, JSON.stringify(style));
+    } catch {
+      // sem armazenamento: vale até recarregar a página
+    }
+    applyLineStyle(style);
+  }
+  widthSelect.addEventListener("change", changeLineStyle);
+  styleSelect.addEventListener("change", changeLineStyle);
+  applyLineStyle(readLineStyle());
 
   // aviso rápido sob o botão (mover uma linha no gráfico, com a janela fechada)
   let flashTimer = null;
