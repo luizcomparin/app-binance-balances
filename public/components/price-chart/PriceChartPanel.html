@@ -206,12 +206,44 @@
         </div>
         <div class="pc-group">
           <span class="pc-label">Intervalo</span>
-          <div class="pc-seg" id="price-chart-interval" title="Tamanho da vela">
-            <button type="button" data-interval="1h" title="1 hora">1h</button>
-            <button type="button" data-interval="4h" title="4 horas">4h</button>
-            <button type="button" data-interval="1d" title="Diário">D</button>
-            <button type="button" data-interval="1w" title="Semanal">S</button>
-            <button type="button" data-interval="1M" title="Mensal">M</button>
+          <div class="pc-row">
+            <div class="pc-seg" id="price-chart-interval" title="Tamanho da vela">
+              <button type="button" data-interval="1h" title="1 hora">1h</button>
+              <button type="button" data-interval="4h" title="4 horas">4h</button>
+              <button type="button" data-interval="1d" title="Diário">D</button>
+              <button type="button" data-interval="1w" title="Semanal">S</button>
+              <button type="button" data-interval="1M" title="Mensal">M</button>
+            </div>
+            <!-- os demais tamanhos de vela da Binance (MORE_INTERVALS em timeframe.js); o botão mostra o escolhido -->
+            <div class="pc-custom" id="price-chart-interval-more-wrap">
+              <button type="button" class="pc-btn" id="price-chart-interval-more-btn" title="Outros tamanhos de vela" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-interval-more">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span id="price-chart-interval-more-label">Outros</span>
+                <span class="pc-caret" aria-hidden="true">▾</span>
+              </button>
+              <div class="pc-pop pc-interval-pop" id="price-chart-interval-more" hidden>
+                <span class="pc-label">Segundos e minutos</span>
+                <div class="pc-interval-list">
+                  <button type="button" data-interval="1s">1 segundo</button>
+                  <button type="button" data-interval="1m">1 minuto</button>
+                  <button type="button" data-interval="3m">3 minutos</button>
+                  <button type="button" data-interval="5m">5 minutos</button>
+                  <button type="button" data-interval="15m">15 minutos</button>
+                  <button type="button" data-interval="30m">30 minutos</button>
+                </div>
+                <span class="pc-label">Horas</span>
+                <div class="pc-interval-list">
+                  <button type="button" data-interval="2h">2 horas</button>
+                  <button type="button" data-interval="6h">6 horas</button>
+                  <button type="button" data-interval="8h">8 horas</button>
+                  <button type="button" data-interval="12h">12 horas</button>
+                </div>
+                <span class="pc-label">Dias</span>
+                <div class="pc-interval-list">
+                  <button type="button" data-interval="3d">3 dias</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <div class="pc-group">

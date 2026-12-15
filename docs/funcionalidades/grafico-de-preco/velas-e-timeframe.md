@@ -14,7 +14,8 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 - **Linha | Velas** (`#price-chart-mode`): troca só o desenho, sem nova requisição.
 - **Escala Linear | Log** (`#price-chart-scale`, `view.logScale`): eixo de preço linear ou logarítmico (`PriceScaleMode.Logarithmic` no eixo `right` do painel de preço; os painéis de baixo continuam lineares). Na log, distâncias iguais na tela são a mesma variação em %. Troca sem nova requisição. Quem aplica é `syncPriceScales()` em `createChart.js`, no fim de cada `update`. **Armadilha:** no Lightweight Charts 5.0.8, `priceScale("right", i).applyOptions` também grava as opções como padrão do gráfico, e todo painel criado depois (volume, RSI, liquidações…) nasceria em log. Por isso `syncPriceScales` confere todos os painéis a cada `update` e põe os de baixo em `Normal`, o que também devolve o padrão do gráfico para linear. Tudo que é desenhado sobre o preço passa por `priceToCoordinate`, então segue a escala; os pontos onde a conta depende dela estão em [desenhos-e-regua](desenhos-e-regua.md) (canal e arrasto) e [liquidacoes-reais](liquidacoes-reais.md) (perfil). Médias móveis e Bollinger continuam calculadas sobre o preço, como no TradingView.
 - **⇅ Inverter** (`#price-chart-invert`, `view.invertScale`, `toggleInvert()`): inverte o eixo de preço, e as quedas passam a apontar para cima (útil para checar o próprio viés). Usa a opção `invertScale` do Lightweight Charts, então velas, linhas, médias, Bollinger, desenhos, régua, mapa de liquidação e bolhas invertem sozinhos (tudo passa por `priceToCoordinate`/`coordinateToPrice`). As cores das velas não mudam. Também invertem os painéis que seguem a direção do preço: **CVD/Delta, RSI e MACD** (`invertsWithPrice` em `futuresPanes.js`). Volume, OI, long/short, funding, liquidações e Fear & Greed ficam normais, porque não indicam direção do preço. Quem aplica é `syncPriceScales()`, que acerta `invertScale` painel a painel a cada `update`, pelo mesmo vazamento de padrão descrito acima. O resumo de ordens fora da tela troca de lado (ver [sobreposicoes-e-legenda](sobreposicoes-e-legenda.md)). Persistido em `priceChartInvert`; o botão fica aceso enquanto o gráfico está invertido.
-- **Tamanho da vela** (`#price-chart-interval`: 1h · 4h · D · S · M): redesenha **mantendo a janela de tempo** que está na tela.
+- **Tamanho da vela** (`#price-chart-interval`: 1h · 4h · D · S · M, fixos na barra): redesenha **mantendo a janela de tempo** que está na tela.
+- **Outros tamanhos de vela** (`#price-chart-interval-more-btn`, menu `#price-chart-interval-more`): os demais que a Binance oferece, em três grupos. **Segundos e minutos:** 1s, 1m, 3m, 5m, 15m, 30m. **Horas:** 2h, 6h, 8h, 12h. **Dias:** 3d. Escolher um fecha o menu (clique fora ou Esc também fecham), e o botão acende mostrando a vela ("15 min", "3 dias"); com uma vela fixa, ele volta a "Outros". São só os tamanhos nativos da Binance: velas montadas pelo app (2 semanas, 5 dias…) ficaram de fora, de propósito (ver [decisoes](../../decisoes.md)). A lista fica em `INTERVAL_MS` (`timeframe.js`), dividida em `MAIN_INTERVALS` (botões fixos) e `MORE_INTERVALS` (menu), e precisa bater com `CHART_INTERVALS` do server (um teste confere).
 - **Período** (`#price-chart-ranges`: 7d · 30d · 90d · 6 meses · 1 ano · 2 anos · Tudo · Personalizado `<n>` dias/meses/anos): mostra essa janela e escolhe a vela recomendada. Em janelas com menos de 1740 px de largura, tudo é recolhido num só botão (`#price-chart-custom-btn`), com o período escolhido como texto (`#price-chart-range-label`); o menu dele traz a lista (`#price-chart-range-list`) e, embaixo, o formulário do personalizado. A troca é só por CSS (`@media`); um período novo entra nas duas listas do HTML.
 - **O período acompanha a rolagem:** ao dar zoom (roda do mouse) ou arrastar o gráfico, o período selecionado e o resumo no canto passam a ser os do trecho visível. O tamanho da vela não muda.
 - **Ajustar zoom** (`#price-chart-fit`): enquadra todo o período carregado e volta a escala de preço para automática.
@@ -28,7 +29,7 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 
 - **USDT** usa o par `USDTBRL` como está na Binance (preço do dólar em reais, sem inverter) e devolve `quote: "BRL"`. É o gráfico "USDT / BRL"; o BRL abre nele (ver [watchlist-e-seletor](watchlist-e-seletor.md)).
 - As demais moedas usam o símbolo `<asset>USDT` (`quote: "USDT"`). Se não existir, usa `USDT<asset>` (**invertido**: `1/preço`, com máxima e mínima trocadas). Se nenhum existir, lança `"Não existe par X/USDT na Binance"`.
-- Com `interval` explícito (o caso usado pelo front): `/api/v3/klines?symbol&interval&limit&endTime=before-1`.
+- Com `interval` explícito (o caso usado pelo front, um dos de `CHART_INTERVALS`: `1s 1m 3m 5m 15m 30m 1h 2h 4h 6h 8h 12h 1d 3d 1w 1M`): `/api/v3/klines?symbol&interval&limit&endTime=before-1`.
 - Modo compatível por `range`: `CHART_RANGES` (`7d, 30d, 90d, 1y, all`) ou personalizado `<n>[dmy]`, com até cerca de 500 pontos. Com `before`, 500 por página.
 - Cada linha vira ponto em `klineRowToPoint` (`server/lib/klines.js`, também usada pelo tempo real). Na página mais recente, a vela em andamento vem do stream quando o tempo real acompanha o par ([tempo-real](../tempo-real.md)).
 - Volume em USDT: `k[7]` (volume na moeda de cotação) ou, no par invertido e no USDT/BRL, `k[5]`.
@@ -40,7 +41,9 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 ### Regras período × vela (`timeframe.js`, funções puras)
 
 - `rangeDays(range)`: presets (`6m` = 182, `all` = ∞) ou `<n>d|m|y` (m = 30, y = 365 dias).
-- `recommendedInterval(days)`: a menor vela entre 1h/4h/1d/1w que deixa a janela com até cerca de 500 velas. `all` → 1w.
+- `INTERVAL_MS`: duração de cada vela (mês ≈ 30 dias), de 1s a 1M; é a lista dos tamanhos aceitos. `isIntraday(i)`: vela menor que 1 dia.
+- `recommendedInterval(days)`: a menor vela entre 1h/4h/1d/1w que deixa a janela com até cerca de 500 velas. `all` → 1w. Os tamanhos do menu "Outros" nunca são escolhidos sozinhos.
+- `sourcePeriod(interval)`: período dos dados de futuros e das liquidações reais para a vela: o maior entre 1h, 4h e 1d que não passa dela (menores que 4h → 1h; 4h a 12h → 4h; D ou maior → 1d).
 - `clampWindow(win, interval)`: **encurta** a janela para caber em `MAX_CANDLES = 3000` velas (3 páginas). A vela escolhida nunca é trocada.
 - `rangeWindow(range)` → `{ fromMs, toMs: null }`. `fromMs = 0` significa tudo.
 
@@ -78,30 +81,33 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 
 ### Tempo e fuso (`chart/axis.js`)
 
-- O Lightweight Charts exibe o tempo como UTC. Velas **intradiárias** (1h/4h) são deslocadas pelo fuso local (`toChartTime`) para mostrar a hora local. Diárias e maiores seguem o dia UTC, como na Binance.
+- O Lightweight Charts exibe o tempo como UTC. Velas **intradiárias** (menores que 1 dia: `INTRADAY`, de 1s a 12h) são deslocadas pelo fuso local (`toChartTime`) para mostrar a hora local. Diárias e maiores seguem o dia UTC, como na Binance. Na vela de 1s, o eixo e o tooltip também mostram os segundos (`formatChartTime(t, withTime, withSeconds)`; `secondsVisible` do eixo de tempo).
 - `fromChartTime` é o inverso (aproximado).
-- `candleCloseMs(now, interval)` dá o fechamento da vela aberta agora nas fronteiras UTC da Binance (1h/4h/D; semana na segunda 00:00 UTC; mês no dia 1º) e `formatCountdown(ms)` formata o tempo restante. Quem desenha é `updateCountdown()` em `createChart.js`: um `div.lwc-countdown` (HTML, não `priceAxisViews`, que não entram no arranjo anti-sobreposição do eixo) posicionado por `priceToCoordinate(último fechamento)` + 10 px, com a largura do eixo. Roda a cada quadro (o eixo pode ser arrastado sem evento da biblioteca), mas só mexe no DOM quando posição, cor ou texto mudam. Como o `div` fica sobre o canvas, ele é escondido quando o `y` do mouse no painel do preço (`crosshairY`, vindo de `subscribeCrosshairMove`) cai sobre ele.
+- `candleCloseMs(now, interval)` dá o fechamento da vela aberta agora nas fronteiras UTC da Binance (1s a 1d em múltiplos da vela desde 1970; 3 dias com 1 dia de deslocamento, ex.: abre em 07/12, 10/12 e 13/12/2026; semana na segunda 00:00 UTC; mês no dia 1º; conferido na API) e `formatCountdown(ms)` formata o tempo restante. Quem desenha é `updateCountdown()` em `createChart.js`: um `div.lwc-countdown` (HTML, não `priceAxisViews`, que não entram no arranjo anti-sobreposição do eixo) posicionado por `priceToCoordinate(último fechamento)` + 10 px, com a largura do eixo. Roda a cada quadro (o eixo pode ser arrastado sem evento da biblioteca), mas só mexe no DOM quando posição, cor ou texto mudam. Como o `div` fica sobre o canvas, ele é escondido quando o `y` do mouse no painel do preço (`crosshairY`, vindo de `subscribeCrosshairMove`) cai sobre ele.
 - `priceFormatFor(price)` define a precisão do eixo pela grandeza do preço (BTC 2 casas, PEPE 8+). `formatAxisPrice` arredonda para evitar resíduos de ponto flutuante.
 
 ## Persistência
 
-`priceChartMode`, `priceChartScale` (`"linear"`/`"log"`), `priceChartRange` (validado por `VALID_RANGE`) e `priceChartInterval` (validado por `VALID_INTERVALS`). Sem nada salvo, o padrão é **D + 1 ano** (e, num navegador novo, o [layout Padrão](templates.md) já grava velas, linear, D e 1 ano).
+`priceChartMode`, `priceChartScale` (`"linear"`/`"log"`), `priceChartRange` (validado por `VALID_RANGE`) e `priceChartInterval` (validado por `VALID_INTERVALS`, as chaves de `INTERVAL_MS`). Sem nada salvo, o padrão é **D + 1 ano** (e, num navegador novo, o [layout Padrão](templates.md) já grava velas, linear, D e 1 ano).
 
 ## Casos de borda
 
 - `CHART_RANGES` do server não tem `6m`/`2y`, mas o front sempre manda `interval`, então isso não importa.
 - Moeda recém-listada: menos de uma página → `reachedStart` na primeira carga.
+- **Velas curtas (segundos e minutos):** o limite de `MAX_CANDLES` (3000 velas) encurta a janela (1s ≈ 50 min; 1m ≈ 2 dias). O período mostrado segue as regras de sempre (`rangeForSpan`), então abaixo de 7 dias aparece o botão mais próximo (7d), embora a janela na tela seja menor. Arrastar para o passado continua carregando mais velas.
+- **Futuros e liquidações em velas fora de 1h/4h/D:** vêm no período de `sourcePeriod` e são encaixados nas velas (`alignToBars`). Em velas menores que 1h, o valor de cada hora cai na primeira vela da hora; em 6h, 8h e 12h, várias leituras de 4h entram na mesma vela.
 - Erro de carga: `#price-chart-error` com a mensagem, e o gráfico é limpo.
 
 ## Como verificar
 
 1. Período "Tudo": a vela vira S.
-2. Escolha 1h com "Tudo": a janela encurta para cerca de 125 dias e o período vira 90d. Recarregue: continua em 1h.
-3. Arraste para a esquerda: uma borda de carregamento aparece e mais velas chegam.
-4. Em D + 1 ano, role a roda do mouse: o botão aceso passa por 6 meses, 90d… (ou, afastando, 2 anos, 3 anos…), a vela segue em D e o layout não fica "modificado".
-5. Abaixo da etiqueta do preço atual (eixo direito), a contagem regressiva diminui a cada segundo; em 1h fica abaixo de `60:00`, em D chega a `00:00:00` na meia-noite UTC (21h em Brasília). Arraste o eixo de preço: ela acompanha a etiqueta.
-6. Em 1h, a hora do tooltip deve ser local.
-7. Com "Tudo" numa moeda que subiu muito (ex.: BTC), clique em **Log**: o começo do histórico deixa de ficar achatado embaixo e o eixo mostra níveis espaçados por %. Recarregue (continua em Log) e volte para **Linear**.
-8. Em **Log**, ligue e desligue volume, RSI, MACD, liquidações e os painéis de futuros, e troque de moeda: os painéis de baixo seguem lineares (barras de volume com alturas diferentes, RSI com 30/50/70 igualmente espaçados, liquidações acima e abaixo do zero).
-9. Clique em **⇅ Inverter**: o botão acende, os preços maiores ficam embaixo no eixo, e médias, desenhos e régua acompanham. CVD, RSI (70 embaixo, 30 em cima) e MACD invertem; volume, OI, funding, liquidações e Fear & Greed não. Ligue um painel novo com o gráfico invertido: ele nasce no sentido certo. Com ordens abertas fora da tela, as vendas acima aparecem embaixo ("↓ … acima"). Recarregue (continua invertido) e clique de novo para voltar.
-10. Arraste o eixo de preço e o gráfico até deixar espaço à direita e recarregue: volta no mesmo lugar, e também pelo botão Atualizar. Troque Linear/Log: a faixa de preço continua a mesma. Abra outra moeda: escala automática.
+2. Abra **Outros ▾** ao lado de 1h · 4h · D · S · M e escolha "3 dias": o menu fecha, o botão acende como "3 dias", a contagem regressiva vai até a próxima virada da vela de 3 dias (00:00 UTC) e o resumo mostra "· 3 dias ·". Escolha "15 minutos": horas locais no eixo. Escolha "1 segundo": o eixo mostra os segundos e, com o **Ao vivo** ligado, uma vela nova entra a cada segundo. Clique em D: o botão volta a "Outros". Recarregue com uma vela do menu: ela continua escolhida.
+3. Escolha 1h com "Tudo": a janela encurta para cerca de 125 dias e o período vira 90d. Recarregue: continua em 1h.
+4. Arraste para a esquerda: uma borda de carregamento aparece e mais velas chegam.
+5. Em D + 1 ano, role a roda do mouse: o botão aceso passa por 6 meses, 90d… (ou, afastando, 2 anos, 3 anos…), a vela segue em D e o layout não fica "modificado".
+6. Abaixo da etiqueta do preço atual (eixo direito), a contagem regressiva diminui a cada segundo; em 1h fica abaixo de `60:00`, em D chega a `00:00:00` na meia-noite UTC (21h em Brasília). Arraste o eixo de preço: ela acompanha a etiqueta.
+7. Em 1h, a hora do tooltip deve ser local.
+8. Com "Tudo" numa moeda que subiu muito (ex.: BTC), clique em **Log**: o começo do histórico deixa de ficar achatado embaixo e o eixo mostra níveis espaçados por %. Recarregue (continua em Log) e volte para **Linear**.
+9. Em **Log**, ligue e desligue volume, RSI, MACD, liquidações e os painéis de futuros, e troque de moeda: os painéis de baixo seguem lineares (barras de volume com alturas diferentes, RSI com 30/50/70 igualmente espaçados, liquidações acima e abaixo do zero).
+10. Clique em **⇅ Inverter**: o botão acende, os preços maiores ficam embaixo no eixo, e médias, desenhos e régua acompanham. CVD, RSI (70 embaixo, 30 em cima) e MACD invertem; volume, OI, funding, liquidações e Fear & Greed não. Ligue um painel novo com o gráfico invertido: ele nasce no sentido certo. Com ordens abertas fora da tela, as vendas acima aparecem embaixo ("↓ … acima"). Recarregue (continua invertido) e clique de novo para voltar.
+11. Arraste o eixo de preço e o gráfico até deixar espaço à direita e recarregue: volta no mesmo lugar, e também pelo botão Atualizar. Troque Linear/Log: a faixa de preço continua a mesma. Abra outra moeda: escala automática.

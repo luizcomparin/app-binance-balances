@@ -4,10 +4,42 @@
 //   - uma janela não pode pedir mais que MAX_CANDLES velas de uma vez.
 import { KLINES_PAGE } from "./chartData.js";
 
-const HOUR = 3600 * 1000;
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
-// duração aproximada de cada vela (mês ≈ 30 dias) — só para estimar quantidade de velas
-export const INTERVAL_MS = { "1h": HOUR, "4h": 4 * HOUR, "1d": DAY, "1w": 7 * DAY, "1M": 30 * DAY };
+// Tamanhos de vela: todos os que a Binance oferece (lista fechada, sem velas montadas pelo app).
+// Duração aproximada de cada vela (mês ≈ 30 dias) — só para estimar quantidade de velas
+export const INTERVAL_MS = {
+  "1s": SECOND,
+  "1m": MINUTE,
+  "3m": 3 * MINUTE,
+  "5m": 5 * MINUTE,
+  "15m": 15 * MINUTE,
+  "30m": 30 * MINUTE,
+  "1h": HOUR,
+  "2h": 2 * HOUR,
+  "4h": 4 * HOUR,
+  "6h": 6 * HOUR,
+  "8h": 8 * HOUR,
+  "12h": 12 * HOUR,
+  "1d": DAY,
+  "3d": 3 * DAY,
+  "1w": 7 * DAY,
+  "1M": 30 * DAY,
+};
+// botões fixos da barra; os demais ficam no menu "Outros" (#price-chart-interval-more)
+export const MAIN_INTERVALS = ["1h", "4h", "1d", "1w", "1M"];
+export const MORE_INTERVALS = Object.keys(INTERVAL_MS).filter((i) => !MAIN_INTERVALS.includes(i));
+// vela menor que um dia: hora local no eixo (ver chart/axis.js)
+export const isIntraday = (interval) => INTERVAL_MS[interval] < DAY;
+
+// Período dos dados de futuros e das liquidações (a Binance e a Coinalyze são pedidas só em 1h, 4h e 1d) para
+// uma vela: o maior entre eles que não passa da vela (velas menores que 1h usam 1h; maiores que 1d, o diário)
+export function sourcePeriod(interval) {
+  const ms = INTERVAL_MS[interval] ?? DAY;
+  return ms >= DAY ? "1d" : ms >= 4 * HOUR ? "4h" : "1h";
+}
 // limite de velas carregadas de uma vez ao enquadrar uma janela (3 páginas da Binance)
 export const MAX_CANDLES = 3 * KLINES_PAGE;
 const PRESET_DAYS = { "7d": 7, "30d": 30, "90d": 90, "6m": 182, "1y": 365, "2y": 730, all: Infinity };

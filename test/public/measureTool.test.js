@@ -46,3 +46,9 @@ test("measureLabel: só as linhas ligadas, na ordem; tudo desligado = sem etique
   assert.deepEqual(measureLabel(lines, { ...MEASURE_DEFAULT, showBars: false }), ["variação", "volume"]);
   assert.deepEqual(measureLabel(lines, { ...MEASURE_DEFAULT, showChange: false, showBars: false, showVolume: false }), []);
 });
+
+test("measureLines: tempo em segundos e minutos nas velas curtas", () => {
+  assert.equal(measureLines(pts, 0, 3, 1, 2, "15m").lines[1], "3 barras, 45min");
+  assert.equal(measureLines(pts, 0, 5, 1, 2, "1s").lines[1], "5 barras, 5s");
+  assert.equal(measureLines(pts, 0, 2, 1, 2, "3d").lines[1], "2 barras, 6d");
+});

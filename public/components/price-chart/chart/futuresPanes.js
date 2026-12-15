@@ -7,7 +7,7 @@
 // Os de futuros vêm em períodos próprios (1h/4h/1d e funding a cada 8h) e são encaixados nas velas do gráfico.
 import { formatDateTime, formatPrice, formatUsdShort } from "../../../core/format.js";
 import { fundingCountdownText } from "../liveFutures.js";
-import { toChartTime } from "./axis.js";
+import { INTRADAY, toChartTime } from "./axis.js";
 import { movingAverage, maColor, maLabel, maLabelColor } from "./movingAverage.js";
 import { volumeDelta } from "./cvd.js";
 import { rsi, rsiMovingAverage } from "./rsi.js";
@@ -1161,7 +1161,7 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
     const times = points.map((p) => toChartTime(p.time, interval));
     const line = (values) => times.map((time, i) => (values[i] === null ? { time } : { time, value: values[i] }));
     // funding: em velas diárias ou maiores, média das cobranças da vela; em velas menores, a taxa vigente
-    const daily = !["1h", "4h"].includes(interval);
+    const daily = !INTRADAY.has(interval);
     st.aligned = {
       oi: alignToBars(points, data.oi, (r) => r.v, "last"),
       global: alignToBars(points, data.globalLS, (r) => r.l * 100, "last"),

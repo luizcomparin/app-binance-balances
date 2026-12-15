@@ -1,8 +1,9 @@
 // Eixos do gráfico: conversão de tempo (fuso) e formato/precisão de preço.
 import { formatPrice } from "../../../core/format.js";
+import { INTERVAL_MS, isIntraday } from "../timeframe.js";
 
-// Velas intradiárias são exibidas no horário local; diárias/semanais seguem o dia UTC (igual à Binance)
-export const INTRADAY = new Set(["1h", "4h"]);
+// Velas intradiárias (menores que 1 dia) são exibidas no horário local; diárias/semanais seguem o dia UTC (igual à Binance)
+export const INTRADAY = new Set(Object.keys(INTERVAL_MS).filter(isIntraday));
 
 // O Lightweight Charts mostra o tempo como UTC: desloca pelo fuso para exibir hora local
 export function toChartTime(ms, interval) {
@@ -16,14 +17,15 @@ export function fromChartTime(t, interval) {
   return INTRADAY.has(interval) ? ms + new Date(ms).getTimezoneOffset() * 60000 : ms;
 }
 
-// Tempo do gráfico (já deslocado) formatado como data, com hora nas velas intradiárias
-export function formatChartTime(t, withTime = true) {
+// Tempo do gráfico (já deslocado) formatado como data, com hora nas velas intradiárias (e segundos na de 1s)
+export function formatChartTime(t, withTime = true, withSeconds = false) {
   return new Date(t * 1000).toLocaleString("pt-BR", {
     timeZone: "UTC",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
     ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
+    ...(withTime && withSeconds ? { second: "2-digit" } : {}),
   });
 }
 
@@ -49,16 +51,18 @@ const HOUR_MS = 3600 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 // a vela semanal da Binance abre na segunda-feira 00:00 UTC (05/01/1970 foi segunda: 4 dias após a época)
 const WEEK_OFFSET_MS = 4 * DAY_MS;
+// a vela de 3 dias da Binance abre 1 dia depois de um múltiplo de 3 dias desde a época (ex.: 13/12/2026 00:00 UTC)
+const THREE_DAY_OFFSET_MS = DAY_MS;
 
-// Instante (ms) em que fecha a vela aberta agora, nas fronteiras UTC da Binance (1h, 4h, D, S, M).
+// próxima fronteira depois de nowMs numa grade de passo `step` deslocada de `offset` desde a época
+const nextBoundary = (nowMs, step, offset) => Math.floor((nowMs - offset) / step) * step + offset + step;
+
+// Instante (ms) em que fecha a vela aberta agora, nas fronteiras UTC da Binance (1s a 1d, 3d, S, M).
 // null para tamanho de vela desconhecido.
 export function candleCloseMs(nowMs, interval) {
-  const fixed = { "1h": HOUR_MS, "4h": 4 * HOUR_MS, "1d": DAY_MS }[interval];
-  if (fixed) return Math.floor(nowMs / fixed) * fixed + fixed;
-  if (interval === "1w") {
-    const week = 7 * DAY_MS;
-    return Math.floor((nowMs - WEEK_OFFSET_MS) / week) * week + WEEK_OFFSET_MS + week;
-  }
+  if (interval === "3d") return nextBoundary(nowMs, 3 * DAY_MS, THREE_DAY_OFFSET_MS);
+  if (interval === "1w") return nextBoundary(nowMs, 7 * DAY_MS, WEEK_OFFSET_MS);
+  if (isIntraday(interval) || interval === "1d") return nextBoundary(nowMs, INTERVAL_MS[interval], 0);
   if (interval === "1M") {
     const d = new Date(nowMs);
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);

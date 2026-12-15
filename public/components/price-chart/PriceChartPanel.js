@@ -74,10 +74,12 @@ import {
   DAY,
   INTERVAL_MS,
   MAX_CANDLES,
+  MORE_INTERVALS,
   rangeDays,
   rangeForSpan,
   rangeWindow,
   recommendedInterval,
+  sourcePeriod,
 } from "./timeframe.js";
 
 const MODE_STORAGE_KEY = "priceChartMode";
@@ -88,7 +90,7 @@ const RANGE_STORAGE_KEY = "priceChartRange";
 const INTERVAL_STORAGE_KEY = "priceChartInterval";
 const DEFAULT_RANGE = "1y";
 const DEFAULT_INTERVAL = "1d";
-const VALID_INTERVALS = ["1h", "4h", "1d", "1w", "1M"];
+const VALID_INTERVALS = Object.keys(INTERVAL_MS); // todos os tamanhos de vela da Binance
 const VALID_RANGE = /^(7d|30d|90d|6m|1y|2y|all|\d{1,4}[dmy])$/;
 const AVG_STORAGE_KEY = "priceChartDynamicAvg"; // linhas do médio dinâmico de compra e venda (ligado por padrão)
 const OPEN_ORDERS_STORAGE_KEY = "priceChartOpenOrders"; // linhas das compras/vendas abertas (ligado por padrão)
@@ -110,8 +112,6 @@ const FUT_PANES = {
   ls: { storage: "priceChartFuturesLs", label: "Long/short ratio (futuros)", input: "price-chart-fut-ls" },
   funding: { storage: "priceChartFuturesFunding", label: "Taxa de funding (futuros)", input: "price-chart-fut-funding" },
 };
-// período dos dados de futuros por tamanho de vela (a Binance tem 1h/4h/1d; S e M usam o diário)
-const FUT_PERIOD = { "1h": "1h", "4h": "4h" };
 const LIQREAL_STORAGE_KEY = "priceChartRealLiquidations"; // painel de liquidações reais (Coinalyze)
 const LIQREAL_CACHE_MS = 5 * 60 * 1000;
 const LIQBUBBLES_STORAGE_KEY = "priceChartLiqBubbles"; // bolhas das liquidações reais sobre o gráfico
@@ -405,7 +405,25 @@ function updateProjectedAvailability() {
 // ---------------------------------------------------------------------------
 
 // resumo no canto do gráfico: "BTC/USDT · 4h · 30 dias" (o USDT é visto em USDT/BRL)
-const INTERVAL_LABELS = { "1h": "1h", "4h": "4h", "1d": "Diário", "1w": "Semanal", "1M": "Mensal" };
+// (também o texto do botão "Outros" quando a vela escolhida está nele)
+const INTERVAL_LABELS = {
+  "1s": "1 seg",
+  "1m": "1 min",
+  "3m": "3 min",
+  "5m": "5 min",
+  "15m": "15 min",
+  "30m": "30 min",
+  "1h": "1h",
+  "2h": "2h",
+  "4h": "4h",
+  "6h": "6h",
+  "8h": "8h",
+  "12h": "12h",
+  "1d": "Diário",
+  "3d": "3 dias",
+  "1w": "Semanal",
+  "1M": "Mensal",
+};
 const RANGE_LABELS = { "7d": "7 dias", "30d": "30 dias", "90d": "90 dias", "6m": "6 meses", "1y": "1 ano", "2y": "2 anos", all: "Tudo" };
 
 // período personalizado ("3m") → "3 meses"; null se não for personalizado
@@ -730,7 +748,8 @@ function renderDca() {
 // ---------------------------------------------------------------------------
 
 const futCache = createClientCache(FUT_CACHE_MS); // "ASSET|período" -> data
-const futKey = () => `${view.asset}|${FUT_PERIOD[view.interval] || "1d"}`;
+// período dos dados de futuros: 1h, 4h ou 1d, o mais próximo da vela sem passar dela (sourcePeriod)
+const futKey = () => `${view.asset}|${sourcePeriod(view.interval)}`;
 
 // dados prontos para o gráfico, PANE_LOADING (painéis ficam com spinner) ou null; se faltam para a
 // moeda/período atual, começa a carregar
@@ -794,7 +813,8 @@ function updateFuturesAvailability() {
 // ---------------------------------------------------------------------------
 
 const liqRealCache = createClientCache(LIQREAL_CACHE_MS); // "ASSET|vela" -> data
-const liqRealKey = () => `${view.asset}|${view.interval}`;
+// pedidas em 1h, 4h ou 1d (sourcePeriod); o servidor também aceita S e M, que dão o mesmo diário
+const liqRealKey = () => `${view.asset}|${sourcePeriod(view.interval)}`;
 
 // os mesmos dados servem ao painel e às bolhas sobre o gráfico
 const liqRealWanted = () => view.showLiqReal || view.showLiqBubbles;
@@ -809,7 +829,7 @@ function liqRealData() {
   const r = view.liqReal;
   if (r?.data?.reason === "no-key" && !r.data.liveOnly && isLiveEnabled()) {
     const store = (liveLiqEvents[view.asset] ??= rememberLiquidations(undefined, []));
-    const periodMs = LIQ_PERIOD_MS[view.interval] || DAY;
+    const periodMs = liqPeriodMs();
     view.liqReal = { ...r, data: liveOnlyLiquidations(view.asset, { since: store.since, events: store.events, periodMs }) };
     updateLiquidationsAvailability();
   }
@@ -1360,9 +1380,14 @@ function highlightMode() {
 }
 
 function highlightInterval() {
-  document.querySelectorAll("#price-chart-interval button").forEach((btn) => {
+  document.querySelectorAll("#price-chart-interval button, #price-chart-interval-more button[data-interval]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.interval === view.interval);
   });
+  // vela do menu "Outros": o botão acende e mostra qual é
+  const inMore = MORE_INTERVALS.includes(view.interval);
+  document.getElementById("price-chart-interval-more-btn")?.classList.toggle("active", inMore);
+  const label = document.getElementById("price-chart-interval-more-label");
+  if (label) label.textContent = inMore ? INTERVAL_LABELS[view.interval] : "Outros";
 }
 
 function highlightRange() {
@@ -1714,6 +1739,31 @@ export function initPriceChartPanel() {
   document.querySelectorAll("#price-chart-interval button").forEach((btn) => {
     btn.addEventListener("click", () => selectInterval(btn.dataset.interval));
   });
+
+  // menu "Outros" (os demais tamanhos de vela): escolher fecha; clique fora ou Esc também
+  const moreBtn = document.getElementById("price-chart-interval-more-btn");
+  const morePop = document.getElementById("price-chart-interval-more");
+  const placeMore = morePop && keepPopInWindow(morePop);
+  function setMoreOpen(open) {
+    if (!morePop || !moreBtn) return;
+    morePop.hidden = !open;
+    placeMore();
+    moreBtn.setAttribute("aria-expanded", String(open));
+  }
+  moreBtn?.addEventListener("click", () => setMoreOpen(morePop.hidden));
+  morePop?.querySelectorAll("button[data-interval]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setMoreOpen(false);
+      selectInterval(btn.dataset.interval);
+    });
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#price-chart-interval-more-wrap")) setMoreOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setMoreOpen(false);
+  });
+  highlightInterval();
 
   document.querySelectorAll("#price-chart-mode button").forEach((btn) => {
     btn.addEventListener("click", () => setMode(btn.dataset.mode));
@@ -2378,8 +2428,8 @@ function onLiveFutures({ asset, mark, nextFunding, oi }) {
 }
 
 // liquidações da Binance ao vivo somadas às da Coinalyze (painel, bolhas e o dado horário das bolhas)
-// períodos da Coinalyze por vela do gráfico (ver services/liquidations.js): 1h, 4h; o resto é diário
-const LIQ_PERIOD_MS = { "1h": INTERVAL_MS["1h"], "4h": INTERVAL_MS["4h"] };
+// período das liquidações da Coinalyze para a vela do gráfico (ver liqRealKey e services/liquidations.js)
+const liqPeriodMs = () => INTERVAL_MS[sourcePeriod(view.interval)];
 // liquidações ao vivo guardadas por moeda, só das moedas que já mostraram o painel "só ao vivo" (sem chave da
 // Coinalyze): trocar de vela ou voltar à moeda remonta o painel com elas
 const liveLiqEvents = {}; // ASSET -> { since, events }
@@ -2389,7 +2439,7 @@ function onLiveLiquidations({ asset, events }) {
   if (liveLiqEvents[asset]) rememberLiquidations(liveLiqEvents[asset], events);
   const r = view.liqReal;
   if (r && !r.loading && r.data?.available && r.key === liqRealKey()) {
-    const period = LIQ_PERIOD_MS[view.interval] || DAY;
+    const period = liqPeriodMs();
     const rows = addLiveLiquidations(r.data.rows, events, period, r.data.generatedAt);
     if (rows !== r.data.rows) {
       view.liqReal = { ...r, data: { ...r.data, rows } };

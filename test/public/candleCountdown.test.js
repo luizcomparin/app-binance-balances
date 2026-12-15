@@ -14,7 +14,26 @@ test("candleCloseMs: fronteiras UTC da Binance", () => {
   assert.equal(candleCloseMs(at("2026-11-30T00:00:00Z"), "1w"), at("2026-12-07T00:00:00Z"), "na virada já conta a próxima");
   assert.equal(candleCloseMs(now, "1M"), at("2026-12-01T00:00:00Z"));
   assert.equal(candleCloseMs(at("2026-12-15T00:00:00Z"), "1M"), at("2027-01-01T00:00:00Z"), "dezembro vira o ano");
-  assert.equal(candleCloseMs(now, "15m"), null);
+  assert.equal(candleCloseMs(now, "lixo"), null, "tamanho desconhecido");
+});
+
+test("candleCloseMs: demais tamanhos de vela da Binance", () => {
+  const now = at("2026-11-29T13:25:10Z");
+  assert.equal(candleCloseMs(now, "1s"), at("2026-11-29T13:25:11Z"));
+  assert.equal(candleCloseMs(now, "1m"), at("2026-11-29T13:26:00Z"));
+  assert.equal(candleCloseMs(now, "3m"), at("2026-11-29T13:27:00Z"));
+  assert.equal(candleCloseMs(now, "15m"), at("2026-11-29T13:30:00Z"));
+  assert.equal(candleCloseMs(now, "30m"), at("2026-11-29T13:30:00Z"));
+  assert.equal(candleCloseMs(now, "2h"), at("2026-11-29T14:00:00Z"));
+  assert.equal(candleCloseMs(now, "6h"), at("2026-11-29T18:00:00Z"));
+  assert.equal(candleCloseMs(now, "8h"), at("2026-11-29T16:00:00Z"));
+  assert.equal(candleCloseMs(now, "12h"), at("2026-11-30T00:00:00Z"));
+});
+
+test("candleCloseMs: vela de 3 dias com a grade da Binance (abre em 07/12, 10/12, 13/12/2026)", () => {
+  assert.equal(candleCloseMs(at("2026-12-15T04:36:00Z"), "3d"), at("2026-12-16T00:00:00Z"));
+  assert.equal(candleCloseMs(at("2026-12-13T00:00:00Z"), "3d"), at("2026-12-16T00:00:00Z"), "na abertura conta a vela inteira");
+  assert.equal(candleCloseMs(at("2026-12-12T23:59:59Z"), "3d"), at("2026-12-13T00:00:00Z"));
 });
 
 test("formatCountdown: mm:ss, hh:mm:ss e dias", () => {

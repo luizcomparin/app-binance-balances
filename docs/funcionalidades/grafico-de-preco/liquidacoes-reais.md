@@ -64,7 +64,7 @@ As liquidações reais também calibram o [mapa de liquidação estimado](mapa-d
 
 1. Sem chave: `{ available: false, reason: "no-key" }`, sem chamar a API.
 2. `marketsFor(asset)`: busca `/exchanges` e `/future-markets` (cache de 24 h) e encontra o perpétuo USDT em Binance, Bybit e OKX (prefixos `LOT_PREFIXES` de `binance/futures.js`: `""`, `1000`, `1000000`, `1M`). Sem nenhum: `reason: "no-market"`.
-3. `GET /liquidation-history` com `convert_to_usd=true`. O intervalo depende da vela:
+3. `GET /liquidation-history` com `convert_to_usd=true`. O intervalo depende do `interval` pedido (a página manda `sourcePeriod` da vela do gráfico: 1s a 2h → `1h`; 4h a 12h → `4h`; D, 3 dias, S e M → `1d`):
 
    | Vela | Intervalo na Coinalyze | Período pedido |
    |---|---|---|
@@ -79,7 +79,7 @@ Cache de 5 min por `asset:interval`.
 
 ## Página
 
-- O painel e a camada sobre o gráfico usam os mesmos dados no tamanho de vela do gráfico: `liqRealData()` carrega quando um dos dois está ligado (`liqRealWanted()`), e `liquidationsForChart()` entrega ao painel. `updateLiquidationsAvailability()` atualiza os dois checkboxes (`updateLiqRealChip`).
+- O painel e a camada sobre o gráfico usam os mesmos dados, no período da vela do gráfico (`liqRealKey()` = `ASSET|sourcePeriod(vela)`; o período das liquidações ao vivo é `liqPeriodMs()`): `liqRealData()` carrega quando um dos dois está ligado (`liqRealWanted()`), e `liquidationsForChart()` entrega ao painel. `updateLiquidationsAvailability()` atualiza os dois checkboxes (`updateLiqRealChip`).
 - A camada também carrega o dado de 1h da moeda (`loadLiqHourly`, em `view.liqHourly`): `/liquidations?interval=1h` (mesmo `liqRealCache`, chave `ASSET|1h`, e mesma resposta que o server usa na calibração do mapa) e até 3 páginas de 1000 velas de 1h do spot (`getKlines(asset, "1h", before)`, das mais recentes para trás, até cobrir a primeira hora com liquidação). O Atualizar e a troca de chave descartam esse dado.
 - `liquidationBubblesForChart()` monta `{ events, style, minUsd, pct, top }`: `liquidationEvents(points, rows, hourly, source)` gera os eventos (`{ index, t, side, usd, price, lo, hi }`).
 - `chart/liquidationBubbles.js` → `LiquidationBubbles`, primitive anexado à série principal (como o mapa), com os três estilos, na camada `bottom` (atrás das velas e das médias). As contas são puras e testadas em `test/public/liquidationBubbles.test.js`: `liquidationEvents`, `barBubbles` (soma por vela e lado e preço ponderado), `priceProfile` (perfil em faixas de preço), `topBubbles`, `bubblesAbove`, `topShareCutoff`, `bubbleScale`, `bubbleRadius`, `parseUsdAmount` e `parseBubblesLimit`. As bolhas usam escala pelo percentil 98, e as menores que 3% dela não são desenhadas. O perfil é recalculado a cada desenho com as velas e a faixa de preço visíveis, em faixas de 4 px. Com o eixo em escala log, `priceProfile(..., { log: true })` divide a faixa em progressão geométrica, para as faixas continuarem com a mesma altura na tela.

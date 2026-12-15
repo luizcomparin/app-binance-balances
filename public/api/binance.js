@@ -162,7 +162,7 @@ export async function fetchExecutedOrders() {
   return getJson("/executed-orders");
 }
 
-// Velas de um tamanho específico (1h|4h|1d|1w|1M); before (ms) = página anterior a esse instante
+// Velas de um tamanho específico (os da Binance, 1s a 1M: INTERVAL_MS em timeframe.js); before (ms) = página anterior a esse instante
 export async function fetchKlines(asset, interval, { before = null, limit = 1000 } = {}) {
   const extra = before ? `&before=${before}` : "";
   return getJson(

@@ -257,7 +257,7 @@ export function registerRoutes(app) {
 	app.get("/market-assets", handle(() => buildMarketAssets()));
 
 	// Tempo real (Server-Sent Events): preços da carteira, P&L e a vela em andamento do gráfico
-	//   ?chart=MOEDA&interval=1h|4h|1d|1w|1M → também a vela do gráfico aberto
+	//   ?chart=MOEDA&interval=<CHART_INTERVALS: 1s…1M> → também a vela do gráfico aberto
 	//   ?watch=SOL,LTC → também preço e 24h dessas moedas (lista de moedas do gráfico, fora da carteira)
 	app.get("/live", (req, res) => {
 		const asset = req.query.chart ? String(req.query.chart).toUpperCase() : null;
@@ -277,7 +277,7 @@ export function registerRoutes(app) {
 	app.get("/executed-orders", handle(() => buildExecutedOrders()));
 
 	// Série de preços de uma moeda em USDT.
-	//   ?interval=1h|4h|1d|1w|1M [&limit=1..1000] [&before=ms]  → velas desse tamanho (usado pelo gráfico)
+	//   ?interval=<CHART_INTERVALS: 1s…1M> [&limit=1..1000] [&before=ms]  → velas desse tamanho (usado pelo gráfico)
 	//   ?range=7d|30d|90d|1y|all ou <n>d|<n>m|<n>y [&before=ms] → tamanho escolhido pelo período (compat.)
 	app.get("/price-chart/:asset", validAsset, (req, res, next) => {
 		const interval = req.query.interval ? String(req.query.interval) : null;

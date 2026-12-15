@@ -132,4 +132,7 @@ test("durationText: velas e tempo aproximado", () => {
   assert.equal(durationText(1, "4h"), "1 vela (~4 horas)");
   assert.equal(durationText(20, "1d"), "20 velas (~20 dias)");
   assert.equal(durationText(30, "1M"), "30 velas (~3 anos)");
+  assert.equal(durationText(10, "3m"), "10 velas (~30 minutos)");
+  assert.equal(durationText(20, "1s"), "20 velas (~20 segundos)");
+  assert.equal(durationText(5, "3d"), "5 velas (~15 dias)");
 });

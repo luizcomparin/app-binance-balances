@@ -151,7 +151,7 @@ Só cobre as moedas **em carteira**, excluindo stablecoins em USD, BRL e `LD*`. 
 
 ### `GET /price-chart/:asset`
 Parâmetros:
-- `interval=1h|4h|1d|1w|1M`, com `limit` opcional de 1 a 1000 (padrão 1000) e `before=<ms>` opcional (velas que terminam antes desse instante). Qualquer outro `interval` dá `400 "Intervalo inválido"`.
+- `interval=1s|1m|3m|5m|15m|30m|1h|2h|4h|6h|8h|12h|1d|3d|1w|1M` (todos os tamanhos de vela da Binance, `CHART_INTERVALS`), com `limit` opcional de 1 a 1000 (padrão 1000) e `before=<ms>` opcional (velas que terminam antes desse instante). Qualquer outro `interval` dá `400 "Intervalo inválido"`.
 - Compatibilidade: sem `interval`, `range=7d|30d|90d|1y|all` ou `<n>d|<n>m|<n>y` escolhe a vela. Com `before`, devolve 500 velas.
 
 Resposta: `{ asset, symbol, quote, interval, points: [{ time, open, high, low, close, volume, buyVolume }] }`. Na página mais recente (sem `before`), se o tempo real acompanha o par + vela, a última vela vem do stream. `quote` é a moeda dos preços: `"USDT"` ou, para `asset = USDT`, `"BRL"` (par `USDTBRL` como na Binance, sem inverter). O volume vem em USDT. `buyVolume` é a parte do volume que veio de compras agressivas da moeda (o *taker buy*), também em USDT, e alimenta o indicador CVD/Delta. No par invertido, vale `volume − USDT comprado`. Para moeda só com par `USDT<asset>`, o preço é invertido.
@@ -166,7 +166,7 @@ Conexão **Server-Sent Events** com o livro de ordens de `<MOEDA>/USDT` (mercado
 Veja [livro-de-ordens](../funcionalidades/livro-de-ordens.md).
 
 ### `GET /live`
-Conexão **Server-Sent Events** (`text/event-stream`), aberta pela página com `EventSource`. Parâmetros opcionais: `chart=<moeda>&interval=1h|4h|1d|1w|1M` (com moeda inválida ou intervalo fora de `CHART_INTERVALS`, a conexão segue sem gráfico) e `watch=SOL,LTC` (moedas da watchlist, até 50; as inválidas são ignoradas). Eventos:
+Conexão **Server-Sent Events** (`text/event-stream`), aberta pela página com `EventSource`. Parâmetros opcionais: `chart=<moeda>&interval=<um de CHART_INTERVALS, 1s a 1M>` (com moeda inválida ou intervalo fora de `CHART_INTERVALS`, a conexão segue sem gráfico) e `watch=SOL,LTC` (moedas da watchlist, até 50; as inválidas são ignoradas). Eventos:
 - `status`: `{ status: "connecting" | "live" | "reconnecting" | "off" }`. É o estado do stream da Binance; `"off"` = nada a acompanhar ainda (sem carteira).
 - `prices`: `{ wallet, positions, at }`. `wallet` tem o formato de `/balances` e `positions` o de `/positions` (ou `null` se o P&L nunca foi calculado), ambos recalculados com os preços ao vivo. No máximo 1 por segundo, só quando algum preço mudou.
 - `quotes`: `{ [moeda]: { price, change24hPct | null } }` das moedas de `watch` (USDT em BRL). No máximo 1 por segundo; moeda sem cotação não vem.
@@ -207,6 +207,8 @@ Resposta: `{ available: true, asset, symbol, multiplier, period, oi: [{t,v}], gl
 Sem perpétuo: `{ available: false, reason: "no-perpetual" }`. Veja [paineis-de-futuros](../funcionalidades/grafico-de-preco/paineis-de-futuros.md).
 
 ### `GET /liquidations/:asset?interval=1h|4h|1d|1w|1M`
+A página só pede `1h`, `4h` ou `1d` (`sourcePeriod` da vela do gráfico); `1w` e `1M` dão o mesmo diário.
+
 Resposta: `{ available: true, asset, interval, exchanges: [...], rows: [{ t, long, short, by: { Binance: {long, short}, ... } }], generatedAt }`.
 
 Sem dados: `{ available: false, reason: "no-key" | "invalid-key" | "no-market" | "error", message? }`, **sempre com status 200**. Veja [liquidacoes-reais](../funcionalidades/grafico-de-preco/liquidacoes-reais.md).

@@ -107,7 +107,7 @@ export function createPriceChart(els, handlers = {}) {
     timeScale: { borderColor: "rgba(255, 255, 255, 0.08)", rightOffset: 4 },
     localization: {
       locale: "pt-BR",
-      timeFormatter: (t) => formatChartTime(t, INTRADAY.has(s.interval)),
+      timeFormatter: (t) => formatChartTime(t, INTRADAY.has(s.interval), s.interval === "1s"),
     },
   });
 
@@ -850,7 +850,7 @@ export function createPriceChart(els, handlers = {}) {
     if (hovered.length) return show(ordersTooltipHtml(hovered, currentPrice));
 
     // senão → a vela sob o mouse
-    const title = formatChartTime(param.time, INTRADAY.has(s.interval));
+    const title = formatChartTime(param.time, INTRADAY.has(s.interval), s.interval === "1s");
     show(candleTooltipHtml(title, s.points[idx], s.mode === "candle", atCandle, quoteOf(s.opts.asset)));
   });
 
@@ -910,10 +910,11 @@ export function createPriceChart(els, handlers = {}) {
       s.logScale = !!opts.logScale; // aplicado no fim (syncPriceScales), depois de criados os painéis
       s.invertScale = !!opts.invertScale; // idem
       // só mexe nas opções do eixo de tempo quando mudam (mudar provoca reajuste de layout)
-      const timeVisible = INTRADAY.has(opts.interval);
+      // (na vela de 1s, também os segundos)
+      const timeVisible = INTRADAY.has(opts.interval) && (opts.interval === "1s" ? "s" : true);
       if (timeVisible !== s.timeVisible) {
         s.timeVisible = timeVisible;
-        chart.applyOptions({ timeScale: { timeVisible, secondsVisible: false } });
+        chart.applyOptions({ timeScale: { timeVisible: !!timeVisible, secondsVisible: timeVisible === "s" } });
       }
 
       if (dataChanged) setSeriesData(opts.prepended || 0, opts.window);

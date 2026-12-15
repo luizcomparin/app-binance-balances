@@ -43,7 +43,7 @@ storage: []
 | Cascata de liquidações | `liq` | Soma liquidada em 7 dias entre as 10% maiores dos últimos 2 anos da moeda. De longs conta como fundo; de shorts, como topo. |
 | Vela em formação | `forming` | A vela ainda em andamento. O valor do sinal a usa, mas o "há N velas" conta só as fechadas. |
 | Médio após compras/vendas abertas | `projectedAvg` / `projectedSellAvg` | Preço médio se todas as ordens abertas daquele lado executassem. |
-| Vela / tamanho da vela | `interval` (`1h·4h·1d·1w·1M`) | Agregação OHLC. |
+| Vela / tamanho da vela | `interval` (os da Binance: `1s·1m·3m·5m·15m·30m·1h·2h·4h·6h·8h·12h·1d·3d·1w·1M`) | Agregação OHLC. |
 | Período | `range` | Janela de tempo visível (`7d … all`, ou personalizada `<n>d/m/y`). |
 | Open interest (OI) | `oi` | Valor total dos contratos de futuros em aberto (USDT). |
 | Long/Short | `globalLS`, `topLS` | Fração de contas (ou de posição dos top traders) compradas. |

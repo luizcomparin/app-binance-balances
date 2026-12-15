@@ -1,7 +1,21 @@
 // Período × tamanho de vela (public/components/price-chart/timeframe.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampWindow, DAY, INTERVAL_MS, MAX_CANDLES, rangeDays, rangeForSpan, rangeWindow, recommendedInterval } from "../../public/components/price-chart/timeframe.js";
+import {
+  clampWindow,
+  DAY,
+  INTERVAL_MS,
+  isIntraday,
+  MAIN_INTERVALS,
+  MAX_CANDLES,
+  MORE_INTERVALS,
+  rangeDays,
+  rangeForSpan,
+  rangeWindow,
+  recommendedInterval,
+  sourcePeriod,
+} from "../../public/components/price-chart/timeframe.js";
+import { CHART_INTERVALS } from "../../server/services/priceChart.js";
 
 test("rangeDays: presets, personalizado e padrão", () => {
   assert.equal(rangeDays("7d"), 7);
@@ -50,4 +64,23 @@ test("clampWindow: encurta o início para caber em MAX_CANDLES da vela escolhida
   const end = Date.UTC(2026, 0, 1);
   const curta = clampWindow({ fromMs: end - 10 * DAY, toMs: end }, "1d");
   assert.equal(curta.fromMs, end - 10 * DAY, "janela que já cabe não muda");
+});
+
+test("tamanhos de vela: os da Binance, fixos na barra + menu Outros, iguais aos aceitos pelo server", () => {
+  const all = Object.keys(INTERVAL_MS);
+  assert.deepEqual(all, ["1s", "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M"]);
+  assert.deepEqual([...MAIN_INTERVALS, ...MORE_INTERVALS].sort(), [...all].sort());
+  assert.deepEqual(MORE_INTERVALS, ["1s", "1m", "3m", "5m", "15m", "30m", "2h", "6h", "8h", "12h", "3d"]);
+  assert.deepEqual([...CHART_INTERVALS].sort(), [...all].sort());
+});
+
+test("isIntraday: velas menores que 1 dia", () => {
+  for (const i of ["1s", "15m", "1h", "12h"]) assert.equal(isIntraday(i), true, i);
+  for (const i of ["1d", "3d", "1w", "1M"]) assert.equal(isIntraday(i), false, i);
+});
+
+test("sourcePeriod: futuros e liquidações em 1h, 4h ou 1d sem passar da vela", () => {
+  for (const i of ["1s", "1m", "30m", "1h", "2h"]) assert.equal(sourcePeriod(i), "1h", i);
+  for (const i of ["4h", "6h", "8h", "12h"]) assert.equal(sourcePeriod(i), "4h", i);
+  for (const i of ["1d", "3d", "1w", "1M"]) assert.equal(sourcePeriod(i), "1d", i);
 });

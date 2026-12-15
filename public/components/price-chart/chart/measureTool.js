@@ -50,10 +50,12 @@ export const measureLabel = (lines, style) => lines.filter((_, i) => [style.show
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 
-// "19d" / "4d 12h" / "8h" / "3 meses"
+// "19d" / "4d 12h" / "8h" / "45min" / "30s" / "3 meses"
 function formatSpan(bars, interval) {
   if (interval === "1M") return `${bars} ${bars === 1 ? "mês" : "meses"}`;
   const ms = bars * (INTERVAL_MS[interval] || DAY);
+  if (ms < 60 * 1000) return `${Math.round(ms / 1000)}s`;
+  if (ms < HOUR) return `${Math.round(ms / 60000)}min`;
   const d = Math.floor(ms / DAY);
   const h = Math.round((ms - d * DAY) / HOUR);
   if (!d) return `${h}h`;

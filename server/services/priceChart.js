@@ -40,8 +40,9 @@ function parseCustomRange(range) {
 	};
 }
 
-// Tamanhos de vela aceitos explicitamente (todos existem na Binance)
-export const CHART_INTERVALS = new Set(["1h", "4h", "1d", "1w", "1M"]);
+// Tamanhos de vela aceitos explicitamente: todos os que a Binance oferece (mesma lista de INTERVAL_MS em
+// public/components/price-chart/timeframe.js)
+export const CHART_INTERVALS = new Set(["1s", "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M"]);
 
 // Par do gráfico do USDT: visto em reais, como na Binance
 const USDT_CHART_SYMBOL = "USDTBRL";

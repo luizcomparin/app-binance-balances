@@ -407,6 +407,43 @@
   }
 }
 
+/* tamanhos de vela fora dos botões fixos: menu "Outros" (#price-chart-interval-more) */
+.pc-interval-pop {
+  width: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.pc-interval-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pc-interval-list button {
+  padding: 8px 10px;
+  background: none;
+  border: none;
+  border-radius: 7px;
+  color: #e5ecff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pc-interval-list button:hover {
+  background: rgba(255, 255, 255, 0.07);
+  transform: none;
+}
+
+.pc-interval-list button.active {
+  background: rgba(77, 212, 255, 0.12);
+  color: var(--accent);
+}
+
 /* camadas: checkboxes em pílulas */
 .pc-chips {
   display: flex;
