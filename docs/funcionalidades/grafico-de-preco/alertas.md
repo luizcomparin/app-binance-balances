@@ -117,5 +117,4 @@ Escolha o indicador e o tempo gráfico (15 min, 1h, 4h, Diário ou Semanal; vem 
 
 ## Próximas etapas
 
-- Variação % num período, distância do preço médio e P&L.
-- Sinais, funding e Fear & Greed.
+Ideias avaliadas e ainda não implementadas (variação %, preço médio, P&L e sinais), com as pendências de decisão: [ideias-futuras](../../backlog/ideias-futuras.md#novos-tipos-de-alerta).

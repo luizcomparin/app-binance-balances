@@ -10,6 +10,37 @@ O do **replay do gráfico** (ideias: vela se formando e operações simuladas) f
 
 As ideias dos **sinais de compra e venda** (varredura de ativos, backtest, sinais candidatos) ficam na documentação própria: [sinais/planejamento.md](../sinais/planejamento.md).
 
+## Novos tipos de alerta
+
+Ideias para ampliar os [alertas](../funcionalidades/grafico-de-preco/alertas.md) (preço, indicador e ordem executada já existem). Avaliadas em 15/12/2026 e deixadas para depois.
+
+### Variação %
+
+1. **Movimento rápido:** "BTC caiu (ou subiu) 5% em 1h". Janela móvel de 15 min a 24h, calculada sobre as velas de 1 min que os alertas de preço já recebem (`<par>@kline_1m`), sem chamada nova.
+2. **Variação do dia:** "ETH passou de −8% em 24h". O mesmo número de 24h dos cards (janela móvel do ticker).
+3. **Distância do preço médio:** "BTC está 10% abaixo do meu preço médio". É um alerta de preço com alvo que se move: preço médio × (1 ± X%), relido a cada poucos minutos na conta do alerta (`buildPositions` no escopo dela). Muda sozinho quando você compra ou vende. Serve para "hora de reforçar" ou "hora de realizar".
+4. **P&L:** o P&L não realizado de uma moeda (ou o total da carteira) passa de +X% ou de X USDT, na conta do alerta.
+
+- Os itens 3 e 4 podem virar linha arrastável no gráfico, como os alertas de preço; o 1 e o 2, não.
+- Ainda a decidir: quais dos quatro entram. A sugestão foi começar pelo 1 e pelo 3, que cobrem o uso mais comum.
+
+### Sinais
+
+O cálculo dos [sinais](../sinais/README.md) já é feito por funções puras (`signals.js`), que o server pode importar, como fez com os indicadores (`server/alerts/indicatorRule.js`).
+
+1. **Mudança de região:** "BTC entrou em Fundo provável" (ou Sobrevendido, Sobrecomprado, Região neutra). É a leitura mais forte, porque é a confluência das famílias.
+2. **Mudança de tendência:** a tendência diária ou semanal virou alta, baixa ou lateral.
+3. **Um sinal específico acendeu:** por exemplo "RSI semanal sobrevendido" ou "divergência de alta".
+4. **Sentimento e futuros:** Fear & Greed em medo extremo ou ganância extrema (é do mercado todo, então o alerta não teria moeda) e funding extremo.
+
+- **Recálculo:** os sinais são diários e semanais. O alerta recalcularia a cada poucos minutos, com a vela em formação, como os de indicador. O servidor precisaria das velas diárias (3 páginas) e semanais, do Fear & Greed, do funding e das liquidações (`services/fearGreed.js`, `futuresData.js`, `liquidations.js`), com os caches que já existem.
+- **Sem a chave da Coinalyze**, as liquidações ficam de fora e o alerta usa só as outras famílias, como o painel faz.
+- Ainda a decidir: se a mudança de região avisa também na saída ("BTC saiu de Fundo provável"). A sugestão foi avisar só na entrada, com opção de também avisar a saída.
+
+### Ordem sugerida
+
+Sinais primeiro (região e tendência), porque aproveitam a calibração já feita. Depois a variação % (movimento rápido e distância do preço médio).
+
 ## Liquidez real no livro de ofertas (paredes de ordens)
 
 Mostrar, no gráfico de preço, onde há grandes ordens limite paradas agora: blocos de compra abaixo do preço e de venda acima. Diferente do mapa de liquidação (que é uma estimativa), aqui o dado é real.
