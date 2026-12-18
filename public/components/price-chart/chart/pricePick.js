@@ -3,7 +3,7 @@
 
 /**
  * chart: instância do Lightweight Charts
- * container/wrap: elemento do gráfico (cursor) e o que o envolve (dica no topo)
+ * container/wrap: elemento do gráfico (cursor) e o que o envolve (dica no topo da parte visível)
  * getSeries/getPoints: estado atual do gráfico
  * Devolve { active(), start(onEnd, kind), cancel() }; onEnd recebe o preço clicado (kind "price") ou a abertura da vela
  * clicada, em ms (kind "candle"), ou null se a escolha foi cancelada.
@@ -15,7 +15,11 @@ export function createPricePick(chart, { container, wrap, getSeries, getPoints }
   const hint = document.createElement("div");
   hint.className = "lwc-price-pick";
   hint.hidden = true;
-  wrap.append(hint);
+  // trilho da altura do gráfico: nele a dica gruda (sticky) logo abaixo da barra de controles ao rolar a página
+  const track = document.createElement("div");
+  track.className = "lwc-price-pick-track";
+  track.append(hint);
+  wrap.append(track);
 
   function render() {
     container.classList.toggle("is-picking-price", !!onEnd);

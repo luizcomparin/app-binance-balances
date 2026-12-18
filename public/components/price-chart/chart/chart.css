@@ -840,12 +840,18 @@
 .price-chart-lwc.is-picking-price.is-picking-price.is-picking-price * {
   cursor: crosshair !important;
 }
-.lwc-price-pick {
+/* a dica acompanha a parte visível do gráfico: gruda abaixo das barras fixas (alturas de initPriceChartPanel) */
+.lwc-price-pick-track {
   position: absolute;
   z-index: 5;
-  top: 40px;
-  left: 50%;
-  transform: translateX(-50%);
+  inset: 40px 0 0;
+  pointer-events: none;
+}
+.lwc-price-pick {
+  position: sticky;
+  top: calc(var(--pc-top-height, 0px) + var(--pc-toolbar-height, 0px) + 8px);
+  width: fit-content;
+  margin: 0 auto;
   padding: 4px 12px;
   background: #f0b90b;
   border-radius: 999px;

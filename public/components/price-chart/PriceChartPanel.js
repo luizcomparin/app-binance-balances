@@ -1494,6 +1494,9 @@ export function initPriceChartPanel() {
   // a barra de controles fica fixa logo abaixo do topo, cuja altura varia (os números quebram de linha)
   const top = document.querySelector(".pc-top");
   new ResizeObserver(() => top.parentElement.style.setProperty("--pc-top-height", `${top.offsetHeight}px`)).observe(top);
+  // e a dica da mira de preço gruda abaixo da barra, que também quebra de linha
+  const toolbar = document.querySelector(".price-chart-toolbar");
+  new ResizeObserver(() => toolbar.parentElement.style.setProperty("--pc-toolbar-height", `${toolbar.offsetHeight}px`)).observe(toolbar);
 
   initBuySimulator();
   initIndicatorControls(document.getElementById("price-chart-mas"), {
