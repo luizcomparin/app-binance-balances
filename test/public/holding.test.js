@@ -1,7 +1,7 @@
 // Saldo da moeda no topo do gráfico de preço (public/components/price-chart/holding.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdingSummary, missingAvgStatus } from "../../public/components/price-chart/holding.js";
+import { breakevenFitsAxis, holdingSummary, missingAvgStatus } from "../../public/components/price-chart/holding.js";
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
 
@@ -78,4 +78,14 @@ test("missingAvgStatus: só é carregando antes de as posições chegarem", () =
   assert.equal(status({ positionsTotals: { costBasisUSDT: 0 } }), "none");
   assert.equal(status({ positionsError: "falhou" }), "error");
   assert.equal(status({ positionsTotals: { costBasisUSDT: 0 }, positionsFailedPairs: 2 }), "error");
+});
+
+test("breakevenFitsAxis: empate muito acima do médio não estica o eixo", () => {
+  assert.equal(breakevenFitsAxis(12, 10), true);
+  assert.equal(breakevenFitsAxis(4, 10), true, "abaixo do médio entra");
+  assert.equal(breakevenFitsAxis(30, 10), true, "no limite de 3×");
+  assert.equal(breakevenFitsAxis(30.1, 10), false);
+  assert.equal(breakevenFitsAxis(158.35, 0.1586), false, "resto de 0,0875 MAGIC depois de vendas no prejuízo");
+  assert.equal(breakevenFitsAxis(null, 10), false);
+  assert.equal(breakevenFitsAxis(12, null), false);
 });

@@ -11,6 +11,17 @@ export function breakevenPrice(avg, qty, realizedCycle) {
   return avg - realizedCycle / qty;
 }
 
+const BREAKEVEN_AXIS_MAX = 3; // × o preço médio
+
+/**
+ * O preço de empate entra no eixo automático do gráfico? Não quando passa de 3× o preço médio: com um resto
+ * mínimo de moeda depois de vendas no prejuízo, a divisão pela quantidade o leva a centenas de vezes o preço,
+ * e as velas ficariam achatadas.
+ */
+export function breakevenFitsAxis(breakeven, avg) {
+  return breakeven > 0 && avg > 0 && breakeven <= avg * BREAKEVEN_AXIS_MAX;
+}
+
 /**
  * O que mostrar no lugar do preço médio de compra quando a moeda não tem um: "loading" (posições ainda não
  * chegaram), "error" (o cálculo falhou, inteiro ou em algum par: não dá para afirmar que não há compra) ou
