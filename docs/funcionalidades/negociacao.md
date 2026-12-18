@@ -91,7 +91,7 @@ storage: []
 - **Resumo** ao vivo: "Comprar 0,00123 BTC a 49.000,12 USDT (limite) ≈ 60,27 USDT (6,0% do saldo em USDT)".
 - **Validar:** ordem de teste (`POST /trading/order/test`). Mostra a aceitação e a taxa padrão (maker/taker), ou o erro traduzido. **Nada vai para o livro.**
 - **Comprar/Vender <MOEDA>** (verde/vermelho; Enter no formulário também) abre a **confirmação** dentro da boleta.
-  - Mostra o ambiente, o resumo exato e os avisos, com "Confirmar compra/venda" e "Voltar".
+  - Mostra só os botões "Confirmar compra/venda" e "Voltar". O resumo exato (`#ot-summary`, acima) e os avisos (`#ot-messages`, abaixo) já estão na boleta e não se repetem nela; o ambiente está no título das ordens abertas.
   - **Qualquer mudança nos campos fecha a confirmação**, que vale só para a ordem que mostrava (`ticket.pending`).
   - A confirmação abre com o **foco em "Voltar"**, e cliques em "Confirmar" nos primeiros 0,5 s são ignorados (`CONFIRM_GUARD_MS`). Um Enter duplo ou segurado, o mesmo que abriu a confirmação, nunca envia a ordem.
 - **Confirmar:**
@@ -106,7 +106,7 @@ storage: []
 - Só na **compra** Limite ou Limite (só maker), porque é o que a lista de ordens da Binance aceita. Nos outros casos a caixa desmarca e trava, com o motivo ao lado (`bracketBlocked`). Se o server ainda estiver numa versão sem TP/SL, o motivo é "reinicie o server". O par também precisa aceitar (`bracketSupport`: `otoAllowed`, `opoAllowed`, `ocoAllowed` e os tipos `TAKE_PROFIT`/`STOP_LOSS`).
 - Dá para informar o take profit, o stop loss ou os dois (com os dois, um cancela o outro). Cada campo é o **preço de disparo**. Ao ser atingido, a venda sai **a mercado**: no stop isso garante a saída, mas o preço final pode ser diferente do disparo.
 - **Uma só chamada** cria a compra e as vendas: `orderList/opo` (um) ou `orderList/opoco` (os dois). Foram escolhidas no lugar de `oto`/`otoco` porque a venda usa **o que a compra recebeu**. Com quantidade fixa, a taxa descontada na moeda deixaria faltar saldo e a venda seria recusada.
-- **O TP/SL só entra quando a compra executar por inteiro.** Uma compra parcial ainda não tem proteção. A boleta avisa isso nos avisos e na confirmação.
+- **O TP/SL só entra quando a compra executar por inteiro.** Uma compra parcial ainda não tem proteção. A boleta avisa isso nos avisos.
 - **Validação** (`validateBracket`, na boleta e de novo no server): TP acima do preço da compra; SL abaixo do preço da compra e do mercado, se ela executar na hora; disparo no passo do par; venda, já sem a taxa, acima do mínimo do par (a Binance só confere isso depois da compra).
 - **Nunca vira uma compra sem proteção:** disparo ilegível ou inválido é erro, e se a Binance recusar a lista nada é criado.
 - O limite por ordem vale para a compra. As vendas do TP/SL não passam por ele.

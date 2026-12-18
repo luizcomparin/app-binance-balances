@@ -709,12 +709,8 @@ async function sendTestOrder() {
 function openConfirm() {
   const r = ticket.result;
   if (!r?.order || !ticket.ctx || ticket.sending || unavailable()) return;
-  const env = ENV_BADGES[tradingStatus().env] || tradingStatus().env;
-  $("ot-confirm-title").textContent = `Confirmar no ambiente ${env}: ${summaryText(currentInput(), r)}?`;
-  const ul = $("ot-confirm-warnings");
-  ul.replaceChildren(...r.warnings.map((text) => li("warning", text)));
   $("ot-confirm-yes").textContent = ticket.side === "BUY" ? "Confirmar compra" : "Confirmar venda";
-  ticket.pending = { symbol: ticket.ctx.symbol, ...r.order }; // a ordem exatamente como foi mostrada
+  ticket.pending = { symbol: ticket.ctx.symbol, ...r.order }; // a ordem exatamente como está no resumo (#ot-summary)
   ticket.confirmOpenedAt = Date.now();
   $("ot-confirm").hidden = false;
   // foco em "Voltar": um Enter repetido/segurado (o mesmo que abriu a confirmação) nunca confirma a ordem
