@@ -5,6 +5,8 @@
 // Pontos salvos (2): as duas pontas do período ({ ms, price }; o preço só posiciona as bolinhas).
 // O período vai da abertura da vela mais antiga ao fechamento da mais recente (fim exclusivo).
 
+import { formatPct } from "../../../core/format.js";
+
 /** Estilo Padrão (cores das bolinhas de compra e venda do gráfico) */
 export const ORDER_AVG_DEFAULT = {
   showBuys: true,
@@ -14,6 +16,7 @@ export const ORDER_AVG_DEFAULT = {
   width: 2,
   lineStyle: "solid",
   showPrice: true,
+  showDiff: true,
   showCount: true,
   showTotal: true,
   buyLabelPos: "auto",
@@ -67,6 +70,7 @@ export function normalizeOrderAvgStyle(raw) {
     width: ORDER_AVG_WIDTHS.includes(Number(s.width)) ? Number(s.width) : d.width,
     lineStyle: Object.hasOwn(DASH, s.lineStyle) ? s.lineStyle : d.lineStyle,
     showPrice: bool("showPrice"),
+    showDiff: bool("showDiff"),
     showCount: bool("showCount"),
     showTotal: bool("showTotal"),
     buyLabelPos: LABEL_POSITIONS.includes(s.buyLabelPos) ? s.buyLabelPos : d.buyLabelPos,
@@ -96,15 +100,20 @@ export function orderAverages(orders, fromMs, toMs) {
   return { buy: result(acc.BUY), sell: result(acc.SELL) };
 }
 
+/** Diferença da média das vendas sobre a das compras, em % (positiva = vendeu mais caro); null sem um dos lados */
+export const orderAvgDiffPct = (buy, sell) => (buy && sell ? (sell.avg / buy.avg - 1) * 100 : null);
+
 // valor total legível, com 2 casas: "356,12"
 export const formatTotal = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
  * Texto da etiqueta de um lado: "Média compras: 61.234,5 · 4 ordens · 356,12 USDT" (valor total das ordens).
+ * Nas vendas, com diffPct (orderAvgDiffPct): "Média vendas: 62.000 (+1,25% vs. compras) · …".
  * format(preço) = formato do eixo; quote = moeda de cotação do gráfico (USDT; BRL no USDT/BRL; vazio = sem a moeda)
  */
-export function orderAvgText(side, stat, style, format, quote = "") {
+export function orderAvgText(side, stat, style, format, quote = "", diffPct = null) {
   const parts = [`Média ${side === "BUY" ? "compras" : "vendas"}: ${format(stat.avg)}`];
+  if (side === "SELL" && style.showDiff && diffPct !== null) parts[0] += ` (${formatPct(diffPct)} vs. compras)`;
   if (style.showCount) parts.push(`${stat.count} ${stat.count === 1 ? "ordem" : "ordens"}`);
   if (style.showTotal) parts.push(`${formatTotal(stat.total)}${quote ? ` ${quote}` : ""}`);
   return parts.join(" · ");

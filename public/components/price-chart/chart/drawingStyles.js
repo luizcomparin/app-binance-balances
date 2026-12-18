@@ -201,6 +201,7 @@ export const DRAWING_STYLES = {
       { kind: "select", k: "lineStyle", label: "Traço", title: "Traço das linhas", options: LINE_STYLES },
       { kind: "check", k: "showPrice", label: "Etiqueta de preço no eixo", title: "Mostra o preço de cada média no eixo da direita" },
       { kind: "section", label: "Etiquetas" },
+      { kind: "check", k: "showDiff", label: "Diferença compra/venda (%)", title: "Na etiqueta das vendas, quanto a média das vendas está acima (+) ou abaixo (-) da média das compras; só com as duas médias" },
       { kind: "check", k: "showCount", label: "Número de ordens", title: "Quantas ordens entraram na média" },
       { kind: "check", k: "showTotal", label: "Valor total", title: "Soma dos valores das ordens, na moeda de cotação do gráfico (USDT; BRL no USDT/BRL)" },
       { kind: "select", k: "fontSize", label: "Tamanho", title: "Tamanho do texto das etiquetas", options: ORDER_AVG_FONT_SIZES.map(px) },

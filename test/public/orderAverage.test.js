@@ -6,6 +6,7 @@ import {
   formatTotal,
   normalizeOrderAvgStyle,
   orderAverages,
+  orderAvgDiffPct,
   orderAvgEmptyText,
   orderAvgLabelPlace,
   orderAvgText,
@@ -55,6 +56,25 @@ test("orderAvgText: valor, número de ordens e quantidade conforme o estilo", ()
   assert.equal(orderAvgText("BUY", stat, ORDER_AVG_DEFAULT, fmt, "USDT"), "Média compras: 1234.50 · 4 ordens · 356,12 USDT");
   assert.equal(orderAvgText("SELL", { ...stat, count: 1 }, { ...ORDER_AVG_DEFAULT, showTotal: false }, fmt), "Média vendas: 1234.50 · 1 ordem");
   assert.equal(orderAvgText("SELL", stat, { ...ORDER_AVG_DEFAULT, showTotal: false, showCount: false }, fmt), "Média vendas: 1234.50");
+});
+
+test("orderAvgDiffPct: vendas sobre compras; null sem um dos lados", () => {
+  assert.ok(Math.abs(orderAvgDiffPct({ avg: 100 }, { avg: 156 }) - 56) < 1e-9);
+  assert.ok(Math.abs(orderAvgDiffPct({ avg: 100 }, { avg: 80 }) + 20) < 1e-9);
+  assert.equal(orderAvgDiffPct({ avg: 100 }, undefined), null);
+  assert.equal(orderAvgDiffPct(null, { avg: 100 }), null);
+});
+
+test("orderAvgText: diferença em % só na etiqueta das vendas e se ligada", () => {
+  const stat = { avg: 2, count: 2, qty: 1, total: 2 };
+  const fmt = (v) => v.toFixed(2);
+  const only = { ...ORDER_AVG_DEFAULT, showCount: false, showTotal: false };
+  assert.equal(orderAvgText("SELL", stat, only, fmt, "", 56.412), "Média vendas: 2.00 (+56,41% vs. compras)");
+  assert.equal(orderAvgText("SELL", stat, only, fmt, "", -3.5), "Média vendas: 2.00 (-3,50% vs. compras)");
+  assert.equal(orderAvgText("BUY", stat, only, fmt, "", 56.412), "Média compras: 2.00");
+  assert.equal(orderAvgText("SELL", stat, { ...only, showDiff: false }, fmt, "", 56.412), "Média vendas: 2.00");
+  // desenho salvo antes da opção existir: nasce ligada
+  assert.equal(normalizeOrderAvgStyle({ showCount: false }).showDiff, true);
 });
 
 test("formatTotal: sempre 2 casas", () => {
