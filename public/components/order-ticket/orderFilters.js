@@ -271,12 +271,13 @@ export function validateOrder(input, f, ctx) {
 		const opposite = side === "BUY" ? Number(ctx.bestAsk) || ref : Number(ctx.bestBid) || ref;
 		const crosses = (side === "BUY" && price >= opposite) || (side === "SELL" && price <= opposite);
 		const bookName = ctx.bestAsk || ctx.bestBid ? (side === "BUY" ? "a melhor oferta de venda" : "a melhor oferta de compra") : "o preço atual";
+		const atPrice = ctx.bestAsk || ctx.bestBid ? `no preço d${bookName}` : "no preço atual";
 		if (type === "LIMIT_MAKER" && crosses) errors.push(`Ordem só-maker que cruza ${bookName} (${opposite}): a Binance recusaria.`);
 		else if (type === "LIMIT" && crosses) {
 			warnings.push(
 				side === "BUY"
-					? `Compra no preço d${bookName.slice(1)} (${opposite}) ou acima: executa na hora, como taker.`
-					: `Venda no preço d${bookName.slice(1)} (${opposite}) ou abaixo: executa na hora, como taker.`
+					? `Compra ${atPrice} (${opposite}) ou acima: executa na hora, como taker.`
+					: `Venda ${atPrice} (${opposite}) ou abaixo: executa na hora, como taker.`
 			);
 		}
 		const dist = Math.abs(price / ref - 1);
