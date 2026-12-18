@@ -19,7 +19,7 @@ import {
 } from "../../api/binance.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { cancelChartPricePick, getChartAsset, pickChartPrice, setChartOrderPreview } from "../price-chart/PriceChartPanel.js";
-import { balancePercent, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "./orderFilters.js";
+import { balancePercent, fitTotal, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "./orderFilters.js";
 import { estimateFee } from "./orderFees.js";
 import { initOrderBook, setOrderBookCollapsed, setOrderBookPair } from "./OrderBook.js";
 import {
@@ -56,6 +56,8 @@ const ticket = {
   priceChosen: false, // a pessoa escolheu o preço (digitou, setas, mira ou livro); false = preço de mercado preenchido pelo app
   triggerChosen: false, // a pessoa informou disparo, TP ou SL
   lastEdited: "qty", // "qty" | "total": qual dos dois campos manda no outro
+  wantedTotal: null, // total pedido (digitado ou pela barra); o campo mostra o real, já no passo da quantidade
+  typingTotal: false, // digitando no Total: o campo só é ajustado ao terminar
   reqId: 0,
   result: null, // último validateOrder
   pending: null, // ordem mostrada na confirmação
@@ -118,6 +120,9 @@ export function initOrderTicket() {
     btn.addEventListener("click", () => stepField(btn.dataset.stepFor, Number(btn.dataset.dir)))
   );
   $("ot-slider").addEventListener("input", (e) => applyPct(Number(e.target.value) / 100));
+  // soltou a barra: o marcador vai para a % real (só com o mouse/toque: nas setas do teclado ele voltaria sempre
+  // ao mesmo lugar quando um passo do par vale mais de 1% do saldo)
+  $("ot-slider").addEventListener("pointerup", renderAvailable);
   $("ot-price-input").addEventListener("input", () => {
     ticket.priceChosen = true;
     syncLinked();
@@ -136,9 +141,16 @@ export function initOrderTicket() {
   });
   $("ot-total").addEventListener("input", () => {
     ticket.lastEdited = "total";
+    ticket.wantedTotal = readNumber("ot-total");
+    ticket.typingTotal = true;
     syncLinked();
   });
-  root.querySelectorAll("[data-pct]").forEach((btn) => btn.addEventListener("click", () => applyPct(Number(btn.dataset.pct))));
+  // terminou de digitar (saiu do campo ou Enter): o Total passa a mostrar o valor real da ordem
+  $("ot-total").addEventListener("change", () => {
+    ticket.typingTotal = false;
+    syncLinked();
+  });
+  root.querySelectorAll("[data-pct]").forEach((btn) => btn.addEventListener("click", () => applyPctShortcut(Number(btn.dataset.pct))));
   $("ot-collapse").addEventListener("click", toggleCollapsed);
   $("ot-validate").addEventListener("click", sendTestOrder);
   $("ot-form").addEventListener("submit", (e) => {
@@ -390,7 +402,7 @@ function setType(type) {
     btn.setAttribute("aria-checked", String(active));
   });
   renderTypeFields();
-  recompute();
+  syncLinked(); // o preço de referência e o passo mudam com o tipo
 }
 
 let pickInput = null; // campo que espera o clique no gráfico
@@ -472,7 +484,9 @@ function calcPrice() {
 // passo da quantidade como a validação e o server usam: ordem a mercado = MARKET_LOT_SIZE
 const qtyStep = () => (ticket.type === "MARKET" ? ticket.filters.marketStepSize : ticket.filters.stepSize);
 
-// quantidade e total andam juntos: quem foi editado por último manda no outro
+// quantidade e total andam juntos: quem foi editado por último manda no outro. Mandando o total, a quantidade é
+// arredondada para baixo ao passo do par e o campo passa a mostrar o total real dela (o pedido fica em wantedTotal,
+// para uma mudança de preço partir dele e não ir perdendo um passo a cada vez). A mercado o total vai exato: não muda.
 function syncLinked() {
   const price = calcPrice();
   if (ticket.filters && price > 0) {
@@ -480,8 +494,11 @@ function syncLinked() {
       const qty = Number(floorToStep(readNumber("ot-qty") || 0, qtyStep()));
       $("ot-total").value = qty ? (qty * price).toFixed(2) : "";
     } else {
-      const total = readNumber("ot-total");
-      $("ot-qty").value = total ? floorToStep(total / price, qtyStep()) : "";
+      const shown = readNumber("ot-total");
+      if (!shown || ticket.type === "MARKET") ticket.wantedTotal = shown;
+      const fit = fitTotal(ticket.wantedTotal, price, qtyStep());
+      $("ot-qty").value = fit.quantity;
+      if (ticket.type !== "MARKET" && !ticket.typingTotal && fit.total) $("ot-total").value = fit.total;
     }
   }
   recompute();
@@ -505,21 +522,23 @@ function renderAvailable() {
       : buy
         ? `${formatQty(Number(floorToStep(free / price, qtyStep())))} ${ctx.baseAsset}`
         : `${fmtUsdt(free * price)} ${ctx.quoteAsset}`;
-    percent = balancePercent(readNumber(buy ? "ot-total" : "ot-qty"), free);
+    // o que a ordem usa de verdade: na compra com preço, quantidade × preço (a mercado, o total vai exato)
+    const used = !buy ? readNumber("ot-qty") : ticket.type === "MARKET" ? readNumber("ot-total") : readNumber("ot-qty") * price;
+    percent = balancePercent(used, free);
   } else {
     $("ot-avail").textContent = "--";
     $("ot-max").textContent = "--";
   }
   // durante o arraste a barra fica onde a pessoa pôs (o arredondamento ao passo do par a faria pular)
   if (ticket.applyingPct == null) slider.value = String(Math.round(percent));
-  renderSlider(Number(slider.value));
+  renderSlider(Number(slider.value), Math.round(percent));
 }
 
-// desenho da barra: parte preenchida, losangos já passados e o balão com a %
-function renderSlider(value) {
+// desenho da barra: parte preenchida, losangos já passados e o balão com a % real (`shown`) que a ordem usa
+function renderSlider(value, shown) {
   const box = $("ot-slider-box");
   box.style.setProperty("--pct", value);
-  $("ot-slider-tip").textContent = `${value}%`;
+  $("ot-slider-tip").textContent = `${shown}%`;
   box.querySelectorAll("[data-mark]").forEach((m) => m.classList.toggle("is-passed", Number(m.dataset.mark) <= value));
   // o atalho embaixo do marcador sai da frente, senão não daria para arrastá-lo
   box.querySelectorAll("[data-pct]").forEach((b) => (b.hidden = Math.abs(Number(b.dataset.pct) * 100 - value) <= 3));
@@ -531,6 +550,12 @@ function applyPct(pct) {
   $("ot-slider").value = String(pct * 100);
   fillFromBalance(pct);
   ticket.applyingPct = null;
+}
+
+// atalhos de 25/50/75/100%: aplica e já leva o marcador à % real
+function applyPctShortcut(pct) {
+  applyPct(pct);
+  renderAvailable();
 }
 
 function fillFromBalance(pct) {
@@ -545,6 +570,8 @@ function fillFromBalance(pct) {
   if (ticket.side === "BUY") {
     const free = ctx.balances[ctx.quoteAsset]?.free || 0;
     $("ot-total").value = (Math.floor(free * pct * 100) / 100).toFixed(2);
+    ticket.wantedTotal = readNumber("ot-total");
+    ticket.typingTotal = false;
     ticket.lastEdited = "total";
   } else {
     const free = ctx.balances[ctx.baseAsset]?.free || 0;

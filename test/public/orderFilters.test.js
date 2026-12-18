@@ -1,7 +1,7 @@
 // Filtros do par e validação da boleta (public/components/order-ticket/orderFilters.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { balancePercent, decimalsOf, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
+import { balancePercent, decimalsOf, fitTotal, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
 
 // formato do exchangeInfo da Binance (BTCUSDT)
 const FILTERS = parseFilters([
@@ -182,6 +182,15 @@ test("balancePercent: parte do saldo usada, entre 0 e 100", () => {
 	assert.equal(balancePercent(2000, 1000), 100);
 	assert.equal(balancePercent(null, 1000), 0);
 	assert.equal(balancePercent(10, 0), 0);
+});
+
+test("fitTotal: quantidade no passo do par e o total real dela", () => {
+	assert.deepEqual(fitTotal(5.28, 35642.99, "0.00001000"), { quantity: "0.00014", total: "4.99" });
+	assert.deepEqual(fitTotal(8.13, 35642.99, "0.00001000"), { quantity: "0.00022", total: "7.84" });
+	assert.deepEqual(fitTotal(5, 50000, "0.00001000"), { quantity: "0.00010", total: "5.00" });
+	assert.deepEqual(fitTotal(0.1, 35642.99, "0.00001000"), { quantity: "0.00000", total: null });
+	assert.deepEqual(fitTotal(null, 35642.99, "0.00001000"), { quantity: "", total: null });
+	assert.deepEqual(fitTotal(5, 0, "0.00001000"), { quantity: "", total: null });
 });
 
 const BUY = { side: "BUY", type: "LIMIT", price: 49000, quantity: 0.001 };

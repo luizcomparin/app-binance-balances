@@ -109,6 +109,16 @@ export function balancePercent(used, available) {
 	return Math.min(100, (used / available) * 100);
 }
 
+/**
+ * Quantidade que um total em USDT compra/vende no passo do par e o total REAL dela (o que a ordem vai usar):
+ * 5,28 USDT a 35.642,99 → 0,00014 BTC = 4,99 USDT. total = null se nem um passo cabe no valor.
+ */
+export function fitTotal(total, price, step) {
+	if (!(total > 0) || !(price > 0)) return { quantity: "", total: null };
+	const quantity = floorToStep(total / price, step);
+	return { quantity, total: Number(quantity) > 0 ? (Number(quantity) * price).toFixed(2) : null };
+}
+
 // margem para a taxa ao conferir se a venda do TP/SL passa nos mínimos do par (ela vende o que a compra recebeu)
 const FEE_MARGIN = 0.002;
 
