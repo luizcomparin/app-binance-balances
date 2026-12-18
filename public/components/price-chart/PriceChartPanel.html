@@ -176,9 +176,19 @@
         </div>
       </div>
     </div>
-    <div class="pc-section">
+    <!-- indicadores do preço: botão com as cores e a quantidade abre a lista (uma abaixo da outra, arrastável) -->
+    <div class="pc-group">
       <span class="pc-label">Indicadores</span>
-      <div class="price-chart-mas" id="price-chart-mas"></div>
+      <div class="pc-layers" id="price-chart-mas-wrap">
+        <button type="button" class="pc-btn pc-mas-btn" id="price-chart-mas-btn" title="Indicadores do gráfico (médias móveis e Bollinger)" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-mas-pop">
+          <span class="pc-mas-dots" id="price-chart-mas-dots" aria-hidden="true"></span>
+          <span id="price-chart-mas-count">Nenhum</span>
+          <span class="pc-caret" aria-hidden="true">▾</span>
+        </button>
+        <div class="pc-pop pc-layers-pop pc-mas-pop" id="price-chart-mas-pop" hidden>
+          <div class="price-chart-mas pcm-vertical" id="price-chart-mas"></div>
+        </div>
+      </div>
     </div>
   </div>
     <p id="price-chart-error" class="positions-status error" hidden></p>

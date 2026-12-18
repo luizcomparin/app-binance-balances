@@ -11,14 +11,9 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-/* os indicadores ocupam o resto da linha e quebram dentro do próprio espaço, ao lado das Camadas */
-.price-chart-header .pc-section {
-  flex: 1;
-  min-width: 0;
-}
-
-/* botão de Camadas na mesma altura das pílulas dos indicadores */
-#price-chart-layers-btn {
+/* botões de Camadas e de Indicadores na mesma altura */
+#price-chart-layers-btn,
+#price-chart-mas-btn {
   height: 34px;
 }
 
@@ -861,6 +856,92 @@
 .price-chart-mas .pcm-menu button:hover {
   background: rgba(77, 212, 255, 0.1);
   transform: none;
+}
+
+/* botão "Indicadores": bolinhas com as cores dos indicadores + quantidade */
+.pc-mas-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pc-mas-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pc-mas-dots[hidden] {
+  display: none;
+}
+
+.pc-mas-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+.pc-mas-dot.off {
+  opacity: 0.35;
+}
+
+#price-chart-mas-btn[aria-expanded="true"] {
+  background: rgba(77, 212, 255, 0.1);
+  border-color: rgba(77, 212, 255, 0.55);
+  color: var(--accent);
+}
+
+/* menu do botão "Indicadores": as mesmas pílulas, uma abaixo da outra; o editor de cada uma e o menu
+   "+ Adicionar" abrem dentro da lista (o menu rola), não flutuando por cima */
+.pc-mas-pop {
+  min-width: 280px;
+}
+
+.price-chart-mas.pcm-vertical {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.price-chart-mas.pcm-vertical .pcm-all {
+  justify-content: flex-start;
+  gap: 8px;
+  width: auto;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.price-chart-mas.pcm-vertical .pcm-item {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.price-chart-mas.pcm-vertical .pcm-edit {
+  flex: 1;
+  min-width: 0;
+}
+
+.price-chart-mas.pcm-vertical .pcm-pop,
+.price-chart-mas.pcm-vertical .pcm-menu {
+  position: static;
+  flex-basis: 100%;
+  width: auto;
+  margin: 4px 2px 2px;
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.price-chart-mas.pcm-vertical .pcm-field input,
+.price-chart-mas.pcm-vertical .pcm-field select {
+  width: 140px;
+}
+
+.price-chart-mas.pcm-vertical .pcm-add-btn {
+  width: 100%;
 }
 
 /* ordens da moeda abaixo do gráfico: abas Ordens abertas | Histórico de ordens */

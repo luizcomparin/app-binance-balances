@@ -1,7 +1,8 @@
 // Listas de indicadores em pílulas: cada um tem cor (com opacidade), parâmetros, ocultar/exibir e remover,
 // e a lista fica salva no navegador. Há duas listas (createIndicatorList):
-//   - a da linha "Indicadores" do cabeçalho: médias móveis e Bandas de Bollinger do preço. O olho no início
-//     da linha exibe/oculta todos de uma vez, por cima da exibição de cada um (sem alterá-la);
+//   - a do botão "Indicadores" do cabeçalho (lista vertical no menu que ele abre): médias móveis e Bandas de
+//     Bollinger do preço. O olho no topo da lista exibe/oculta todos de uma vez, por cima da exibição de cada
+//     um (sem alterá-la);
 //   - a das configurações do painel de Volume (engrenagem no título do painel): médias móveis do volume.
 // Nas duas, as pílulas podem ser reordenadas arrastando com o mouse (a ordem fica salva).
 //   média móvel:  { kind: "ma", period, type: "SMA"|"EMA", color, opacity, visible }
@@ -210,7 +211,7 @@ export function createIndicatorList(cfg) {
       .join("");
     el.classList.toggle("all-off", !allVisible);
     const allBtn = cfg.allVisibleKey
-      ? `<button type="button" class="pcm-all" aria-pressed="${!allVisible}" title="${allVisible ? "Ocultar todos os indicadores" : "Exibir os indicadores"}">${allVisible ? EYE : EYE_OFF}</button>`
+      ? `<button type="button" class="pcm-all" aria-pressed="${!allVisible}" title="${allVisible ? "Ocultar todos os indicadores" : "Exibir os indicadores"}">${allVisible ? EYE : EYE_OFF}<span class="pcm-all-text">${allVisible ? "Ocultar todos" : "Exibir todos"}</span></button>`
       : "";
     // um tipo só: o botão já adiciona; vários: abre o menu
     const add =
@@ -349,11 +350,13 @@ export function createIndicatorList(cfg) {
         el.classList.add("pcm-reordering");
       }
       e.preventDefault();
-      // pílula sob o mouse (as pílulas quebram linha: compara pela metade horizontal da que está embaixo)
+      // pílula sob o mouse: em linha (as pílulas quebram linha), compara pela metade horizontal da que está
+      // embaixo; na lista vertical (menu "Indicadores"), pela metade vertical
       const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".pcm-item");
       if (!over || over === drag.item || over.parentElement !== el) return;
       const r = over.getBoundingClientRect();
-      const after = e.clientX > r.left + r.width / 2;
+      const vertical = getComputedStyle(el).flexDirection === "column";
+      const after = vertical ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
       const ref = after ? over.nextElementSibling : over; // nunca null: o "+ Adicionar" vem depois
       if (ref !== drag.item) el.insertBefore(drag.item, ref);
     });
@@ -411,7 +414,7 @@ export function createIndicatorList(cfg) {
   return { get, mount };
 }
 
-// linha "Indicadores" do cabeçalho (preço). Lê a chave antiga de quando só havia médias móveis.
+// lista do botão "Indicadores" do cabeçalho (preço). Lê a chave antiga de quando só havia médias móveis.
 const priceList = createIndicatorList({
   kinds: ["ma", "bb"],
   storageKey: STORAGE_KEY,
@@ -435,7 +438,7 @@ export const getIndicators = () => priceList.get();
 /** médias móveis do volume, inclusive as ocultas */
 export const getVolumeAverages = () => volumeList.get();
 
-/** Liga a linha "Indicadores" ao elemento. handlers.onChange() é chamado a cada mudança. */
+/** Liga a lista do botão "Indicadores" ao elemento. handlers.onChange() é chamado a cada mudança. */
 export function initIndicatorControls(container, handlers = {}) {
   priceList.mount(container, handlers.onChange);
 }

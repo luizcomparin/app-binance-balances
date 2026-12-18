@@ -26,6 +26,7 @@ import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQ
 import { breakevenPrice, holdingSummary, missingAvgStatus } from "./holding.js";
 import { initOpenOrdersTable, renderOpenOrdersTable } from "./openOrdersTable.js";
 import { getIndicators, getVolumeAverages, initIndicatorControls } from "./indicatorControls.js";
+import { maColor } from "./chart/movingAverage.js";
 import {
   getCvdSettings,
   getLiqMapSettings,
@@ -499,6 +500,19 @@ const projPrice = (v) => formatAxisPrice(v, priceFormatFor(v).precision);
 
 // médias móveis visíveis do preço (o Bollinger fica de fora)
 const visibleMas = () => getIndicators().filter((m) => m.kind === "ma" && m.visible);
+
+// botão "Indicadores": uma bolinha com a cor de cada indicador (esmaecida se oculto) e a quantidade
+function renderIndicatorsButton() {
+  const dots = document.getElementById("price-chart-mas-dots");
+  const count = document.getElementById("price-chart-mas-count");
+  if (!dots || !count) return;
+  const list = getIndicators();
+  dots.innerHTML = list
+    .map((m) => `<i class="pc-mas-dot${m.visible ? "" : " off"}" style="background:${maColor(m)}"></i>`)
+    .join("");
+  dots.hidden = !list.length;
+  count.textContent = list.length ? String(list.length) : "Nenhum";
+}
 
 // Projeção das velas atuais (a última é a vela aberta: o fechamento dela é o preço atual), recalculada
 // só quando mudam as velas, as médias ou as configurações. { result, chart } | null
@@ -1434,11 +1448,13 @@ export function initPriceChartPanel() {
   initBuySimulator();
   initIndicatorControls(document.getElementById("price-chart-mas"), {
     onChange() {
+      renderIndicatorsButton();
       refreshMaProjectionFocus(visibleMas());
       render();
       ensureWarmup();
     },
   });
+  renderIndicatorsButton();
   initOpenOrdersTable(document.getElementById("pco-open"), { onRetry: () => view.asset && reloadOpenOrders(view.asset) });
   initOrdersTabs();
   initSignalsPanel();
@@ -1823,6 +1839,26 @@ export function initPriceChartPanel() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") setLayersOpen(false);
+  });
+
+  // botão "Indicadores": abre/fecha a lista dos indicadores (editar, ocultar, remover e arrastar não fecham).
+  // Usa composedPath: ocultar/remover redesenham a lista e o alvo do clique já saiu da página.
+  const masBtn = document.getElementById("price-chart-mas-btn");
+  const masPop = document.getElementById("price-chart-mas-pop");
+  const masWrap = document.getElementById("price-chart-mas-wrap");
+  const placeMas = masPop && keepPopInWindow(masPop);
+  function setMasOpen(open) {
+    if (!masBtn || !masPop) return;
+    masPop.hidden = !open;
+    masBtn.setAttribute("aria-expanded", String(open));
+    placeMas();
+  }
+  masBtn?.addEventListener("click", () => setMasOpen(masPop.hidden));
+  document.addEventListener("click", (e) => {
+    if (masWrap && !e.composedPath().includes(masWrap)) setMasOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setMasOpen(false);
   });
 
   // "Ajustar zoom" (topo da aba): enquadra todo o período carregado

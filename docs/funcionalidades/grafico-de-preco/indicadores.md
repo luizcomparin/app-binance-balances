@@ -1,7 +1,7 @@
 ---
 titulo: Indicadores (médias móveis e Bollinger; médias do volume)
-resumo: Linha "Indicadores" do cabeçalho (médias móveis e Bollinger do preço) e a mesma lista de pílulas para as médias do volume, na engrenagem do painel de Volume; cor/opacidade/parâmetros, ocultar, remover e reordenar arrastando; calculados no front sobre as velas carregadas, com velas de aquecimento.
-arquivos: [public/components/price-chart/indicatorControls.js, public/components/price-chart/chart/movingAverage.js, public/components/price-chart/chart/bollinger.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/futuresPanes.js]
+resumo: Botão "Indicadores" do cabeçalho, que abre a lista vertical (médias móveis e Bollinger do preço) e a mesma lista de pílulas para as médias do volume, na engrenagem do painel de Volume; cor/opacidade/parâmetros, ocultar, remover e reordenar arrastando; calculados no front sobre as velas carregadas, com velas de aquecimento.
+arquivos: [public/components/price-chart/indicatorControls.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/chart/movingAverage.js, public/components/price-chart/chart/bollinger.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/futuresPanes.js]
 rotas: []
 eventos: []
 storage: [priceChartIndicators, priceChartMovingAverages, priceChartIndicatorsVisible, priceChartVolumeAverages]
@@ -11,7 +11,9 @@ storage: [priceChartIndicators, priceChartMovingAverages, priceChartIndicatorsVi
 
 ## O que faz
 
-O botão "+ Adicionar" (em `#price-chart-mas`) oferece dois tipos:
+No cabeçalho, ao lado das Camadas, fica o botão **Indicadores** (`#price-chart-mas-btn`). Ele mostra uma bolinha com a cor de cada indicador do preço (esmaecida se oculto) e a quantidade ("Nenhum" sem indicadores); quem o desenha é `renderIndicatorsButton()` em `PriceChartPanel.js`, no boot e a cada mudança da lista. Clicar abre um menu (`#price-chart-mas-pop`, no mesmo estilo do menu de Camadas, posicionado por `keepPopInWindow`) com as pílulas **uma abaixo da outra** (`#price-chart-mas`, classe `pcm-vertical`). Editar, ocultar, remover, adicionar e arrastar não fecham o menu; clique fora ou Esc fecha. Dentro do menu, o editor de cada pílula e o menu "+ Adicionar" abrem na própria lista, empurrando as pílulas de baixo (o menu rola), em vez de flutuar por cima.
+
+O botão "+ Adicionar" (no fim da lista `#price-chart-mas`) oferece dois tipos:
 
 - **Média móvel** (SMA ou EMA) sobre o fechamento, desenhada no painel de preço.
 - **Bandas de Bollinger:** média simples ± k desvios padrão (populacional, como no TradingView), com preenchimento entre as bandas.
@@ -23,9 +25,9 @@ Cada indicador vira uma pílula. Clicar no nome abre o editor (tipo, período 2�
 **Reordenar arrastando:** segure uma pílula e arraste. A alça de 6 pontos no início de cada pílula (`.pcm-grip`, cursor de mão) indica que dá para arrastar, mas a pílula inteira serve de pegador. Ela muda de lugar na linha enquanto o mouse anda e fica destacada (`.is-dragging`). Ao soltar, a ordem nova é salva na própria lista (`priceChartIndicators` ou `priceChartVolumeAverages`). Ela muda só a posição das pílulas: as linhas já desenhadas no gráfico são reaproveitadas pelo `id` (`drawIndicators` em `createChart.js`), então quem fica por cima no gráfico não muda. Vale para as duas listas (preço e volume). Detalhes:
 - Só vira arraste depois de 5 px com o botão apertado (`DRAG_THRESHOLD`). Menos que isso é clique normal (abrir o editor, olho, ×). O clique que o navegador dispara ao soltar um arraste é engolido (`swallowClick`), para não abrir o editor nem ocultar ou remover sem querer.
 - Não começa dentro do editor aberto (`.pcm-pop`: inputs, slider de opacidade, cor), e começar um arraste fecha os editores.
-- A posição na tela é decidida pela metade horizontal da pílula sob o mouse, o que funciona também quando as pílulas quebram linha. Ao soltar, `reorderByIds(list, ids)` (função pura, testada em `test/public/indicatorOrder.test.js`) reordena a lista pela ordem dos `data-id` na tela. Se nada mudou, não salva nem redesenha.
+- A posição na tela é decidida pela metade da pílula sob o mouse: a vertical na lista do menu Indicadores (`flex-direction: column`) e a horizontal na lista em linha do painel de Volume, o que funciona também quando as pílulas quebram linha. Ao soltar, `reorderByIds(list, ids)` (função pura, testada em `test/public/indicatorOrder.test.js`) reordena a lista pela ordem dos `data-id` na tela. Se nada mudou, não salva nem redesenha.
 
-**Olho geral** (`.pcm-all`, no início da linha): exibe/oculta **todos** os indicadores do preço (médias e Bollinger) de uma vez. As médias do volume não entram: elas somem junto com o painel de Volume. É uma regra por cima da exibição individual: não altera o `visible` de cada um. Desligado, `getIndicators()` devolve todos com `visible: false` e as pílulas ficam esmaecidas; ao religar, cada um volta ao seu estado. Fica salvo em `priceChartIndicatorsVisible`.
+**Olho geral** (`.pcm-all`, "Ocultar todos"/"Exibir todos", no topo da lista): exibe/oculta **todos** os indicadores do preço (médias e Bollinger) de uma vez. As médias do volume não entram: elas somem junto com o painel de Volume. É uma regra por cima da exibição individual: não altera o `visible` de cada um. Desligado, `getIndicators()` devolve todos com `visible: false` e as pílulas ficam esmaecidas; ao religar, cada um volta ao seu estado. Fica salvo em `priceChartIndicatorsVisible`.
 
 ## Página
 
@@ -63,4 +65,5 @@ Cada indicador vira uma pílula. Clicar no nome abre o editor (tipo, período 2�
 4. Na engrenagem do painel de Volume, clique em "+ Média móvel": ela aparece no painel de volume.
 5. Recarregue: tudo persiste.
 6. Oculte um indicador pelo seu olho e depois clique no olho geral: todos somem. Clique de novo: voltam todos, menos o que estava oculto individualmente.
-7. Arraste uma pílula (pelo nome) para outra posição, inclusive para a linha de baixo quando as pílulas quebram: ela muda de lugar enquanto o mouse anda. Ao soltar, o editor não abre. Recarregue: a ordem persiste. Um clique simples no nome continua abrindo o editor, e o olho e o × continuam funcionando. Com o editor aberto, arrastar o slider de opacidade não move a pílula. Repita na engrenagem do painel de Volume com duas médias.
+7. Clique no botão Indicadores: a lista abre na vertical, com as bolinhas do botão nas cores dos indicadores. Oculte, edite e remova uma média: o menu continua aberto e o botão acompanha (cor esmaecida, quantidade). Clique fora ou Esc: fecha.
+8. No menu, arraste uma pílula (pelo nome) para cima ou para baixo: ela muda de lugar enquanto o mouse anda. Ao soltar, o editor não abre. Recarregue: a ordem persiste. Um clique simples no nome continua abrindo o editor, e o olho e o × continuam funcionando. Com o editor aberto, arrastar o slider de opacidade não move a pílula. Repita na engrenagem do painel de Volume com duas médias.
