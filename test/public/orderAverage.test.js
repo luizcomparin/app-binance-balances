@@ -69,9 +69,9 @@ test("orderAvgText: diferença em % só na etiqueta das vendas e se ligada", () 
   const stat = { avg: 2, count: 2, qty: 1, total: 2 };
   const fmt = (v) => v.toFixed(2);
   const only = { ...ORDER_AVG_DEFAULT, showCount: false, showTotal: false };
-  assert.equal(orderAvgText("SELL", stat, only, fmt, "", 56.412), "Média vendas: 2.00 · +56,41% vs. compras");
-  assert.equal(orderAvgText("SELL", stat, only, fmt, "", -3.5), "Média vendas: 2.00 · -3,50% vs. compras");
-  assert.equal(orderAvgText("SELL", stat, ORDER_AVG_DEFAULT, fmt, "USDT", 56.412), "Média vendas: 2.00 · 2 ordens · 2,00 USDT · +56,41% vs. compras");
+  assert.equal(orderAvgText("SELL", stat, only, fmt, "", 56.412), "Média vendas: 2.00 · +56,41%");
+  assert.equal(orderAvgText("SELL", stat, only, fmt, "", -3.5), "Média vendas: 2.00 · -3,50%");
+  assert.equal(orderAvgText("SELL", stat, ORDER_AVG_DEFAULT, fmt, "USDT", 56.412), "Média vendas: 2.00 · 2 ordens · 2,00 USDT · +56,41%");
   assert.equal(orderAvgText("BUY", stat, only, fmt, "", 56.412), "Média compras: 2.00");
   assert.equal(orderAvgText("SELL", stat, { ...only, showDiff: false }, fmt, "", 56.412), "Média vendas: 2.00");
   // desenho salvo antes da opção existir: nasce ligada

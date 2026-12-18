@@ -108,14 +108,14 @@ export const formatTotal = (v) => v.toLocaleString("pt-BR", { minimumFractionDig
 
 /**
  * Texto da etiqueta de um lado: "Média compras: 61.234,5 · 4 ordens · 356,12 USDT" (valor total das ordens).
- * Nas vendas, com diffPct (orderAvgDiffPct), termina com a diferença: "Média vendas: 62.000 · … · +1,25% vs. compras".
+ * Nas vendas, com diffPct (orderAvgDiffPct), termina com a diferença: "Média vendas: 62.000 · … · +1,25%".
  * format(preço) = formato do eixo; quote = moeda de cotação do gráfico (USDT; BRL no USDT/BRL; vazio = sem a moeda)
  */
 export function orderAvgText(side, stat, style, format, quote = "", diffPct = null) {
   const parts = [`Média ${side === "BUY" ? "compras" : "vendas"}: ${format(stat.avg)}`];
   if (style.showCount) parts.push(`${stat.count} ${stat.count === 1 ? "ordem" : "ordens"}`);
   if (style.showTotal) parts.push(`${formatTotal(stat.total)}${quote ? ` ${quote}` : ""}`);
-  if (side === "SELL" && style.showDiff && diffPct !== null) parts.push(`${formatPct(diffPct)} vs. compras`);
+  if (side === "SELL" && style.showDiff && diffPct !== null) parts.push(`${formatPct(diffPct)}`);
   return parts.join(" · ");
 }
 
