@@ -1974,23 +1974,13 @@ function openInitialAsset(balancesLoaded = false) {
 export const getChartAsset = () => view.asset || null;
 
 /**
- * Escolhe um preço com um clique no gráfico (boleta de negociação): abre a aba, traz o gráfico para a tela se ele
- * estiver fora dela e chama onEnd(preço na cotação do gráfico | null se cancelado). visibleBottom = y da janela em
- * que a área livre termina (a boleta cobre o resto). false = gráfico sem velas carregadas (nada começa).
+ * Escolhe um preço com um clique no gráfico (boleta de negociação e alertas): abre a aba, sem rolar a página, e chama
+ * onEnd(preço na cotação do gráfico | null se cancelado). false = gráfico sem velas carregadas (nada começa).
  */
-export function pickChartPrice(onEnd, visibleBottom = window.innerHeight) {
+export function pickChartPrice(onEnd) {
   showTab(PANEL_TAB);
   if (view.replay) return false; // preço do passado nunca vai para uma ordem
   if (!view.points || !chart?.pickPrice(onEnd)) return false;
-  const wrap = document.getElementById("price-chart-canvas-wrap");
-  const r = wrap.getBoundingClientRect();
-  // o topo e a barra de controles, fixos, cobrem isto
-  const top = [".pc-top", ".price-chart-toolbar"].reduce((sum, s) => sum + (document.querySelector(s)?.offsetHeight ?? 0), 0);
-  const visible = Math.min(r.bottom, visibleBottom) - r.top;
-  if (r.top < top || visible < Math.min(r.height, visibleBottom - top) / 2) {
-    wrap.style.scrollMarginTop = `${top}px`;
-    wrap.scrollIntoView({ block: "start", behavior: "smooth" });
-  }
   return true;
 }
 

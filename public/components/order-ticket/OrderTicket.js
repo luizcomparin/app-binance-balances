@@ -433,7 +433,7 @@ function togglePricePick(btn) {
     if (price === null || !ticket.filters) return;
     input.value = roundToStep(price, ticket.filters.tickSize);
     input.dispatchEvent(new Event("input")); // mesmo caminho da digitação
-  }, $("order-ticket").getBoundingClientRect().top);
+  });
   mark(started);
   if (started) pickInput = input;
   if (!started) showMessages([{ kind: "error", text: "O gráfico ainda não carregou: tente de novo em instantes." }]);
