@@ -6,7 +6,8 @@
 //     estar na carteira, no máximo 1 vez por segundo;
 //   - "status": estado do stream da Binance ("connecting" | "live" | "reconnecting" | "off");
 //   - "account": { balances, orders, assets } quando o polling da conta (a cada 45 s, só com página conectada)
-//     vê saldos ou ordens abertas diferentes do que a página buscou: a página busca de novo o que mudou;
+//     vê saldos ou ordens abertas diferentes do que a página buscou, ou logo depois de um evento da conta de
+//     negociação (refreshAccount): a página busca de novo o que mudou;
 //   - "futures": { asset, mark, nextFunding: { r, t }, oi: { t, v } } do contrato perpétuo da moeda do gráfico
 //     (mark price e funding previsto do stream, open interest em USDT por polling a cada 30 s), até 1 vez por segundo;
 //   - "alerts": estado dos alertas (mesmo formato de GET /alerts), ao conectar e a cada mudança (services/alerts.js);
@@ -289,9 +290,17 @@ function pollAccounts() {
 
 // Confere saldos e ordens abertas de UMA conta. Saldo diferente: guarda os novos (a carteira ao vivo passa a
 // usá-los), faz os pares das moedas que mudaram sincronizarem os trades na próxima consulta e avisa as páginas
-// DESSA conta com "account"
-function pollAccount(account) {
-	if (!connectedAccounts().includes(account) || !accountReadable(account) || polling.get(account)) return;
+// DESSA conta com "account".
+// fresh = a conta avisou que mudou: ignora os caches de 15 s, espera um polling em andamento (que pode ter lido
+// antes da mudança) e sempre manda buscar as ordens
+function pollAccount(account, { fresh = false } = {}) {
+	if (!connectedAccounts().includes(account) || !accountReadable(account)) return;
+	const running = polling.get(account);
+	if (running) {
+		if (fresh) running.then(() => pollAccount(account, { fresh }));
+		return;
+	}
+	if (fresh) clearCacheWhere((key) => key === `${account}:account` || key === `${account}:openOrders`);
 	lastPollAt.set(account, Date.now());
 	const run = withAccount(account, async () => {
 		const before = walletBalances();
@@ -299,7 +308,7 @@ function pollAccount(account) {
 		const [raw, orders] = await Promise.all([getRawBinanceAccount(), getOpenOrders()]);
 		const nonZero = nonZeroBalances(raw.balances);
 		const assets = before ? changedAssets(before, nonZero) : [];
-		const ordersChanged = ordersBefore !== null && ordersBefore !== ordersSignature(orders);
+		const ordersChanged = fresh || (ordersBefore !== null && ordersBefore !== ordersSignature(orders));
 		if (assets.length) {
 			const base = lastTickers24h() || (await getTickers24h());
 			expireTradesFor(assets);
@@ -315,6 +324,9 @@ function pollAccount(account) {
 		.finally(() => polling.delete(account));
 	polling.set(account, run);
 }
+
+/** A conta mudou agora (evento do user data stream da negociação): relê e avisa as páginas que a mostram. */
+export const refreshAccount = (account) => pollAccount(account, { fresh: true });
 
 function startTimers() {
 	flushTimer ??= setInterval(flush, FLUSH_MS);

@@ -1,7 +1,8 @@
 // Dados do gráfico de preço: velas (OHLC) e suas ordens executadas, com cache curto no cliente.
 import { fetchKlines, fetchExecutedOrders, fetchOpenOrdersForAsset, fetchPositionHistory } from "../../api/binance.js";
 import { state } from "../../core/state.js";
-import { executedTotalOnChart, orderPriceOnChart } from "./chartQuote.js";
+import { executedTotalOnChart } from "./chartQuote.js";
+import { placedOpenOrder, splitOpenOrders, withOpenOrder } from "./openOrdersOnChart.js";
 import { createClientCache } from "../../core/clientCache.js";
 
 const CLIENT_CACHE_MS = 60 * 1000;
@@ -51,17 +52,23 @@ export async function loadOpenOrders(asset) {
   // como desatualizados (stale + horário + motivo), para a tabela avisar em vez de mostrá-los como atuais
   if (!raw) return hit ? { ...hit.value, stale: true, staleAt: hit.at, error } : { buys: [], sells: [], all: null, error };
 
-  const buys = [];
-  const sells = [];
-  for (const o of raw) {
-    const price = Number(o.price) || Number(o.stopPrice) || 0;
-    const qty = Number(o.remainingQty ?? o.origQty) || 0;
-    const chartPrice = orderPriceOnChart(asset, { price, quoteAsset: o.quoteAsset, quotePriceUSDT: o.quotePriceUSDT }, state.usdtBrlPrice);
-    if (!chartPrice || !qty) continue;
-    const item = { priceUSDT: chartPrice, qty, order: o };
-    (o.side === "BUY" ? buys : sells).push(item);
-  }
-  const data = { buys, sells, all: raw };
+  const data = splitOpenOrders(asset, raw, state.usdtBrlPrice);
+  openOrdersCache.set(asset, data);
+  return data;
+}
+
+/**
+ * Ordem que a boleta acabou de criar (resposta da Binance): entra nas ordens abertas `current` (as que estão na tela)
+ * sem esperar a releitura da conta, que depois a confirma. Devolve as novas, ou null se não há o que acrescentar.
+ */
+export function addPlacedOrder(asset, current, placed) {
+  const order = placedOpenOrder(placed, asset);
+  if (!order || !current?.all) return null; // lista ainda carregando ou com erro: a releitura traz a ordem
+  const all = withOpenOrder(current.all, order);
+  if (all === current.all) return null;
+  const data = splitOpenOrders(asset, all, state.usdtBrlPrice);
+  // dados desatualizados (última busca falhou) continuam com o aviso, e fora do cache
+  if (current.stale) return { ...current, ...data };
   openOrdersCache.set(asset, data);
   return data;
 }

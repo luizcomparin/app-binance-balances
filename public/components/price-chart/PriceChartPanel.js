@@ -14,7 +14,7 @@ import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
 import { addLiveLiquidations, liveOnlyLiquidations, rememberLiquidations, withLiveOi } from "./liveFutures.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
-import { getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, loadPositionHistory, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
+import { addPlacedOrder, getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, loadPositionHistory, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
 import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimBlocked, setSimContext, updateSimAvailability } from "./buySimulator.js";
 import { keepPopInWindow } from "./popPlacement.js";
@@ -2634,16 +2634,30 @@ function reloadOpenOrders(asset) {
     renderOrdersTable();
   }
   return loadOpenOrders(asset).then((openOrders) => {
-    if (view.asset !== asset) return;
-    view.openOrders = openOrders;
-    updateProjectedAvailability();
-    renderOrdersTable();
-    renderStats(); // o médio projetado depende das ordens abertas
-    if (view.points && isOpen()) {
-      render();
-      renderInfo(); // saldo: valor em ordens de compra
-    }
+    if (view.asset === asset) showOpenOrders(openOrders);
   });
+}
+
+function showOpenOrders(openOrders) {
+  view.openOrders = openOrders;
+  updateProjectedAvailability();
+  renderOrdersTable();
+  renderStats(); // o médio projetado depende das ordens abertas
+  if (view.points && isOpen()) {
+    render();
+    renderInfo(); // saldo: valor em ordens de compra
+  }
+}
+
+// A boleta criou uma ordem na conta exibida (order = resposta da Binance): a linha aparece na hora, no lugar da prévia
+export function showPlacedOrder(order) {
+  try {
+    const openOrders = view.asset && addPlacedOrder(view.asset, view.openOrders, order);
+    if (openOrders) showOpenOrders(openOrders);
+  } catch (err) {
+    // a ordem JÁ foi criada: falha ao desenhar não pode virar erro de envio na boleta (a releitura da conta redesenha)
+    console.error("[gráfico] falha ao mostrar a ordem recém-criada:", err);
+  }
 }
 
 // tabela de ordens abertas abaixo do gráfico (undefined = carregando)

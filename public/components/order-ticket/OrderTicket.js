@@ -18,7 +18,7 @@ import {
   postTestOrder,
 } from "../../api/binance.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { cancelChartPricePick, getChartAsset, pickChartPrice, setChartOrderPreview } from "../price-chart/PriceChartPanel.js";
+import { cancelChartPricePick, getChartAsset, pickChartPrice, setChartOrderPreview, showPlacedOrder } from "../price-chart/PriceChartPanel.js";
 import { balancePercent, fitTotal, floorToStep, parseFilters, roundToStep, sliderQuantity, sliderStep, stepBy, validateOrder } from "./orderFilters.js";
 import { estimateFee } from "./orderFees.js";
 import { initOrderBook, setOrderBookCollapsed, setOrderBookPair } from "./OrderBook.js";
@@ -805,6 +805,8 @@ async function sendOrder() {
     ticket.priceChosen = false;
     ticket.triggerChosen = false;
     renderPreview(); // a ordem já existe: a prévia sai
+    // e a linha da ordem entra no lugar dela, se o gráfico mostra a conta negociada (testnet ou Acumulação: não)
+    if (res.env === "real" && viewAccount() === "trade") showPlacedOrder(res.order);
     renderAvailable(); // barra de % volta a zero
     renderFee(currentInput());
     ticket.sending = false;

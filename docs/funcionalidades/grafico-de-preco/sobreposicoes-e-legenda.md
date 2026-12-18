@@ -1,7 +1,7 @@
 ---
 titulo: Sobreposições, legenda e tooltip do gráfico de preço
 resumo: Linhas de preço (médios, projetados, faixa, DCA, ordens abertas), marcadores das suas ordens executadas por tamanho de valor, resumo de ordens fora da tela, legenda com liga/desliga e tooltip.
-arquivos: [public/components/price-chart/chart/overlays.js, public/components/price-chart/chart/legend.js, public/components/price-chart/chart/tooltip.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/holding.js]
+arquivos: [public/components/price-chart/chart/overlays.js, public/components/price-chart/chart/legend.js, public/components/price-chart/chart/tooltip.js, public/components/price-chart/chartData.js, public/components/price-chart/openOrdersOnChart.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/holding.js]
 rotas: [GET /executed-orders, GET /orders/:asset, GET /positions]
 eventos: [POSITIONS_UPDATED]
 storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceChartLegendHidden]

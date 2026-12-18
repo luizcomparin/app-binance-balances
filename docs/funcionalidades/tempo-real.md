@@ -99,6 +99,7 @@ Também acompanham o tempo real:
   - ***Polling* da conta** (`pollAccount`, a cada `ACCOUNT_POLL_MS` = 45 s, só com página conectada e chave configurada):
     - busca `/account` e `/openOrders` (caches de 15 s) e compara com os últimos saldos guardados (`walletBalances`, `changedAssets`) e com a assinatura das últimas ordens abertas buscadas (`lastOpenOrdersSignature`, `ordersSignature`);
     - saldo diferente: `expireTradesFor(moedas)`, `setWalletBalances` (a carteira ao vivo passa a usar as quantidades novas e os pares acompanhados se ajustam) e manda `account` = `{ balances, orders, assets }`;
+    - com a negociação ligada, um evento da conta de Trade antecipa a releitura dela (`refreshAccount`: ignora os caches de 15 s e sempre avisa com `orders: true`). Ver [negociacao.md](negociacao.md#tempo-real-da-conta-de-negociação-n5);
     - página que (re)conecta: confere 10 s depois (`ACCOUNT_POLL_ON_CONNECT_MS`), se o último *polling* foi há mais de 15 s.
   - Na conexão, manda logo o estado atual. Com o server recém-iniciado, busca a carteira uma vez.
 - **Foto = tempo real.** As rotas REST leem do mesmo estado:

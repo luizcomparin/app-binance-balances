@@ -1,7 +1,7 @@
 ---
 titulo: Negociação Spot (modo Negociável, boleta, ordens e cancelamento)
 resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Negociação off"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas, de proteções nas rotas locais e de uma revalidação no server; se algo sair do padrão, erro em vez de seguir.
-arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, public/core/trading.js, public/core/liveTrading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/orderFees.js, public/components/order-ticket/ticketText.js]
+arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, server/lib/nudge.js, public/core/trading.js, public/core/liveTrading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/orderFees.js, public/components/order-ticket/ticketText.js]
 rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order, DELETE /trading/order, GET /trading/open-orders/:asset, DELETE /trading/open-orders/:asset, GET /trading/events, POST /trading/unresolved/ack]
 eventos: [TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED]
 storage: []
@@ -156,6 +156,8 @@ storage: []
 - **Os eventos só disparam releituras.** A lista de ordens e os saldos continuam vindo das consultas REST, já validadas. Um evento só faz a boleta recarregar (agrupado em 400 ms), nunca é usado como número.
   - Ordem do par aberto vira uma **linha de atividade** (`#ot-activity`, últimas 5, `describeExecution`). Exemplos: "Ordem 123 aberta…", "Ordem 123 executada: compra de 0,00031 BTC a 46.967,25 (total … a preço médio …)", "cancelada", "expirou", "rejeitada: saldo insuficiente".
   - Isso mostra também execuções que acontecem depois (uma ordem limite que executa com a página aberta) e ordens feitas fora do app.
+- **A ordem criada aparece no gráfico na hora.** Com a conta de Trade exibida, a resposta da Binance vira a linha da ordem no mesmo instante em que a prévia sai (`showPlacedOrder` em `PriceChartPanel.js` → `addPlacedOrder` em `chartData.js`). Só entra ordem que ficou aberta (`placedOpenOrder`); o TP/SL vem na releitura.
+- **O resto do dashboard acompanha logo:** cada evento da conta faz o server reler saldos e ordens da subconta em cerca de 0,2 s (`createNudge` → `refreshAccount` em `services/live.js`, no máximo uma vez a cada 3 s), sem esperar o *polling* de 45 s. Vale para ordem criada, executada ou cancelada, inclusive fora do app.
 - **Indicador** ao lado do título das ordens abertas (`#ot-stream`, `describeStreamStatus`), visível só quando o tempo real **não** está funcionando:
   - "conectando a conta…" (âmbar);
   - "sem tempo real da conta" (vermelho, com o motivo no `title`): nesse caso, use o ↻.
@@ -320,5 +322,6 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   6. Na lista, clique em **Cancelar** uma vez (vira "Confirmar?" e volta sozinho em 4 s) e depois duas vezes (cancela). **Cancelar todas** pede o segundo clique com a contagem.
   7. **TP/SL** (na testnet): compra limite abaixo do preço, com os dois disparos. Confira a confirmação, as três ordens na lista e cancele uma (todas saem). Depois, uma compra que executa na hora: o TP e o SL devem ficar ativos. Passe para Vender ou Mercado: a caixa trava com o motivo.
   8. Troque a moeda no gráfico (a boleta e a lista acompanham), role a página (a boleta continua no fundo) e desligue (ela some).
+     - Na conta real, com a conta de Trade exibida: ao confirmar uma ordem limite, a linha dela substitui a prévia na hora; ao cancelar, a linha some em até ~3 s.
   9. Tempo real da conta: nenhum aviso de tempo real aparece ao lado do título das ordens abertas. Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
 - Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Negociação off.
