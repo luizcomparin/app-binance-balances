@@ -7,13 +7,29 @@ import {
   INTERVAL_MS,
   isIntraday,
   MAX_CANDLES,
+  parseFavoriteIntervals,
   rangeDays,
   rangeForSpan,
   rangeWindow,
   recommendedInterval,
   sourcePeriod,
+  toggleFavoriteInterval,
 } from "../../public/components/price-chart/timeframe.js";
 import { CHART_INTERVALS } from "../../server/services/priceChart.js";
+
+test("velas favoritas: leitura tolerante e ordem da menor para a maior", () => {
+  assert.deepEqual(parseFavoriteIntervals(null), []);
+  assert.deepEqual(parseFavoriteIntervals("{quebrado"), []);
+  assert.deepEqual(parseFavoriteIntervals('{"a":1}'), []);
+  assert.deepEqual(parseFavoriteIntervals('["1M","4h","lixo","1m","4h"]'), ["1m", "4h", "1M"]);
+});
+
+test("toggleFavoriteInterval: põe, tira e ignora vela desconhecida", () => {
+  assert.deepEqual(toggleFavoriteInterval([], "1d"), ["1d"]);
+  assert.deepEqual(toggleFavoriteInterval(["1d"], "15m"), ["15m", "1d"]);
+  assert.deepEqual(toggleFavoriteInterval(["15m", "1d"], "15m"), ["1d"]);
+  assert.deepEqual(toggleFavoriteInterval(["1d"], "lixo"), ["1d"]);
+});
 
 test("rangeDays: presets, personalizado e padrão", () => {
   assert.equal(rangeDays("7d"), 7);

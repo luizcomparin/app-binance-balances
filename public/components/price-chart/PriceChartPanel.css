@@ -390,11 +390,16 @@
 }
 
 .pc-interval-pop {
-  width: 180px;
+  width: 210px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+/* sem caixa própria: o título e a lista seguem o espaçamento do menu, como os outros grupos */
+.pc-interval-favs:not([hidden]) {
+  display: contents;
 }
 
 .pc-interval-list {
@@ -402,27 +407,63 @@
   flex-direction: column;
 }
 
-.pc-interval-list button {
-  padding: 8px 10px;
+/* linha: a vela e, à direita, a estrela de favoritar */
+.pc-interval-row {
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+}
+
+.pc-interval-row button {
   background: none;
   border: none;
-  border-radius: 7px;
+  cursor: pointer;
+}
+
+.pc-interval-row button:hover {
+  background: none;
+  transform: none;
+}
+
+.pc-interval-row button[data-interval] {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
   color: #e5ecff;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   text-align: left;
-  cursor: pointer;
 }
 
-.pc-interval-list button:hover {
+.pc-interval-row:hover {
   background: rgba(255, 255, 255, 0.07);
-  transform: none;
 }
 
-.pc-interval-list button.active {
+.pc-interval-row:has(> button.active) {
   background: rgba(77, 212, 255, 0.12);
+}
+
+.pc-interval-row button[data-interval].active {
   color: var(--accent);
+}
+
+.pc-interval-row .pc-interval-star {
+  display: flex;
+  padding: 8px 10px;
+  color: rgba(229, 236, 255, 0.35);
+}
+
+.pc-interval-row .pc-interval-star:hover {
+  color: #e5ecff;
+}
+
+.pc-interval-row .pc-interval-star[aria-pressed="true"] {
+  color: #ffd54a;
+}
+
+.pc-interval-star[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 
 /* camadas: checkboxes em pílulas */

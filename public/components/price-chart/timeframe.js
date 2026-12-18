@@ -28,6 +28,20 @@ export const INTERVAL_MS = {
   "1w": 7 * DAY,
   "1M": 30 * DAY,
 };
+// Velas favoritas do menu Intervalo: valor salvo (JSON) → lista válida, da menor vela para a maior
+export function parseFavoriteIntervals(raw) {
+  let saved = null;
+  try {
+    saved = JSON.parse(raw);
+  } catch {}
+  return Array.isArray(saved) ? Object.keys(INTERVAL_MS).filter((i) => saved.includes(i)) : [];
+}
+
+// põe a vela nas favoritas, ou tira se já estava (mantém a ordem da menor para a maior)
+export function toggleFavoriteInterval(favorites, interval) {
+  return Object.keys(INTERVAL_MS).filter((i) => (i === interval) !== favorites.includes(i));
+}
+
 // vela menor que um dia: hora local no eixo (ver chart/axis.js)
 export const isIntraday = (interval) => INTERVAL_MS[interval] < DAY;
 

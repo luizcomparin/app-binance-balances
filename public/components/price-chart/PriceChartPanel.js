@@ -75,11 +75,13 @@ import {
   DAY,
   INTERVAL_MS,
   MAX_CANDLES,
+  parseFavoriteIntervals,
   rangeDays,
   rangeForSpan,
   rangeWindow,
   recommendedInterval,
   sourcePeriod,
+  toggleFavoriteInterval,
 } from "./timeframe.js";
 
 const MODE_STORAGE_KEY = "priceChartMode";
@@ -88,6 +90,7 @@ const INVERT_STORAGE_KEY = "priceChartInvert"; // eixo de preço invertido (qued
 // período e tamanho de vela escolhidos ficam salvos; sem nada salvo, começa em D + 1 ano
 const RANGE_STORAGE_KEY = "priceChartRange";
 const INTERVAL_STORAGE_KEY = "priceChartInterval";
+const INTERVAL_FAVS_STORAGE_KEY = "priceChartIntervalFavorites"; // velas favoritas, no topo do menu Intervalo (entra no layout)
 const DEFAULT_RANGE = "1y";
 const DEFAULT_INTERVAL = "1d";
 const VALID_INTERVALS = Object.keys(INTERVAL_MS); // todos os tamanhos de vela da Binance
@@ -225,6 +228,12 @@ function readStored(key) {
 function writeStored(key, value) {
   try {
     localStorage.setItem(key, value);
+  } catch {}
+}
+
+function removeStored(key) {
+  try {
+    localStorage.removeItem(key);
   } catch {}
 }
 
@@ -1401,6 +1410,50 @@ function highlightInterval() {
   if (label) label.textContent = INTERVAL_LABELS[view.interval] || view.interval;
 }
 
+const STAR =
+  '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>';
+
+// põe a estrela de favoritar ao lado de cada vela do menu (o HTML só tem os botões das velas)
+function addIntervalStars(pop) {
+  pop.querySelectorAll("button[data-interval]").forEach((btn) => {
+    const row = document.createElement("div");
+    row.className = "pc-interval-row";
+    btn.replaceWith(row);
+    const star = document.createElement("button");
+    star.type = "button";
+    star.className = "pc-interval-star";
+    star.dataset.favorite = btn.dataset.interval;
+    star.innerHTML = STAR;
+    row.append(btn, star);
+  });
+}
+
+// grupo "Favoritos": cópia das linhas marcadas, que também continuam no próprio grupo
+function renderFavoriteIntervals() {
+  const pop = document.getElementById("price-chart-interval-pop");
+  const list = document.getElementById("price-chart-interval-favs-list");
+  if (!pop || !list) return;
+  const favorites = parseFavoriteIntervals(readStored(INTERVAL_FAVS_STORAGE_KEY));
+  list.replaceChildren();
+  pop.querySelectorAll("button[data-favorite]").forEach((star) => {
+    const on = favorites.includes(star.dataset.favorite);
+    const name = star.previousElementSibling.textContent;
+    star.setAttribute("aria-pressed", String(on));
+    star.setAttribute("aria-label", `Favoritar ${name}`);
+    star.title = on ? "Tirar dos favoritos" : "Favoritar: mostrar no topo da lista";
+    if (on) list.append(star.parentElement.cloneNode(true));
+  });
+  document.getElementById("price-chart-interval-favs").hidden = !favorites.length;
+}
+
+function toggleFavorite(interval) {
+  const favorites = toggleFavoriteInterval(parseFavoriteIntervals(readStored(INTERVAL_FAVS_STORAGE_KEY)), interval);
+  // sem favoritos, a chave some: igual a nunca ter favoritado (senão o layout ficaria "modificado")
+  if (favorites.length) writeStored(INTERVAL_FAVS_STORAGE_KEY, JSON.stringify(favorites));
+  else removeStored(INTERVAL_FAVS_STORAGE_KEY);
+  renderFavoriteIntervals();
+}
+
 function highlightRange() {
   document.querySelectorAll("#price-chart-ranges button[data-range]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.range === view.range);
@@ -1760,14 +1813,19 @@ export function initPriceChartPanel() {
     intervalBtn.setAttribute("aria-expanded", String(open));
   }
   intervalBtn?.addEventListener("click", () => setIntervalOpen(intervalPop.hidden));
-  intervalPop?.querySelectorAll("button[data-interval]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      setIntervalOpen(false);
-      selectInterval(btn.dataset.interval);
-    });
+  if (intervalPop) addIntervalStars(intervalPop);
+  renderFavoriteIntervals();
+  intervalPop?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (btn?.dataset.favorite) return toggleFavorite(btn.dataset.favorite); // a estrela não fecha o menu
+    if (!btn?.dataset.interval) return;
+    setIntervalOpen(false);
+    selectInterval(btn.dataset.interval);
   });
+  const intervalWrap = document.getElementById("price-chart-interval-wrap");
   document.addEventListener("click", (e) => {
-    if (!e.target.closest("#price-chart-interval-wrap")) setIntervalOpen(false);
+    // composedPath: a estrela clicada em "Favoritos" já saiu da página quando o clique chega aqui
+    if (!e.composedPath().includes(intervalWrap)) setIntervalOpen(false);
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") setIntervalOpen(false);
