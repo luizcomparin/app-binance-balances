@@ -75,7 +75,6 @@ import {
   DAY,
   INTERVAL_MS,
   MAX_CANDLES,
-  MORE_INTERVALS,
   rangeDays,
   rangeForSpan,
   rangeWindow,
@@ -1394,14 +1393,12 @@ function highlightMode() {
 }
 
 function highlightInterval() {
-  document.querySelectorAll("#price-chart-interval button, #price-chart-interval-more button[data-interval]").forEach((btn) => {
+  document.querySelectorAll("#price-chart-interval-pop button[data-interval]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.interval === view.interval);
   });
-  // vela do menu "Outros": o botão acende e mostra qual é
-  const inMore = MORE_INTERVALS.includes(view.interval);
-  document.getElementById("price-chart-interval-more-btn")?.classList.toggle("active", inMore);
-  const label = document.getElementById("price-chart-interval-more-label");
-  if (label) label.textContent = inMore ? INTERVAL_LABELS[view.interval] : "Outros";
+  // o botão do Intervalo mostra a vela escolhida
+  const label = document.getElementById("price-chart-interval-label");
+  if (label) label.textContent = INTERVAL_LABELS[view.interval] || view.interval;
 }
 
 function highlightRange() {
@@ -1752,32 +1749,28 @@ export function initPriceChartPanel() {
     });
   });
 
-  document.querySelectorAll("#price-chart-interval button").forEach((btn) => {
-    btn.addEventListener("click", () => selectInterval(btn.dataset.interval));
-  });
-
-  // menu "Outros" (os demais tamanhos de vela): escolher fecha; clique fora ou Esc também
-  const moreBtn = document.getElementById("price-chart-interval-more-btn");
-  const morePop = document.getElementById("price-chart-interval-more");
-  const placeMore = morePop && keepPopInWindow(morePop);
-  function setMoreOpen(open) {
-    if (!morePop || !moreBtn) return;
-    morePop.hidden = !open;
-    placeMore();
-    moreBtn.setAttribute("aria-expanded", String(open));
+  // botão do Intervalo: menu com todos os tamanhos de vela; escolher fecha, clique fora ou Esc também
+  const intervalBtn = document.getElementById("price-chart-interval-btn");
+  const intervalPop = document.getElementById("price-chart-interval-pop");
+  const placeInterval = intervalPop && keepPopInWindow(intervalPop);
+  function setIntervalOpen(open) {
+    if (!intervalPop || !intervalBtn) return;
+    intervalPop.hidden = !open;
+    placeInterval();
+    intervalBtn.setAttribute("aria-expanded", String(open));
   }
-  moreBtn?.addEventListener("click", () => setMoreOpen(morePop.hidden));
-  morePop?.querySelectorAll("button[data-interval]").forEach((btn) => {
+  intervalBtn?.addEventListener("click", () => setIntervalOpen(intervalPop.hidden));
+  intervalPop?.querySelectorAll("button[data-interval]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      setMoreOpen(false);
+      setIntervalOpen(false);
       selectInterval(btn.dataset.interval);
     });
   });
   document.addEventListener("click", (e) => {
-    if (!e.target.closest("#price-chart-interval-more-wrap")) setMoreOpen(false);
+    if (!e.target.closest("#price-chart-interval-wrap")) setIntervalOpen(false);
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") setMoreOpen(false);
+    if (e.key === "Escape") setIntervalOpen(false);
   });
   highlightInterval();
 

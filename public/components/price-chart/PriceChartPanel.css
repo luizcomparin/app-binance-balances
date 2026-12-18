@@ -1,35 +1,15 @@
 /* aba "Gráfico de preço" */
 
-/* sem z-index: ao rolar, a linha passa por baixo da barra fixa (.price-chart-toolbar, 47), e só os menus dela (48)
-   abrem por cima da barra e do gráfico */
-.price-chart-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 24px;
-  padding-bottom: 16px;
-  margin-bottom: 2px; /* + o padding da barra de controles */
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-/* botões de Camadas e de Indicadores na mesma altura */
-#price-chart-layers-btn,
-#price-chart-mas-btn {
-  height: 34px;
-}
-
 .pc-top h2 {
   margin: 0;
 }
 
 /* números sem setinhas de aumentar/diminuir (economiza espaço) */
-.price-chart-header input[type="number"],
 .price-chart-toolbar input[type="number"] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
 
-.price-chart-header input[type="number"]::-webkit-inner-spin-button,
-.price-chart-header input[type="number"]::-webkit-outer-spin-button,
 .price-chart-toolbar input[type="number"]::-webkit-inner-spin-button,
 .price-chart-toolbar input[type="number"]::-webkit-outer-spin-button {
   -webkit-appearance: none;
@@ -402,7 +382,13 @@
   }
 }
 
-/* tamanhos de vela fora dos botões fixos: menu "Outros" (#price-chart-interval-more) */
+/* Intervalo: um botão só (sempre aceso, mostra a vela escolhida) e o menu com todos os tamanhos de vela */
+#price-chart-interval-btn {
+  border-color: var(--accent);
+  background: rgba(77, 212, 255, 0.1);
+  color: var(--accent);
+}
+
 .pc-interval-pop {
   width: 180px;
   overflow-y: auto;

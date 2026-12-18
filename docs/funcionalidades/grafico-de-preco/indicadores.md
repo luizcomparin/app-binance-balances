@@ -11,7 +11,7 @@ storage: [priceChartIndicators, priceChartMovingAverages, priceChartIndicatorsVi
 
 ## O que faz
 
-No cabeçalho, ao lado das Camadas, fica o botão **Indicadores** (`#price-chart-mas-btn`). Ele mostra uma bolinha com a cor de cada indicador do preço (esmaecida se oculto) e a quantidade ("Nenhum" sem indicadores); quem o desenha é `renderIndicatorsButton()` em `PriceChartPanel.js`, no boot e a cada mudança da lista. Clicar abre um menu (`#price-chart-mas-pop`, no mesmo estilo do menu de Camadas, posicionado por `keepPopInWindow`) com as pílulas **uma abaixo da outra** (`#price-chart-mas`, classe `pcm-vertical`). Editar, ocultar, remover, adicionar e arrastar não fecham o menu; clique fora ou Esc fecha. Dentro do menu, o editor de cada pílula e o menu "+ Adicionar" abrem na própria lista, empurrando as pílulas de baixo (o menu rola), em vez de flutuar por cima.
+Na barra de controles acima do gráfico, ao lado das Camadas, fica o botão **Indicadores** (`#price-chart-mas-btn`). Ele mostra uma bolinha com a cor de cada indicador do preço (esmaecida se oculto) e a quantidade ("Nenhum" sem indicadores); quem o desenha é `renderIndicatorsButton()` em `PriceChartPanel.js`, no boot e a cada mudança da lista. Clicar abre um menu (`#price-chart-mas-pop`, no mesmo estilo do menu de Camadas, posicionado por `keepPopInWindow`) com as pílulas **uma abaixo da outra** (`#price-chart-mas`, classe `pcm-vertical`). Editar, ocultar, remover, adicionar e arrastar não fecham o menu; clique fora ou Esc fecha. Dentro do menu, o editor de cada pílula e o menu "+ Adicionar" abrem na própria lista, empurrando as pílulas de baixo (o menu rola), em vez de flutuar por cima.
 
 O botão "+ Adicionar" (no fim da lista `#price-chart-mas`) oferece dois tipos:
 

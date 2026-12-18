@@ -18,8 +18,8 @@ Qualquer parte do app abre uma moeda aqui com `window.openPriceChart(asset)`.
 ```
 ┌ cabeçalho ───────────────────────────────────────────────────────────────┐
 │ [XRP / USDT ▾] (seletor)   #price-chart-info: saldo · preço · médio · vs. médio [Sinais ▾] │
-│ ⚙ camadas · [● ● 2 ▾] indicadores: menu #price-chart-mas (+ Adicionar)    │
-│ Linha|Velas · Linear|Log · 1h 4h D S M · 7d 30d 90d 6m 1a 2a Tudo Personalizado │
+│ Linha|Velas · Linear|Log · [◷ Diário ▾] · 7d 30d 90d 6m 1a 2a Tudo Personalizado │
+│ · ⚙ camadas · [● ● 2 ▾] indicadores (menu #price-chart-mas, + Adicionar)   │
 │                                                  [Ajustar zoom] [☰ lista]   │
 ├ #price-chart-canvas-wrap ─────────────────────────────┬ #price-chart-watchlist ┤
 │ barra superior: ↑ ordens fora · resumo · legenda      │ moedas (arrastáveis)  │
@@ -116,9 +116,9 @@ Fica em `PriceChartPanel.js`, no nível do módulo.
 
 ## Cabeçalho de informações (`renderInfo`)
 
-A linha do topo (`.pc-top`: par, números e Sinais) fica **fixa na margem superior da tela** ao rolar a página (`position: sticky`), até o fim do painel. Para isso ela é filha direta de `.panel`, fora de `.price-chart-header`. A barra de controles (`.price-chart-toolbar`: Tipo, Escala, Intervalo, Período, Layouts, Ajustar zoom e lista de moedas) também é filha direta de `.panel` e fica **fixa logo abaixo do topo**. A linha de Camadas e Indicadores, entre as duas, rola normalmente e passa por baixo. A altura do topo varia (os números quebram de linha), então um `ResizeObserver` em `initPriceChartPanel` a grava em `--pc-top-height`, usada no `top` da barra.
+A linha do topo (`.pc-top`: par, números e Sinais) fica **fixa na margem superior da tela** ao rolar a página (`position: sticky`), até o fim do painel. Para isso ela é filha direta de `.panel`. A barra de controles (`.price-chart-toolbar`: Tipo, Escala, Intervalo, Período, Camadas, Indicadores, Replay, Alertas, Layouts, Ajustar zoom e lista de moedas) também é filha direta de `.panel` e fica **fixa logo abaixo do topo**. A altura do topo varia (os números quebram de linha), então um `ResizeObserver` em `initPriceChartPanel` a grava em `--pc-top-height`, usada no `top` da barra.
 
-Ordem de sobreposição: a boleta (50) fica acima do topo (49), que fica acima dos menus de Camadas e Indicadores (48), da barra de controles (47) e do gráfico (10). Com um menu aberto (lista de moedas e Sinais no topo; Personalizado e Layouts na barra), o topo ou a barra sobe para 51 e o menu passa por cima da boleta. `.price-chart-header` não tem `z-index` de propósito: com um, a linha toda (e não só os menus) ficaria presa numa só camada. O `z-index` de `.price-chart-canvas` é necessário: sem ele, as divisórias dos painéis da biblioteca (50) passariam por cima do topo.
+Ordem de sobreposição: a boleta (50) fica acima do topo (49), que fica acima da barra de controles (47) e do gráfico (10). Com um menu aberto (lista de moedas e Sinais no topo; Intervalo, Personalizado, Camadas, Indicadores e Layouts na barra), o topo ou a barra sobe para 51 e o menu passa por cima da boleta. O `z-index` de `.price-chart-canvas` é necessário: sem ele, as divisórias dos painéis da biblioteca (50) passariam por cima do topo.
 
 Mostra o **saldo** da moeda, o preço atual, o **preço médio dinâmico de compra/venda** (um bloco só, "compra / venda", com as duas explicações no mesmo tooltip; sem vendas na posição atual, só o de compra) e "Vs. preço médio" (dois valores: a % acima ou abaixo do médio e a % que o preço precisa andar para voltar ao médio). Os textos de ajuda estão em `INFO_HELP`. Sem preço médio de compra, o bloco mostra um aviso no lugar do valor de compra: "calculando...", "sem compras na posição atual" ou "não foi possível calcular" (`missingAvgStatus()` em `holding.js`); no USDT/BRL o bloco não aparece.
 
@@ -146,4 +146,4 @@ O **Saldo** (primeiro bloco, logo depois do par) é a quantidade da carteira (`s
 2. Troque a moeda (pelo seletor e pela watchlist), alterne Linha/Velas, troque a vela e o período, arraste para o passado (o histórico antigo carrega) e ligue cada camada em ⚙.
 3. Recarregue a página: as escolhas persistem.
 4. Numa moeda com saldo, o bloco **Saldo** aparece à direita do par; passe o mouse para ver livre, em ordens de venda e em ordens de compra. A soma de livre + vendas é o saldo. Numa moeda com vendas no ciclo, confira: resultado do ciclo = realizado + não realizado, e no preço de empate o resultado daria zero.
-5. Role a página até as ordens: o topo e, logo abaixo, a barra Tipo/Escala/Intervalo/Período seguem fixos, sem o gráfico aparecer entre os dois. Com a página rolada, Personalizado e Layouts abrem por cima do gráfico; sem rolar, Camadas e Indicadores abrem por cima da barra.
+5. Role a página até as ordens: o topo e, logo abaixo, a barra Tipo/Escala/Intervalo/Período/Camadas/Indicadores seguem fixos, sem o gráfico aparecer entre os dois. Com a página rolada, Intervalo, Personalizado, Camadas, Indicadores e Layouts abrem por cima do gráfico.

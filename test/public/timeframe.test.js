@@ -6,9 +6,7 @@ import {
   DAY,
   INTERVAL_MS,
   isIntraday,
-  MAIN_INTERVALS,
   MAX_CANDLES,
-  MORE_INTERVALS,
   rangeDays,
   rangeForSpan,
   rangeWindow,
@@ -66,11 +64,9 @@ test("clampWindow: encurta o início para caber em MAX_CANDLES da vela escolhida
   assert.equal(curta.fromMs, end - 10 * DAY, "janela que já cabe não muda");
 });
 
-test("tamanhos de vela: os da Binance, fixos na barra + menu Outros, iguais aos aceitos pelo server", () => {
+test("tamanhos de vela: os da Binance, iguais aos aceitos pelo server", () => {
   const all = Object.keys(INTERVAL_MS);
   assert.deepEqual(all, ["1s", "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M"]);
-  assert.deepEqual([...MAIN_INTERVALS, ...MORE_INTERVALS].sort(), [...all].sort());
-  assert.deepEqual(MORE_INTERVALS, ["1s", "1m", "3m", "5m", "15m", "30m", "2h", "6h", "8h", "12h", "3d"]);
   assert.deepEqual([...CHART_INTERVALS].sort(), [...all].sort());
 });
 

@@ -28,9 +28,6 @@ export const INTERVAL_MS = {
   "1w": 7 * DAY,
   "1M": 30 * DAY,
 };
-// botões fixos da barra; os demais ficam no menu "Outros" (#price-chart-interval-more)
-export const MAIN_INTERVALS = ["1h", "4h", "1d", "1w", "1M"];
-export const MORE_INTERVALS = Object.keys(INTERVAL_MS).filter((i) => !MAIN_INTERVALS.includes(i));
 // vela menor que um dia: hora local no eixo (ver chart/axis.js)
 export const isIntraday = (interval) => INTERVAL_MS[interval] < DAY;
 

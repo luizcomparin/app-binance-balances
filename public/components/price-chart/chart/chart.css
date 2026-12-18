@@ -207,7 +207,8 @@
 }
 
 /* legenda com liga/desliga */
-/* linha acima do gráfico: tipo, vela e período à esquerda; "Ajustar zoom" e lista de moedas à direita
+/* linha acima do gráfico: tipo, escala, vela, período, camadas e indicadores à esquerda; "Ajustar zoom" e lista
+   de moedas à direita
    Fica fixa logo abaixo do topo (.pc-top) enquanto se rola o painel: é filha direta de .panel, como ele.
    --pc-top-height vem de initPriceChartPanel; o 1px a menos evita fresta entre os dois */
 .price-chart-toolbar {
@@ -223,7 +224,7 @@
   background: var(--card);
 }
 
-/* com um menu aberto (Personalizado, Layouts), passa por cima da boleta (50), como o topo */
+/* com um menu aberto (Intervalo, Personalizado, Camadas, Indicadores, Layouts), passa por cima da boleta (50), como o topo */
 .price-chart-toolbar:has(.pc-pop:not([hidden])) {
   z-index: 51;
 }
