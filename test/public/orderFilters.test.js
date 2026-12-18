@@ -1,7 +1,7 @@
 // Filtros do par e validação da boleta (public/components/order-ticket/orderFilters.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { balancePercent, decimalsOf, fitTotal, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
+import { balancePercent, decimalsOf, fitTotal, floorToStep, parseFilters, roundToStep, sliderQuantity, sliderStep, stepBy, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
 
 // formato do exchangeInfo da Binance (BTCUSDT)
 const FILTERS = parseFilters([
@@ -190,6 +190,23 @@ test("balancePercent: parte do saldo usada, entre 0 e 100", () => {
 	assert.equal(balancePercent(2000, 1000), 100);
 	assert.equal(balancePercent(null, 1000), 0);
 	assert.equal(balancePercent(10, 0), 0);
+});
+
+test("sliderStep/sliderQuantity: a barra para só em quantidades possíveis", () => {
+	const step = "0.00001000";
+	const price = 35566.66;
+	const lot = sliderStep(8.13, price, step);
+	assert.ok(Math.abs(lot - 4.3747) < 0.001);
+	// cada posição dá a própria quantidade, e o total dela volta à mesma quantidade (não perde um passo)
+	for (let n = 1; n <= Math.floor(100 / lot); n++) {
+		const quantity = sliderQuantity(Number((n * lot).toFixed(10)), lot, step);
+		assert.equal(Number(quantity), Number((n * 0.00001).toFixed(5)));
+		assert.equal(fitTotal(Number(quantity) * price, price, step).quantity, quantity);
+	}
+	assert.equal(sliderStep(1000, price, step), 1); // passo pequeno perto do saldo: de 1 em 1%
+	assert.ok(Math.abs(sliderStep(0.0002, 1, step) - 5) < 1e-9); // venda: saldo na moeda
+	assert.equal(sliderStep(0, price, step), 1);
+	assert.equal(sliderStep(8.13, price, "0"), 1);
 });
 
 test("fitTotal: quantidade no passo do par e o total real dela", () => {

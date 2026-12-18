@@ -19,7 +19,7 @@ import {
 } from "../../api/binance.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { cancelChartPricePick, getChartAsset, pickChartPrice, setChartOrderPreview } from "../price-chart/PriceChartPanel.js";
-import { balancePercent, fitTotal, floorToStep, parseFilters, roundToStep, stepBy, validateOrder } from "./orderFilters.js";
+import { balancePercent, fitTotal, floorToStep, parseFilters, roundToStep, sliderQuantity, sliderStep, stepBy, validateOrder } from "./orderFilters.js";
 import { estimateFee } from "./orderFees.js";
 import { initOrderBook, setOrderBookCollapsed, setOrderBookPair } from "./OrderBook.js";
 import {
@@ -119,10 +119,7 @@ export function initOrderTicket() {
   root.querySelectorAll("[data-step-for]").forEach((btn) =>
     btn.addEventListener("click", () => stepField(btn.dataset.stepFor, Number(btn.dataset.dir)))
   );
-  $("ot-slider").addEventListener("input", (e) => applyPct(Number(e.target.value) / 100));
-  // soltou a barra: o marcador vai para a % real (só com o mouse/toque: nas setas do teclado ele voltaria sempre
-  // ao mesmo lugar quando um passo do par vale mais de 1% do saldo)
-  $("ot-slider").addEventListener("pointerup", renderAvailable);
+  $("ot-slider").addEventListener("input", (e) => applySlider(Number(e.target.value)));
   $("ot-price-input").addEventListener("input", () => {
     ticket.priceChosen = true;
     syncLinked();
@@ -504,6 +501,16 @@ function syncLinked() {
   recompute();
 }
 
+// passo da barra de %: as quantidades possíveis no par; a compra a mercado vai pelo total, sem passo de quantidade
+function currentSliderStep() {
+  const { ctx, filters } = ticket;
+  const buy = ticket.side === "BUY";
+  if (!ctx || !filters || (buy && ticket.type === "MARKET")) return 1;
+  const free = ctx.balances[buy ? ctx.quoteAsset : ctx.baseAsset]?.free || 0;
+  const price = calcPrice();
+  return buy && !(price > 0) ? 1 : sliderStep(free, buy ? price : 1, qtyStep());
+}
+
 // saldo disponível do lado escolhido, o máximo que ele compra/vende e a posição da barra de %
 function renderAvailable() {
   const { ctx, filters } = ticket;
@@ -529,8 +536,10 @@ function renderAvailable() {
     $("ot-avail").textContent = "--";
     $("ot-max").textContent = "--";
   }
-  // durante o arraste a barra fica onde a pessoa pôs (o arredondamento ao passo do par a faria pular)
-  if (ticket.applyingPct == null) slider.value = String(Math.round(percent));
+  const step = currentSliderStep();
+  slider.step = String(step); // antes do valor: o navegador encaixa o valor no passo
+  // durante o arraste a barra fica onde a pessoa pôs
+  if (ticket.applyingPct == null) slider.value = String(step === 1 ? Math.round(percent) : percent);
   renderSlider(Number(slider.value), Math.round(percent));
 }
 
@@ -549,6 +558,24 @@ function applyPct(pct) {
   ticket.applyingPct = pct;
   $("ot-slider").value = String(pct * 100);
   fillFromBalance(pct);
+  ticket.applyingPct = null;
+}
+
+// barra arrastada (ou setas do teclado): com passo do par, a posição já é um nº inteiro de passos de quantidade
+function applySlider(percent) {
+  const step = currentSliderStep();
+  if (step === 1 || !(percent > 0)) return applyPct(percent / 100);
+  const quantity = sliderQuantity(percent, step, qtyStep());
+  ticket.applyingPct = percent / 100;
+  ticket.typingTotal = false;
+  $("ot-qty").value = quantity;
+  if (ticket.side === "BUY") {
+    // manda o total, como nos atalhos: mudando o preço, a ordem continua usando o mesmo valor em USDT
+    ticket.wantedTotal = Number(quantity) * calcPrice();
+    $("ot-total").value = ticket.wantedTotal.toFixed(2);
+    ticket.lastEdited = "total";
+  } else ticket.lastEdited = "qty";
+  syncLinked();
   ticket.applyingPct = null;
 }
 

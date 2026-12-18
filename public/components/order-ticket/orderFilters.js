@@ -110,6 +110,19 @@ export function balancePercent(used, available) {
 }
 
 /**
+ * Passo da barra de %: quanto do saldo vale UM passo de quantidade do par (0,00001 BTC a 35.566,66 com 8,13 USDT =
+ * 4,37%), para o marcador só parar em quantidades que existem. Passo abaixo de 0,5% do saldo = 1 (de 1 em 1%: o
+ * arredondamento da quantidade nem muda a % mostrada). `unitPrice` = preço na compra, 1 na venda (saldo já na moeda).
+ */
+export function sliderStep(available, unitPrice, qtyStep) {
+	const lot = ((Number(qtyStep) * unitPrice) / available) * 100;
+	return available > 0 && Number.isFinite(lot) && lot >= 0.5 ? lot : 1;
+}
+
+/** Quantidade da posição `percent` de uma barra com passo `lot` (sliderStep): nº inteiro de passos do par. */
+export const sliderQuantity = (percent, lot, qtyStep) => floorToStep(Math.round(percent / lot) * Number(qtyStep), qtyStep);
+
+/**
  * Quantidade que um total em USDT compra/vende no passo do par e o total REAL dela (o que a ordem vai usar):
  * 5,28 USDT a 35.642,99 → 0,00014 BTC = 4,99 USDT. total = null se nem um passo cabe no valor.
  */
