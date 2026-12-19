@@ -166,6 +166,7 @@ storage: []
   - Campos e originais em pt-BR, com as mesmas regras de digitação e colagem da boleta.
   - Com uma alteração válida, mostra o resumo da ordem nova em duas linhas, como na confirmação da boleta (`describeOrder`): em pt-BR e com os números no padrão americano (`#oe-summary`, `#oe-summary-en`).
   - Valida como a boleta (`validateOrder`), contando como livre o saldo preso na ordem original (`freedByCancel`).
+  - Mesmo **aviso vermelho** da boleta acima do botão (`#oe-alert`, `worsePrice`): compra acima ou venda abaixo do preço atual. O preço e as ofertas são relidos a cada 5 s com a janela aberta (`refreshPrice`), sem mexer nos campos.
   - Abre com o foco em "Voltar". Enter não envia, e cliques em "Confirmar alteração" nos primeiros 0,5 s são ignorados.
   - Fechar sem confirmar devolve a linha ao preço da ordem. Trocar de moeda ou desligar o modo fecha a janela.
 - **Confirmar** chama `POST /trading/order/replace`, que usa o `cancelReplace` da Binance: cancela a original e cria a nova numa chamada só. A ordem nova tem outro ID e vai para o fim da fila do livro.

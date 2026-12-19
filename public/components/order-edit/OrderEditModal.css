@@ -71,6 +71,11 @@
   margin-top: 10px;
 }
 
+/* compra acima ou venda abaixo do preço atual: logo acima do botão de confirmar */
+.order-edit .oe-alert {
+  font-weight: 700;
+}
+
 .oe-actions {
   display: flex;
   justify-content: flex-end;

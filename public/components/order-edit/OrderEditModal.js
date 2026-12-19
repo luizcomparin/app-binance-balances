@@ -6,13 +6,14 @@ import { isTradingEnabled, refreshTradingStatus, tradingToken } from "../../core
 import { fetchTradingTicket, replaceTradingOrder } from "../../api/binance.js";
 import { attachDecimalField, formatDecimal, parseDecimal, trimZeros } from "../../core/decimalField.js";
 import { decimalText, parseFilters, roundToStep, validateOrder } from "../order-ticket/orderFilters.js";
-import { describeOrder, describeOrderResult, newClientOrderId, pairNotices, TYPE_LABELS } from "../order-ticket/ticketText.js";
+import { describeOrder, describeOrderResult, newClientOrderId, pairNotices, TYPE_LABELS, worsePrice } from "../order-ticket/ticketText.js";
 import { editBlocked, freedByCancel, isUnchanged, linkEdit, stopReached } from "./orderEdit.js";
 
+const PRICE_REFRESH_MS = 5000; // releitura do preço e das ofertas com a janela aberta
 const CONFIRM_GUARD_MS = 500; // cliques logo depois de a janela abrir não confirmam (clique duplo na linha)
 
 const $ = (id) => document.getElementById(id);
-let edit = null; // { order, asset, ctx, filters, driver, wantedTotal, next, summary, sending, done, openedAt, onReplaced, onClose }
+let edit = null; // { order, asset, ctx, filters, driver, wantedTotal, values, next, summary, alert, sticky, priceFailed, sending, done, openedAt, onReplaced, onClose }
 
 // campos em pt-BR; por dentro, texto no formato da Binance (core/decimalField.js), como na boleta
 const readText = (id) => parseDecimal($(id).value);
@@ -23,7 +24,7 @@ export function initOrderEdit() {
   const dialog = $("order-edit");
   if (!dialog) return;
   for (const id of ["oe-price", "oe-qty", "oe-total"]) {
-    attachDecimalField($(id), () => edit?.ctx && render([["error", "O texto inserido não é um número claro: digite o valor, com vírgula decimal."]]));
+    attachDecimalField($(id), () => edit?.ctx && renderSticky("O texto inserido não é um número claro: digite o valor, com vírgula decimal."));
   }
   $("oe-price").addEventListener("input", () => onInput("price"));
   $("oe-qty").addEventListener("input", () => onInput("quantity"));
@@ -57,7 +58,7 @@ export function initOrderEdit() {
 export async function openOrderEdit({ order, price = null, onReplaced, onClose }) {
   if (edit) return;
   const asset = String(order.symbol).replace(/USDT$/, "");
-  const mine = { order, asset, ctx: null, filters: null, driver: "quantity", wantedTotal: null, next: null, summary: null, sending: false, done: false, openedAt: Date.now(), onReplaced, onClose };
+  const mine = { order, asset, ctx: null, filters: null, driver: "quantity", wantedTotal: null, values: null, next: null, summary: null, alert: null, sticky: null, priceFailed: false, sending: false, done: false, openedAt: Date.now(), onReplaced, onClose };
   edit = mine;
 
   const sell = order.side === "SELL";
@@ -89,6 +90,7 @@ export async function openOrderEdit({ order, price = null, onReplaced, onClose }
     mine.ctx = ctx;
     if (price !== null && document.activeElement !== $("oe-price")) $("oe-price").value = show(roundToStep(readText("oe-price"), mine.filters.tickSize));
     recompute();
+    refreshPrice(mine);
   } catch (err) {
     if (edit !== mine) return;
     render([["error", `Não foi possível carregar o par: ${err.message}`]]);
@@ -122,15 +124,24 @@ function normalizeFields() {
 // Atualiza os outros campos e valida. typing = campo em que a pessoa está digitando (não é reescrito)
 function recompute(typing = null) {
   if (!edit?.ctx || edit.sending || edit.done) return;
-  const { order, asset, ctx, filters, driver } = edit;
+  const { filters, driver } = edit;
   const typed = readText("oe-price");
   const price = typed > 0 ? Number(roundToStep(typed, filters.tickSize)) : null;
   const linked = linkEdit({ price, quantity: readText("oe-qty"), total: edit.wantedTotal }, driver, filters.stepSize);
   if (typing !== "quantity") setFields({ quantity: linked.quantity && show(linked.quantity) });
   if (typing !== "total") setFields({ total: fmtTotal(linked.total) });
+  edit.values = { price, quantity: linked.quantity || null };
+  edit.sticky = null;
+  validate();
+}
+
+// Valida os valores dos campos com o preço e o saldo que a janela tem agora (não mexe nos campos)
+function validate() {
+  const { order, asset, ctx, filters, values } = edit;
+  const { price, quantity } = values;
 
   const freed = freedByCancel(order);
-  const input = { side: order.side, type: order.type, price, stopPrice: order.stopPrice, quantity: linked.quantity || null };
+  const input = { side: order.side, type: order.type, price, stopPrice: order.stopPrice, quantity };
   const r = validateOrder(input, filters, {
     refPrice: ctx.price,
     bestBid: ctx.bestBid,
@@ -141,29 +152,58 @@ function recompute(typing = null) {
   });
   const stopError = stopReached(order, ctx.price);
   const errors = [...pairNotices(ctx).map((n) => n.text), ...r.errors, ...(stopError ? [stopError] : [])];
-  const unchanged = isUnchanged(order, { price, quantity: linked.quantity });
+  const unchanged = isUnchanged(order, values);
   edit.next = !errors.length && !unchanged && r.order ? { price: r.order.price, quantity: r.order.quantity } : null;
   // saldo do resumo = o livre mais o que a ordem original libera, como na validação
   const details = { notional: r.notional, base: asset, quoteFree: (ctx.balances[ctx.quoteAsset]?.free || 0) + freed.quote };
   edit.summary = edit.next && ["pt-BR", "en-US"].map((locale) => describeOrder(r.order, details, locale));
 
   mark("oe-price", price !== Number(order.price));
-  mark("oe-qty", Number(linked.quantity) !== Number(order.origQty));
+  mark("oe-qty", Number(quantity) !== Number(order.origQty));
   mark("oe-total", !unchanged);
-  render(unchanged ? [["info", "Mude o preço, a quantidade ou o total para alterar a ordem."]] : errors.length ? errors.map((t) => ["error", t]) : r.warnings.map((t) => ["warning", t]));
+  edit.alert = unchanged || !(price > 0) ? null : worsePrice(input, ctx);
+  render(edit.sticky ?? (unchanged ? [["info", "Mude o preço, a quantidade ou o total para alterar a ordem."]] : errors.length ? errors.map((t) => ["error", t]) : r.warnings.map((t) => ["warning", t])));
+}
+
+// erro que a releitura do preço não apaga: fica até a próxima mudança nos campos
+function renderSticky(text) {
+  edit.sticky = [["error", text]];
+  render(edit.sticky);
+}
+
+// Com a janela aberta, relê o preço e as ofertas: os avisos acompanham o mercado, e os campos não mudam
+async function refreshPrice(mine) {
+  const idle = () => edit === mine && !mine.sending && !mine.done;
+  while (edit === mine && !mine.done) {
+    await new Promise((resolve) => setTimeout(resolve, PRICE_REFRESH_MS));
+    if (!idle()) continue;
+    let fresh = null;
+    try {
+      fresh = await fetchTradingTicket(mine.asset, tradingToken());
+      if (fresh.symbol !== mine.order.symbol || !(fresh.price > 0)) fresh = null;
+    } catch {
+      // sem resposta: avisa abaixo
+    }
+    if (!idle()) continue;
+    mine.priceFailed = !fresh;
+    if (fresh) Object.assign(mine.ctx, { price: fresh.price, bestBid: fresh.bestBid, bestAsk: fresh.bestAsk });
+    validate();
+  }
 }
 
 const mark = (id, changed) => $(id).closest(".oe-row").classList.toggle("is-changed", changed);
 
+function item([kind, text]) {
+  const li = document.createElement("li");
+  li.className = `is-${kind}`;
+  li.textContent = text; // o texto pode vir da Binance
+  return li;
+}
+
 function render(messages) {
-  $("oe-messages").replaceChildren(
-    ...messages.map(([kind, text]) => {
-      const li = document.createElement("li");
-      li.className = `is-${kind}`;
-      li.textContent = text; // o texto pode vir da Binance
-      return li;
-    })
-  );
+  $("oe-messages").replaceChildren(...messages.map(item));
+  const alerts = edit.done ? [] : [edit.alert, edit.priceFailed && "Não foi possível atualizar o preço atual: a comparação pode estar velha."];
+  $("oe-alert").replaceChildren(...alerts.filter(Boolean).map((text) => item(["error", text])));
   const locked = edit.sending || edit.done;
   const summary = edit.done ? null : edit.summary; // depois de enviada, quem fala é o resultado
   $("oe-summary-box").hidden = !summary;
@@ -210,7 +250,7 @@ async function confirmEdit() {
     } else {
       // nada foi alterado: dá para corrigir e tentar de novo
       edit.sending = false;
-      render([["error", err.message]]);
+      renderSticky(err.message);
     }
     if (err.status === 403) refreshTradingStatus();
   } finally {
