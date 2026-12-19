@@ -26,7 +26,7 @@
   font-size: 12px;
 }
 
-/* botão de recolher no canto, fora do fluxo; a primeira linha da coluna da direita deixa espaço para ele */
+/* botão de recolher no canto, fora do fluxo; as linhas que podem ser a primeira da coluna da direita deixam espaço para ele */
 .ot-collapse {
   position: absolute;
   top: 6px;
@@ -37,7 +37,7 @@
 .ot-summary,
 .ot-confirm,
 .ot-aside > .ot-messages,
-.order-ticket.is-collapsed .ot-orders-head {
+.ot-orders-head {
   margin-right: 40px;
 }
 
@@ -534,12 +534,6 @@
   color: var(--muted);
 }
 
-.ot-note {
-  margin: 0;
-  font-size: 10px;
-  color: var(--muted);
-}
-
 .ot-actions {
   display: flex;
   gap: 6px;
@@ -651,6 +645,12 @@
   padding: 3px 8px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
+}
+
+.ot-orders-table th {
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: default;
 }
 
 .ot-orders-empty,

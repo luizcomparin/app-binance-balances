@@ -1,7 +1,7 @@
 // Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId, orderPreview, tradingUnavailableFor } from "../../public/components/order-ticket/ticketText.js";
+import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId, orderPreview, tradingUnavailableFor, withoutRedundantOk } from "../../public/components/order-ticket/ticketText.js";
 
 test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", () => {
   const ids = new Set(Array.from({ length: 200 }, () => newClientOrderId()));
@@ -63,12 +63,22 @@ test("describeOrderResult: resposta sem ordem = erro", () => {
 });
 
 test("describeOpenOrder: lado, tipo, preço, quantidade e total", () => {
-  const d = describeOpenOrder({ side: "BUY", type: "LIMIT", price: 44000, origQty: 0.002, executedQty: 0, fromApp: true }, "BTC");
-  assert.deepEqual(d, { side: "Compra", sideClass: "buy", type: "limite", price: "44.000,00", stop: "", qty: "0,002 BTC", total: "≈ 88,00 USDT", origin: "app" });
+  const d = describeOpenOrder({ side: "BUY", type: "LIMIT", price: 44000, origQty: 0.002, executedQty: 0, fromApp: true, updateTime: new Date(2026, 11, 18, 21, 6).getTime() }, "BTC");
+  assert.deepEqual(d, { side: "Compra", sideClass: "buy", type: "limite", price: "44.000,00", stop: "", qty: "0,002 BTC", total: "≈ 88,00 USDT", origin: "app", updated: "18/12/26, 21:06" });
   const s = describeOpenOrder({ side: "SELL", type: "STOP_LOSS_LIMIT", price: 40000, stopPrice: 40100, origQty: 0.01, executedQty: 0.004, fromApp: false }, "BTC");
   assert.equal(s.stop, "disparo 40.100,00");
   assert.equal(s.qty, "0,01 BTC (executado 0,004)");
   assert.equal(s.origin, "fora do app");
+  assert.equal(s.updated, "--"); // sem data na resposta
+});
+
+test("withoutRedundantOk: só com a conta ao vivo tira o sucesso; avisos e erros ficam", () => {
+  const ok = { kind: "ok", text: "Ordem 1 cancelada." };
+  const rest = [{ kind: "warning", text: "w" }, { kind: "error", text: "e" }, { kind: "info", text: "i" }];
+  assert.deepEqual(withoutRedundantOk([ok, ...rest], { status: "live" }), rest);
+  for (const stream of [{ status: "reconnecting" }, { status: "error" }, undefined]) {
+    assert.deepEqual(withoutRedundantOk([ok, ...rest], stream), [ok, ...rest]);
+  }
 });
 
 test("describeUnresolved", () => {

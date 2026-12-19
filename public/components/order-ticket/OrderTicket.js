@@ -36,6 +36,7 @@ import {
   newClientOrderId,
   orderPreview,
   TYPE_LABELS,
+  withoutRedundantOk,
   ticketAssetFor,
   tradingUnavailableFor,
   pairNotices,
@@ -797,7 +798,7 @@ async function sendOrder() {
     const res = await postOrder({ ...order, clientOrderId }, tradingToken());
     closeConfirm();
     const messages = describeOrderResult(res, order.symbol.slice(0, -"USDT".length)); // o par da ORDEM, não o da boleta agora
-    showResult(messages);
+    showResult(withoutRedundantOk(messages, tradingStatus().userStream));
     if (messages[0].kind === "error") return; // resposta estranha: não limpa nada, a pessoa confere
     // a ordem foi feita: limpa quantidade/total (evita reenviar a mesma sem querer) e atualiza saldos
     $("ot-qty").value = "";
@@ -873,10 +874,11 @@ function renderOrders() {
   $("ot-cancel-all").hidden = n === 0;
   disarm($("ot-cancel-all"));
   const body = $("ot-orders-body");
+  $("ot-orders-columns").hidden = n === 0;
   if (!n) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
-    td.colSpan = 7;
+    td.colSpan = 8;
     td.className = "ot-orders-empty";
     td.textContent =
       ticket.ordersState === "loaded"
@@ -899,6 +901,7 @@ function renderOrders() {
         [d.qty],
         [d.total],
         [d.origin, "ot-muted"],
+        [d.updated, "ot-muted"],
       ];
       for (const [text, cls] of cells) {
         const td = document.createElement("td");
@@ -985,10 +988,11 @@ async function cancelOne(symbol, orderId) {
   try {
     const r = await cancelTradingOrder({ symbol, orderId }, tradingToken());
     if (r?.ok !== true || String(r?.order?.orderId) !== String(orderId)) throw new Error("Resposta do server não confere com a ordem pedida: confira a lista.");
-    showOrdersResult([
+    const messages = [
       { kind: "ok", text: `Ordem ${orderId} cancelada.` },
       ...(r.reconciled ? [{ kind: "warning", text: "A Binance não respondeu de primeira; o cancelamento foi confirmado na consulta seguinte." }] : []),
-    ]);
+    ];
+    showOrdersResult(withoutRedundantOk(messages, tradingStatus().userStream));
   } catch (err) {
     showOrdersResult([{ kind: "error", text: err.message }]);
     if (err.status === 403) refreshTradingStatus();

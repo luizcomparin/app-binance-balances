@@ -1,5 +1,5 @@
 // Textos e identificadores da boleta (módulo puro: sem DOM e sem rede), testados em test/public/ticketText.test.js.
-import { formatPrice, formatQty } from "../../core/format.js";
+import { formatDateTime, formatPrice, formatQty } from "../../core/format.js";
 
 export const STATUS_LABELS = {
   NEW: "aberta no livro",
@@ -68,6 +68,13 @@ export function describeOrderResult(res, base) {
 }
 
 /**
+ * Tira a mensagem de sucesso da ordem criada ou cancelada: com a conta ao vivo, a linha de atividade já diz o mesmo.
+ * Sem tempo real não há atividade, então ela fica (senão uma compra a mercado não daria retorno nenhum).
+ * Avisos e erros sempre ficam.
+ */
+export const withoutRedundantOk = (messages, stream) => (stream?.status === "live" ? messages.filter((m) => m.kind !== "ok") : messages);
+
+/**
  * Linhas de prévia no gráfico da ordem sendo montada: [{ kind, price, title }], kind = "BUY" | "SELL" (preço da ordem),
  * "STOP" (disparo, só no stop-limite), "TP" | "SL" (se informados). Preço ausente ou inválido = sem aquela linha;
  * a mercado = nenhuma. Os preços e a quantidade chegam já no passo do par.
@@ -124,6 +131,7 @@ export function describeOpenOrder(o, base) {
         : `${formatQty(qty)} ${base}${executed > 0 ? ` (executado ${formatQty(executed)})` : ""}`,
     total: price > 0 && qty > 0 ? `≈ ${fmtUsdt(price * qty)} USDT` : "",
     origin: o.fromApp ? "app" : "fora do app",
+    updated: o.updateTime > 0 ? formatDateTime(o.updateTime) : "--",
   };
 }
 

@@ -96,7 +96,7 @@ storage: []
   - A confirmação abre com o **foco em "Voltar"**, e cliques em "Confirmar" nos primeiros 0,5 s são ignorados (`CONFIRM_GUARD_MS`). Um Enter duplo ou segurado, o mesmo que abriu a confirmação, nunca envia a ordem.
 - **Confirmar:**
   1. Gera um `clientOrderId` novo (`newClientOrderId` em `ticketText.js`: `app-` + 16 caracteres aleatórios; se o gerador falhar, erro) e chama `POST /trading/order`, com os botões travados até a resposta.
-  2. Em sucesso, mostra o status (`describeOrderResult`: "Compra aberta no livro: 0,002 BTC. ID …" ou "Venda executada: … a preço médio … USDT"), limpa quantidade e total (evita reenviar sem querer) e recarrega os saldos e a lista.
+  2. Em sucesso, a linha de atividade informa o que aconteceu. A mensagem de `describeOrderResult` ("Compra aberta no livro: 0,002 BTC. ID …" ou "Venda executada: … a preço médio … USDT") só aparece **sem tempo real da conta**, quando não há atividade (`withoutRedundantOk`); avisos e erros aparecem sempre. Depois, limpa quantidade e total (evita reenviar sem querer) e recarrega os saldos e a lista.
   3. Uma resposta sem ordem é tratada como erro: nada é limpo, e a pessoa confere.
   4. **Conexão com o server local caiu** no meio do envio (ex.: o nodemon reiniciando), 5xx sem JSON ou resposta 200 ilegível: `tradingFetch` marca como **resultado desconhecido**, e a boleta mostra o identificador da ordem e o aviso para conferir antes de mandar de novo. Nunca aparece um "Failed to fetch" seco.
   4. Em resultado desconhecido, mostra o identificador e pede para conferir antes de tentar de novo.
@@ -126,7 +126,7 @@ storage: []
 
 ### Ordens abertas e cancelamento (`#ot-orders`, na boleta)
 
-- Lista as ordens abertas **do par na conta de negociação** (`GET /trading/open-orders/<MOEDA>`), mais nova primeiro. Cada linha traz lado, tipo, preço (e disparo), quantidade (e executado), total e origem ("app" se o `clientOrderId` começa com `app-`, senão "fora do app").
+- Lista as ordens abertas **do par na conta de negociação** (`GET /trading/open-orders/<MOEDA>`), mais nova primeiro. A tabela tem cabeçalho (some com a lista vazia) e as colunas lado, tipo, preço (e disparo), quantidade (e executado), total, origem ("app" se o `clientOrderId` começa com `app-`, senão "fora do app") e "Atualizada em" (`updateTime` da Binance, no fuso local).
 - As tabelas do resto do app mostram a **conta principal** (chave de leitura), não a de negociação.
 - Recarrega ao abrir a boleta, ao trocar de moeda, depois de enviar e de cancelar, e no ↻.
 - **Ao trocar de moeda, a lista do par anterior sai da tela na hora.** O título mostra "(carregando…)" até chegar a do par novo, que é buscada mesmo que a boleta falhe.
@@ -141,6 +141,7 @@ storage: []
   - Uma recarga que chega com a confirmação aberta não recalcula a boleta até ela fechar.
 - O corpo do "Cancelar todas" aceita até 16 kb, o que cobre as 200 ordens abertas por par permitidas pela Binance. A lista tem teto de 1.000 IDs. Erros ao ler o corpo nas rotas de negociação respondem em JSON, nunca com a página HTML do Express.
 - **Cancelar** (uma) e **Cancelar todas** (só aparece com ordens) pedem **dois cliques**.
+  - Cancelar uma ordem com a conta ao vivo não mostra mensagem de sucesso: a linha de atividade já diz (`withoutRedundantOk`).
   - O primeiro "arma" o botão ("Confirmar?" / "Confirmar: cancelar N?"), que desarma sozinho em 4 s.
   - Durante o cancelamento, todos os botões de cancelar ficam travados.
   - "Cancelar todas" também cancela ordens feitas fora do app nesse par (o `title` avisa).
@@ -316,8 +317,8 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   3. Clique na mira do campo Preço e depois no gráfico: o campo recebe o preço clicado, e o total acompanha. Repita e cancele com Esc. Faça o mesmo no Disparo (stop-limite), no TP e no SL.
      - Digite um preço: a linha de prévia aparece no gráfico e acompanha preço, quantidade e lado. O mesmo no Disparo (stop-limite), no TP e no SL. Elas somem em Mercado, ao recolher a boleta e depois de enviar a ordem.
   4. Clique em **Comprar BTC**, confira a confirmação, mude a quantidade (a confirmação fecha), envie de novo e confirme.
-     - Um limite abaixo do livro deve mostrar "Compra aberta no livro" e aparecer na lista de ordens abertas.
-     - Uma venda a mercado pequena deve mostrar "Venda executada … a preço médio".
+     - Um limite abaixo do livro deve aparecer na atividade ("Ordem … aberta") e na lista de ordens abertas.
+     - Uma venda a mercado pequena deve aparecer na atividade ("Ordem … executada … a preço médio").
   5. Teste valor abaixo do mínimo, saldo insuficiente, acima do limite por ordem e só-maker cruzando o livro.
   6. Na lista, clique em **Cancelar** uma vez (vira "Confirmar?" e volta sozinho em 4 s) e depois duas vezes (cancela). **Cancelar todas** pede o segundo clique com a contagem.
   7. **TP/SL** (na testnet): compra limite abaixo do preço, com os dois disparos. Confira a confirmação, as três ordens na lista e cancele uma (todas saem). Depois, uma compra que executa na hora: o TP e o SL devem ficar ativos. Passe para Vender ou Mercado: a caixa trava com o motivo.

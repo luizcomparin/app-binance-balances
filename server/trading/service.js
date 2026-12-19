@@ -514,6 +514,7 @@ export function createTradingService({
 			origQty: Number(o.origQty ?? 0), // venda do TP/SL: sem quantidade até a compra executar
 			executedQty: Number(o.executedQty),
 			time: Number(o.time),
+			updateTime: Number(o.updateTime) || null, // a resposta do cancelamento não traz
 		};
 	}
 

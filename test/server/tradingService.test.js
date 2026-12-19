@@ -308,12 +308,13 @@ test("openOrders: lista do par, mais nova primeiro, marca as feitas pelo app", a
 	const b = fakeBinance({
 		"GET /api/v3/openOrders": () => [
 			{ symbol: "BTCUSDT", orderId: 1, clientOrderId: "web_x", side: "BUY", type: "LIMIT", status: "NEW", price: "1", origQty: "1", executedQty: "0", time: 10 },
-			{ symbol: "BTCUSDT", orderId: 2, clientOrderId: "app-abc123", side: "SELL", type: "LIMIT", status: "NEW", price: "2", origQty: "1", executedQty: "0", time: 20 },
+			{ symbol: "BTCUSDT", orderId: 2, clientOrderId: "app-abc123", side: "SELL", type: "LIMIT", status: "NEW", price: "2", origQty: "1", executedQty: "0", time: 20, updateTime: 25 },
 		],
 	});
 	const { service } = makeService(b);
 	const r = await service.openOrders("BTC");
 	assert.deepEqual(r.orders.map((o) => [o.orderId, o.fromApp]), [["2", true], ["1", false]]);
+	assert.deepEqual(r.orders.map((o) => o.updateTime), [25, null]);
 	assert.equal(b.writes().length, 0);
 });
 
