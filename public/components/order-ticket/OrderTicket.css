@@ -589,6 +589,11 @@
   display: none;
 }
 
+/* compra acima ou venda abaixo do preço atual: logo acima do botão de confirmar */
+#ot-confirm-price {
+  font-weight: 700;
+}
+
 .ot-confirm-actions {
   display: flex;
   gap: 8px;

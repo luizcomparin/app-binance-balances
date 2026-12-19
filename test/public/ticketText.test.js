@@ -1,7 +1,7 @@
 // Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrder, describeOrderResult, describeStreamStatus, describeUnresolved, fmtOrderPrice, newClientOrderId, orderPreview, tradingUnavailableFor, withoutRedundantOk } from "../../public/components/order-ticket/ticketText.js";
+import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrder, describeOrderResult, describeStreamStatus, describeUnresolved, fmtOrderPrice, newClientOrderId, orderPreview, tradingUnavailableFor, withoutRedundantOk, worsePrice } from "../../public/components/order-ticket/ticketText.js";
 
 test("fmtOrderPrice: preço da ordem exato, sem arredondar", () => {
   assert.equal(fmtOrderPrice("0.000012345"), "0,00001235"); // 9 casas não existem na Binance (máximo 8)
@@ -167,6 +167,23 @@ test("describeOrder: a mesma frase em pt-BR e com os números no padrão america
   assert.equal(describeOrder(market, { notional: 1234.5, base: "BTC", quoteFree: 0 }, "en-US"), "Comprar 1,234.50 USDT em BTC a mercado ≈ 1,234.50 USDT");
   const tpsl = { side: "BUY", type: "LIMIT", quantity: "1", price: "50000", takeProfit: "52000", stopLoss: "47500" };
   assert.match(describeOrder(tpsl, { notional: 50000, base: "BTC" }, "en-US"), /; depois, TP 52,000\.00 \(\+4\.0%\) · SL 47,500\.00 \(−5\.0%\), venda a mercado$/);
+});
+
+test("worsePrice: compra acima ou venda abaixo do preço atual e da melhor oferta", () => {
+  const market = { price: 0.000004, bestBid: 0.00000399, bestAsk: 0.00000401 };
+  const at = (side, price, type = "LIMIT", m = market) => worsePrice({ side, type, price }, m);
+  assert.equal(at("BUY", "0.00000400"), null); // igual ao atual
+  assert.equal(at("BUY", "0.00000300"), null);
+  assert.equal(at("BUY", "0.00000401"), "Atenção: preço de compra ACIMA do preço atual (0,000004; 0,25%).");
+  assert.equal(at("BUY", "0.00000500"), "Atenção: preço de compra ACIMA do preço atual (0,000004; 25,00%) e da menor oferta de venda (0,00000401; 24,69%).");
+  assert.equal(at("SELL", "0.00000400"), null);
+  assert.equal(at("SELL", "0.00000500"), null);
+  assert.equal(at("SELL", "0.00000200"), "Atenção: preço de venda ABAIXO do preço atual (0,000004; 50,00%) e da maior oferta de compra (0,00000399; 49,87%).");
+  // último negócio acima da oferta: basta passar de um dos dois
+  assert.match(at("BUY", "0.00000400", "LIMIT", { price: 0.00000405, bestAsk: 0.00000398 }), /ACIMA da menor oferta de venda/);
+  assert.match(at("BUY", "50000.01", "LIMIT_MAKER", { price: 50000 }), /menos de 0,01%/);
+  assert.equal(at("BUY", "0.00000500", "STOP_LOSS_LIMIT"), null);
+  assert.equal(at("BUY", undefined, "MARKET"), null);
 });
 
 test("describeBracket: distância até o preço da compra", () => {

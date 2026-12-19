@@ -127,6 +127,23 @@ export function describeOrder(order, { notional, base, quoteFree }, locale = "pt
   return `${buy ? "Comprar" : "Vender"} ${qty} ${at}${stop}${total}${share}${bracket}`;
 }
 
+/**
+ * Aviso vermelho da confirmação: compra ACIMA, ou venda ABAIXO, do preço atual (último negócio) e/ou da melhor oferta do
+ * livro. null se não é o caso, e também a mercado (sem preço) e no stop-limite, que só entra depois do disparo: nele o
+ * preço além do atual é o normal. Igual ao preço atual não avisa.
+ */
+export function worsePrice({ side, type, price }, { price: last, bestBid, bestAsk }) {
+  if (type !== "LIMIT" && type !== "LIMIT_MAKER") return null;
+  const buy = side === "BUY";
+  const parts = [["do preço atual", last], buy ? ["da menor oferta de venda", bestAsk] : ["da maior oferta de compra", bestBid]]
+    .filter(([, ref]) => Number(ref) > 0 && (buy ? Number(price) > Number(ref) : Number(price) < Number(ref)))
+    .map(([name, ref]) => {
+      const pct = Math.abs(Number(price) / Number(ref) - 1) * 100;
+      return `${name} (${fmtOrderPrice(ref)}; ${pct < 0.01 ? "menos de 0,01" : pct.toFixed(2).replace(".", ",")}%)`;
+    });
+  return parts.length ? `Atenção: preço de ${buy ? "compra ACIMA" : "venda ABAIXO"} ${parts.join(" e ")}.` : null;
+}
+
 /** Por que o TP/SL não pode ser usado agora, ou null se pode. support = bracketSupport de /trading/ticket. */
 export function bracketBlocked({ side, type }, support) {
   if (side !== "BUY") return "só na compra";

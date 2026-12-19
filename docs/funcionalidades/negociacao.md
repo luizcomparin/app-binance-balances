@@ -96,6 +96,8 @@ storage: []
 - **Comprar/Vender <MOEDA>** (verde/vermelho; Enter no formulário também) abre a **confirmação** dentro da boleta.
   - Funciona como uma prévia: mostra o resumo exato (`#ot-summary`), a mesma frase com os números no padrão americano (`#ot-summary-en`; as duas saem da ordem que será enviada, `describeOrder`), os avisos (`#ot-confirm-warnings`) e os botões "Confirmar compra/venda" e "Voltar". O ambiente está no título das ordens abertas.
   - **Qualquer mudança nos campos fecha a confirmação**, que vale só para a ordem que mostrava (`ticket.pending`).
+  - **Aviso vermelho logo acima do botão** (`#ot-confirm-price`, `worsePrice`): compra acima, ou venda abaixo, do preço atual e/ou da melhor oferta do livro, com a diferença em %. Não vale a mercado nem no stop-limite, em que passar do preço atual é o normal.
+    - Com a confirmação aberta, o preço e as ofertas são relidos na abertura e a cada 5 s (`refreshConfirmPrice`): os avisos acompanham o mercado, e a ordem mostrada não muda. Sem conseguir reler, um aviso vermelho diz que a comparação pode estar velha.
   - A confirmação abre com o **foco em "Voltar"**, e cliques em "Confirmar" nos primeiros 0,5 s são ignorados (`CONFIRM_GUARD_MS`). Um Enter duplo ou segurado, o mesmo que abriu a confirmação, nunca envia a ordem.
 - **Confirmar:**
   1. Gera um `clientOrderId` novo (`newClientOrderId` em `ticketText.js`: `app-` + 16 caracteres aleatórios; se o gerador falhar, erro) e chama `POST /trading/order`, com os botões travados até a resposta.

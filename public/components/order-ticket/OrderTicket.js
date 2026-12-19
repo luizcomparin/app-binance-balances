@@ -37,6 +37,7 @@ import {
   newClientOrderId,
   orderPreview,
   withoutRedundantOk,
+  worsePrice,
   ticketAssetFor,
   tradingUnavailableFor,
   pairNotices,
@@ -684,6 +685,16 @@ function recompute() {
   }
   const input = currentInput();
   const touched = Number(input.quantity) || Number(input.quoteQty);
+  const r = validateTicket(input);
+  ticket.result = r;
+  renderFee(input, r.notional);
+  renderButtons();
+  showMessages(touched ? r.errors.map((text) => ({ kind: "error", text })) : []);
+}
+
+// valida os campos com os dados do par que a boleta tem agora
+function validateTicket(input) {
+  const { ctx } = ticket;
   const r = validateOrder(input, ticket.filters, {
     refPrice: ctx.price,
     bestBid: ctx.bestBid,
@@ -697,10 +708,7 @@ function recompute() {
     r.errors.push("Este par não aceita TP e SL juntos: use só um deles.");
     r.order = null;
   }
-  ticket.result = r;
-  renderFee(input, r.notional);
-  renderButtons();
-  showMessages(touched ? r.errors.map((text) => ({ kind: "error", text })) : []);
+  return r;
 }
 
 // botões Validar/Enviar: só com ordem válida e nada em andamento (evita clique duplo)
@@ -758,11 +766,41 @@ function openConfirm() {
   const details = { notional: r.notional, base: ticket.ctx.baseAsset, quoteFree: ticket.ctx.balances[ticket.ctx.quoteAsset]?.free || 0 };
   $("ot-summary").textContent = describeOrder(r.order, details);
   $("ot-summary-en").textContent = describeOrder(r.order, details, "en-US");
-  $("ot-confirm-warnings").replaceChildren(...r.warnings.map((text) => li("warning", text)));
+  renderConfirmWarnings();
   ticket.confirmOpenedAt = Date.now();
   $("ot-confirm").hidden = false;
+  refreshConfirmPrice(ticket.pending);
   // foco em "Voltar": um Enter repetido/segurado (o mesmo que abriu a confirmação) nunca confirma a ordem
   $("ot-confirm-no").focus();
+}
+
+// Avisos da confirmação com o preço que a boleta tem agora; failed = o preço atual não pôde ser relido
+function renderConfirmWarnings(failed = false) {
+  const r = validateTicket(currentInput()); // os campos são os da ordem mostrada: mudá-los fecha a confirmação
+  $("ot-confirm-warnings").replaceChildren(...r.warnings.map((text) => li("warning", text)));
+  const alerts = [...r.errors, worsePrice(ticket.pending, ticket.ctx), failed && "Não foi possível atualizar o preço atual: a comparação pode estar velha."];
+  $("ot-confirm-price").replaceChildren(...alerts.filter(Boolean).map((text) => li("error", text)));
+}
+
+// O preço da boleta é o de quando ela carregou: com a confirmação aberta, relê o preço e as ofertas na abertura e a cada
+// CONFIRM_PRICE_MS. Só os avisos mudam, nunca a ordem mostrada
+const CONFIRM_PRICE_MS = 5000;
+async function refreshConfirmPrice(pending) {
+  const current = () => ticket.pending === pending && !ticket.sending && isTradingEnabled();
+  while (current()) {
+    let failed = false;
+    try {
+      const { symbol, price, bestBid, bestAsk } = await fetchTradingTicket(pending.symbol.slice(0, -"USDT".length), tradingToken());
+      if (!current() || !ticket.ctx) return;
+      if (symbol !== pending.symbol || !(price > 0)) throw new Error("resposta de outro par ou sem preço");
+      Object.assign(ticket.ctx, { price, bestBid, bestAsk });
+    } catch {
+      failed = true;
+    }
+    if (!current() || !ticket.ctx) return;
+    renderConfirmWarnings(failed);
+    await new Promise((resolve) => setTimeout(resolve, CONFIRM_PRICE_MS));
+  }
 }
 
 function closeConfirm() {
