@@ -268,7 +268,6 @@ function onStatus(status) {
   root.hidden = !enabled;
   root.classList.toggle("is-unavailable", unavailable());
   $("ot-unavailable").hidden = !unavailable();
-  $("ot-orders-title").classList.toggle("is-real", status.env === "real");
   if (!enabled) {
     cancelChartPricePick();
     closeConfirm();
