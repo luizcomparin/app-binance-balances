@@ -24,6 +24,7 @@ import { initLive } from "./core/live.js";
 import { initTrading } from "./core/trading.js";
 import { viewAccount } from "./core/viewAccount.js";
 import { initOrderTicket } from "./components/order-ticket/OrderTicket.js";
+import { initOrderEdit } from "./components/order-edit/OrderEditModal.js";
 
 async function boot() {
   showLoading();
@@ -53,6 +54,7 @@ async function boot() {
   initExecutedOrdersPanel();
   initPriceChartPanel();
   initOrderTicket();
+  initOrderEdit();
 
   // por último: a aba da URL já encontra todos os componentes ouvindo TAB_CHANGED
   initTabs();

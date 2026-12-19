@@ -26,6 +26,9 @@ export function placedOpenOrder(order, asset) {
   return { ...order, time: order.time ?? order.transactTime, baseAsset: asset, quoteAsset: "USDT", quotePriceUSDT: 1, remainingQty };
 }
 
+/** Lista sem a ordem `orderId` (foi substituída por outra, ou cancelada) */
+export const withoutOpenOrder = (all, orderId) => all.filter((o) => String(o.orderId) !== String(orderId));
+
 /** Lista com a ordem acrescentada; a mesma lista se ela já está lá (a releitura chegou antes) */
 export function withOpenOrder(all, order) {
   return all.some((o) => String(o.orderId) === String(order.orderId)) ? all : [...all, order];

@@ -17,4 +17,5 @@
 @import "./components/price-chart/alerts/alerts.css";
 @import "./components/order-ticket/OrderTicket.css";
 @import "./components/order-ticket/OrderBook.css";
+@import "./components/order-edit/OrderEditModal.css";
 @import "./components/status-bar/StatusBar.css";

@@ -4,11 +4,12 @@
 //         "unknown"  — não dá para saber se a operação foi feita (5xx, timeout, rede, resposta estranha):
 //                      conferir antes de tentar de novo.
 export class TradingError extends Error {
-	constructor(message, { status = 400, kind = "local", code = null, clientOrderId = null } = {}) {
+	constructor(message, { status = 400, kind = "local", code = null, clientOrderId = null, data = null } = {}) {
 		super(message);
 		this.status = status;
 		this.kind = kind;
 		this.binanceCode = code;
 		this.clientOrderId = clientOrderId;
+		this.data = data; // cancelReplace que falhou: { cancelResult, newOrderResult, cancelResponse, newOrderResponse }
 	}
 }

@@ -65,6 +65,7 @@ const ALLOWED_CALLS = new Set([
 	"GET /sapi/v1/account/apiRestrictions", // permissões da chave (só na conta real; a testnet não tem /sapi)
 	"POST /api/v3/order/test",
 	"POST /api/v3/order",
+	"POST /api/v3/order/cancelReplace", // altera uma ordem: cancela e cria outra numa chamada só
 	"POST /api/v3/orderList/opo", // compra + TP ou SL (a venda usa só o que a compra recebeu)
 	"POST /api/v3/orderList/opoco", // compra + TP e SL (um cancela o outro)
 	"DELETE /api/v3/order",
@@ -186,6 +187,8 @@ const BINANCE_ERRORS = {
 	"-2010": "A Binance rejeitou a ordem.",
 	"-2011": "Ordem não encontrada para cancelar (talvez já tenha sido executada ou cancelada).",
 	"-2013": "Ordem não encontrada.",
+	"-2021": "A ordem original foi cancelada, mas a nova não foi criada.",
+	"-2022": "A ordem não foi alterada.",
 	"-2014": "Formato da API Key inválido.",
 	"-2015": "A Binance recusou a chave: confira a API Key, a permissão de trading e, se houver, a restrição de IP.",
 };

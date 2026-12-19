@@ -19,7 +19,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceC
 | Médio após compras/vendas abertas | camada ([simulador-e-projecoes](simulador-e-projecoes.md)) | roxo / branco, tracejado largo |
 | Preço médio fixo e médio mensal fixo | camada DCA ([comparacao-dca](comparacao-dca.md)) | rosa / amarelo |
 | Faixa ±1σ | camada estatística ([faixa-estatistica](faixa-estatistica.md)) | cinza pontilhado |
-| Ordens abertas | `/orders/:asset` → `chartData.loadOpenOrders` | verde/vermelho pontilhado. Etiqueta `C 0,5 · 49,30 USDT` |
+| Ordens abertas | `/orders/:asset` → `chartData.loadOpenOrders` | verde/vermelho pontilhado. Etiqueta `C 0,5 · 49,30 USDT`. No modo Negociável, vendo a Trade, dá para [alterar a ordem pela linha](../negociacao.md#alterar-a-ordem-pela-linha-do-gráfico-order-edit-componentsorder-edit); selecionada, fica contínua e mais forte |
 | Prévia da ordem da boleta | campos da boleta ([negociacao](../negociacao.md)) → `setOrderPreview` | tracejado largo (`drawOrderPreview`): compra e TP verdes, venda e SL vermelhos, disparo amarelo. Etiquetas `Prévia: compra 0,5 BTC`, `Prévia: TP`… |
 | Compras/Vendas realizadas (suas ordens executadas) | `/executed-orders` → `chartData.loadMyOrders` + `ordersOnChart` | bolinhas verdes/vermelhas **no preço exato**. O tamanho é proporcional ao valor da ordem |
 | Resumo fora da tela | `offscreenSummary` → `{ top, bottom }` (texto de cada borda da tela) | "↑ 3 vendas acima" / "↓ 1 compra abaixo". Com o eixo invertido, os lados trocam: "↑ 1 compra abaixo" em cima e "↓ 3 vendas acima" embaixo (seta = direção na tela, palavra = preço) |

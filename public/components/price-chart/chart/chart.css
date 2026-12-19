@@ -829,6 +829,12 @@
   cursor: crosshair !important;
 }
 
+/* em cima de uma linha de ordem aberta, no modo Negociável (a da linha de alerta, abaixo, ganha desta) */
+.price-chart-lwc.is-order-hover.is-order-hover,
+.price-chart-lwc.is-order-hover.is-order-hover * {
+  cursor: pointer !important;
+}
+
 /* em cima de uma linha de alerta: arrastar muda o preço do alerta (classes repetidas = ganha dos cursores dos desenhos) */
 .price-chart-lwc.is-alert-hover.is-alert-hover,
 .price-chart-lwc.is-alert-hover.is-alert-hover * {

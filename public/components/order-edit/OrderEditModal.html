@@ -1,0 +1,34 @@
+<!-- Alterar uma ordem aberta pela linha dela no gráfico (só no modo Negociável). Preenchida por OrderEditModal.js;
+     ver docs/funcionalidades/negociacao.md -->
+<dialog class="order-edit" id="order-edit" aria-labelledby="oe-title">
+  <form id="oe-form" autocomplete="off" novalidate>
+    <h3 id="oe-title"></h3>
+    <p class="oe-info" id="oe-info"></p>
+    <div class="oe-fields" id="oe-fields">
+      <div class="oe-row">
+        <div class="ot-field">
+          <label><span>Preço</span><input type="text" inputmode="decimal" id="oe-price" /><span class="ot-unit">USDT</span></label>
+        </div>
+        <p class="oe-original">Original: <b id="oe-price-original"></b></p>
+      </div>
+      <div class="oe-row">
+        <div class="ot-field">
+          <label><span>Quantidade</span><input type="text" inputmode="decimal" id="oe-qty" /><span class="ot-unit" id="oe-qty-unit"></span></label>
+        </div>
+        <p class="oe-original">Original: <b id="oe-qty-original"></b></p>
+      </div>
+      <div class="oe-row">
+        <div class="ot-field">
+          <label><span>Total</span><input type="text" inputmode="decimal" id="oe-total" /><span class="ot-unit">USDT</span></label>
+        </div>
+        <p class="oe-original">Original: <b id="oe-total-original"></b></p>
+      </div>
+    </div>
+    <p class="oe-info" id="oe-note">A ordem original é cancelada e outra é criada no lugar dela.</p>
+    <ul class="ot-messages" id="oe-messages" aria-live="polite"></ul>
+    <div class="oe-actions">
+      <button type="button" class="ghost" id="oe-cancel">Voltar</button>
+      <button type="button" class="primary" id="oe-confirm">Confirmar alteração</button>
+    </div>
+  </form>
+</dialog>

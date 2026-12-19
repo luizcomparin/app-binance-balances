@@ -2,7 +2,7 @@
 import { fetchKlines, fetchExecutedOrders, fetchOpenOrdersForAsset, fetchPositionHistory } from "../../api/binance.js";
 import { state } from "../../core/state.js";
 import { executedTotalOnChart } from "./chartQuote.js";
-import { placedOpenOrder, splitOpenOrders, withOpenOrder } from "./openOrdersOnChart.js";
+import { placedOpenOrder, splitOpenOrders, withOpenOrder, withoutOpenOrder } from "./openOrdersOnChart.js";
 import { createClientCache } from "../../core/clientCache.js";
 
 const CLIENT_CACHE_MS = 60 * 1000;
@@ -66,6 +66,21 @@ export function addPlacedOrder(asset, current, placed) {
   if (!order || !current?.all) return null; // lista ainda carregando ou com erro: a releitura traz a ordem
   const all = withOpenOrder(current.all, order);
   if (all === current.all) return null;
+  return storeOpenOrders(asset, current, all);
+}
+
+/**
+ * Ordem alterada pelo gráfico: a `oldId` sai e a nova (resposta da Binance; null = nenhuma entrou) entra, se ficou aberta.
+ * Devolve as ordens abertas novas, ou null se a lista não está carregada.
+ */
+export function replaceOpenOrder(asset, current, oldId, placed) {
+  if (!current?.all) return null;
+  const order = placed && placedOpenOrder(placed, asset);
+  const rest = withoutOpenOrder(current.all, oldId);
+  return storeOpenOrders(asset, current, order ? withOpenOrder(rest, order) : rest);
+}
+
+function storeOpenOrders(asset, current, all) {
   const data = splitOpenOrders(asset, all, state.usdtBrlPrice);
   // dados desatualizados (última busca falhou) continuam com o aviso, e fora do cache
   if (current.stale) return { ...current, ...data };

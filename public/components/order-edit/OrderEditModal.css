@@ -1,0 +1,84 @@
+/* Janela de alteração de uma ordem aberta; os campos e as mensagens usam .ot-field e .ot-messages do OrderTicket.css */
+.order-edit {
+  width: 420px;
+  max-width: calc(100vw - 16px);
+  margin: auto;
+  padding: 18px;
+  background: var(--card);
+  border: 1px solid rgba(240, 185, 11, 0.45);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  color: var(--text);
+  color-scheme: dark;
+}
+
+.order-edit::backdrop {
+  background: rgba(4, 7, 18, 0.6);
+}
+
+.order-edit h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.order-edit h3.is-buy {
+  color: #52ffa8;
+}
+
+.order-edit h3.is-sell {
+  color: #ff7272;
+}
+
+.oe-info {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.oe-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.order-edit .ot-field {
+  height: 36px;
+}
+
+.oe-original {
+  margin: 3px 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* campo diferente do original */
+.oe-row.is-changed .ot-field {
+  border-color: #f0b90b;
+}
+
+.oe-row.is-changed .oe-original b {
+  color: var(--text);
+}
+
+.order-edit .ot-messages {
+  margin-top: 10px;
+}
+
+.oe-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.oe-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.order-edit [hidden] {
+  display: none;
+}

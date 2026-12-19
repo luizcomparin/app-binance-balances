@@ -8,13 +8,13 @@ import { parsePosition, POSITION_STORAGE_KEY, positionPrices, positionWindow, sa
 import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
-import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, CHART_ASSET_CHANGED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, REPLAY_CHANGED, TAB_CHANGED, ALERTS_UPDATED } from "../../core/events.js";
+import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, CHART_ASSET_CHANGED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, REPLAY_CHANGED, TAB_CHANGED, TRADING_MODE_CHANGED, ALERTS_UPDATED } from "../../core/events.js";
 import { isLiveEnabled, setLiveChart } from "../../core/live.js";
 import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
 import { addLiveLiquidations, liveOnlyLiquidations, rememberLiquidations, withLiveOi } from "./liveFutures.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
-import { addPlacedOrder, getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, loadPositionHistory, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
+import { addPlacedOrder, replaceOpenOrder, getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, loadPositionHistory, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
 import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimBlocked, setSimContext, updateSimAvailability } from "./buySimulator.js";
 import { keepPopInWindow } from "./popPlacement.js";
@@ -60,6 +60,8 @@ import { initReplayBar } from "./replayBar.js";
 import { initAlertsMenu } from "./alerts/alertsMenu.js";
 import { chartAlertLines } from "./alerts/alertForm.js";
 import { VIEW_ACCOUNT_LABELS, viewAccount } from "../../core/viewAccount.js";
+import { isTradingEnabled, tradingStatus } from "../../core/trading.js";
+import { openOrderEdit } from "../order-edit/OrderEditModal.js";
 import { durationText, FLAT_MAX_BARS, futureTimes, projectMovingAverages } from "./maProjection.js";
 import { FNG_CACHE_MS, loadFearGreed as loadFearGreedData } from "./fearGreedData.js";
 import { fetchFuturesData, fetchLiquidationMap, fetchLiquidations, fetchMiningCost } from "../../api/binance.js";
@@ -1566,12 +1568,16 @@ export function initPriceChartPanel() {
         // linhas dos alertas de preço: arrastar muda o preço, clicar abre a edição
         onAlertMove: (id, price) => alertsMenu?.move(id, price),
         onAlertOpen: (id) => alertsMenu?.openEdit(id),
+        // linha de ordem aberta (modo Negociável): soltar em outro preço ou clique duplo abre a janela de alteração
+        onOrderEdit: editOrder,
       }
     );
   }
 
   initReplay();
   initAlerts();
+  on(TRADING_MODE_CHANGED, syncOrdersEditable);
+  on(REPLAY_CHANGED, syncOrdersEditable);
 
   // painéis de volume, CVD/Delta, RSI e MACD (configurações pela engrenagem no título de cada um)
   for (const [id, flag, storage] of [
@@ -2658,6 +2664,32 @@ export function showPlacedOrder(order) {
     // a ordem JÁ foi criada: falha ao desenhar não pode virar erro de envio na boleta (a releitura da conta redesenha)
     console.error("[gráfico] falha ao mostrar a ordem recém-criada:", err);
   }
+}
+
+// As linhas são das ordens da conta EXIBIDA: só são manipuláveis quando ela é a conta negociada (Trade, na conta real)
+function syncOrdersEditable() {
+  chart?.setOrdersEditable(isTradingEnabled() && tradingStatus().env === "real" && viewAccount() === "trade" && !view.replay);
+}
+
+function editOrder(orderId, price) {
+  const asset = view.asset;
+  const order = view.openOrders?.all?.find((o) => String(o.orderId) === orderId);
+  if (!order) return chart.releaseOrderLine();
+  openOrderEdit({
+    order,
+    price,
+    onReplaced(oldId, placed) {
+      if (view.asset !== asset) return;
+      try {
+        const openOrders = replaceOpenOrder(asset, view.openOrders, oldId, placed);
+        if (openOrders) showOpenOrders(openOrders);
+      } catch (err) {
+        // a alteração JÁ foi feita: falha ao desenhar não vira erro de envio (a releitura da conta redesenha)
+        console.error("[gráfico] falha ao mostrar a ordem alterada:", err);
+      }
+    },
+    onClose: () => chart.releaseOrderLine(),
+  });
 }
 
 // tabela de ordens abertas abaixo do gráfico (undefined = carregando)

@@ -14,6 +14,7 @@
 //     Spot; saque, transferências, margem, futuros etc. = recusa) e que a conta NÃO é a principal (uid diferente).
 import { TradingError } from "./errors.js";
 import {
+	binanceErrorMessage,
 	bracketLegs,
 	bracketSupport,
 	buildBracketRequest,
@@ -24,6 +25,7 @@ import {
 	normalizeOrderInput,
 } from "./guards.js";
 import { parseFilters, validateOrder } from "../../public/components/order-ticket/orderFilters.js";
+import { editBlocked, freedByCancel, isUnchanged, stopReached } from "../../public/components/order-edit/orderEdit.js";
 
 const QUOTE = "USDT";
 const ORDER_ID = /^\d{1,20}$/;
@@ -252,7 +254,8 @@ export function createTradingService({
 
 	// ---- validação no server (a mesma da boleta, com dados buscados aqui) ----
 
-	async function validateOnServer(params, bracket = null) {
+	// replaces = ordem que esta vai substituir: o saldo preso nela conta como livre
+	async function validateOnServer(params, bracket = null, replaces = null) {
 		assetOfSymbol(params.symbol);
 		const sym = await symbolInfo(params.symbol);
 		if (sym.status !== "TRADING") throw new TradingError(`O par ${params.symbol} não está negociando agora (status ${sym.status}).`, { status: 409 });
@@ -284,15 +287,18 @@ export function createTradingService({
 			quoteQty: params.quoteOrderQty ?? null,
 			bracket,
 		};
+		const freed = replaces ? freedByCancel(replaces) : { base: 0, quote: 0 };
 		const r = validateOrder(input, parseFilters(sym.filters), {
 			refPrice: market.price,
 			bestBid: market.bestBid,
 			bestAsk: market.bestAsk,
-			baseFree: account.balanceOf(sym.baseAsset).free,
-			quoteFree: account.balanceOf(sym.quoteAsset).free,
+			baseFree: account.balanceOf(sym.baseAsset).free + freed.base,
+			quoteFree: account.balanceOf(sym.quoteAsset).free + freed.quote,
 			maxNotional: maxOrderUsdt,
 		});
-		if (r.errors.length) throw new TradingError(r.errors.join(" "));
+		const stopError = replaces && stopReached(params, market.price);
+		const errors = stopError ? [...r.errors, stopError] : r.errors;
+		if (errors.length) throw new TradingError(errors.join(" "));
 		// o arredondamento ao passo do par tem de ser neutro: se mudou algo, o valor estava fora do passo
 		for (const field of ["price", "stopPrice", "quantity", "quoteOrderQty"]) {
 			if (params[field] != null && Number(r.order?.[field]) !== Number(params[field])) {
@@ -364,10 +370,10 @@ export function createTradingService({
 		unresolved = { symbol: params.symbol, clientOrderId: params.newClientOrderId, params, bracket, at: now(), reason, needsAck };
 	}
 
-	// Procura a ordem pelo clientOrderId: { found: ordem } | { missing: true } (-2013) | { failed: erro }
-	async function lookup(symbol, clientOrderId) {
+	// Procura a ordem pelo clientOrderId (ou pelo orderId, se informado): { found: ordem } | { missing: true } (-2013) | { failed: erro }
+	async function lookup(symbol, clientOrderId, orderId = null) {
 		try {
-			return { found: await request("GET", "/api/v3/order", { symbol, origClientOrderId: clientOrderId }) };
+			return { found: await request("GET", "/api/v3/order", orderId ? { symbol, orderId } : { symbol, origClientOrderId: clientOrderId }) };
 		} catch (err) {
 			return err.binanceCode === "-2013" ? { missing: true } : { failed: err };
 		}
@@ -420,17 +426,31 @@ export function createTradingService({
 		return status();
 	}
 
+	async function requireResolved() {
+		if (await resolveUnresolved()) return;
+		throw new TradingError(
+			unresolved.needsAck
+				? `Há uma ordem travada (${unresolved.clientOrderId}: ${unresolved.reason}). Confira-a e clique em "Já conferi" no aviso da boleta antes de enviar outra.`
+				: `Há uma ordem com resultado desconhecido (${unresolved.clientOrderId}). Confira as ordens abertas (↻ na lista) antes de enviar outra.`,
+			{ status: 409, clientOrderId: unresolved.clientOrderId }
+		);
+	}
+
+	// Resultado desconhecido: consulta o que foi enviado (nunca reenvia). { order, legs } ou null se não apareceu
+	async function reconcile(params, bracket) {
+		for (let i = 0; i < reconcileTries; i++) {
+			await sleep(reconcileWaitMs);
+			const r = await lookupSubmission(params, bracket);
+			if (r.found) return r.found;
+			if (r.failed) return null;
+		}
+		return null;
+	}
+
 	async function placeOrder(body) {
 		requireEnabled();
 		return exclusive(async () => {
-			if (!(await resolveUnresolved())) {
-				throw new TradingError(
-					unresolved.needsAck
-						? `Há uma ordem travada (${unresolved.clientOrderId}: ${unresolved.reason}). Confira-a e clique em "Já conferi" no aviso da boleta antes de enviar outra.`
-						: `Há uma ordem com resultado desconhecido (${unresolved.clientOrderId}). Confira as ordens abertas (↻ na lista) antes de enviar outra.`,
-					{ status: 409, clientOrderId: unresolved.clientOrderId }
-				);
-			}
+			await requireResolved();
 			if (body?.clientOrderId == null) throw new TradingError("Falta o identificador da ordem (clientOrderId).");
 			const { params, bracket = null, error } = normalizeOrderInput(body);
 			if (error) throw new TradingError(error);
@@ -448,12 +468,7 @@ export function createTradingService({
 			} catch (err) {
 				if (err.kind !== "unknown") throw err;
 				// resultado desconhecido: consulta (nunca reenvia)
-				for (let i = 0; i < reconcileTries && !result; i++) {
-					await sleep(reconcileWaitMs);
-					const r = await lookupSubmission(params, bracket);
-					if (r.found) result = r.found;
-					else if (r.failed) break;
-				}
+				result = await reconcile(params, bracket);
 				if (!result) {
 					lock(params, bracket, "sem confirmação da Binance", { needsAck: false });
 					throw new TradingError(
@@ -480,6 +495,107 @@ export function createTradingService({
 			});
 			return { ...placed, legs, legsWarning: await checkProtection(order, params, bracket) };
 		});
+	}
+
+	/**
+	 * Altera preço e/ou quantidade de uma ordem aberta (linha do gráfico): a Binance cancela a original e cria a nova numa
+	 * chamada só (cancelReplace). body = { symbol, orderId, original: { price, quantity } (o que a pessoa viu na tela),
+	 * price, quantity, clientOrderId (da ordem nova) }. O resto (lado, tipo, disparo) vem da ordem lida agora na Binance.
+	 * STOP_ON_FAILURE: sem cancelar, não cria. ONLY_NEW: se ela começou a executar, não cancela (senão compraria a mais).
+	 */
+	async function replaceOrder(body) {
+		requireEnabled();
+		const symbol = String(body?.symbol ?? "").toUpperCase();
+		assetOfSymbol(symbol);
+		const orderId = String(body?.orderId ?? "");
+		if (!ORDER_ID.test(orderId)) throw new TradingError("Identificador da ordem inválido.");
+		if (body?.clientOrderId == null) throw new TradingError("Falta o identificador da ordem nova (clientOrderId).");
+		if (!positive(body?.original?.price) || !positive(body?.original?.quantity)) throw new TradingError("Faltam o preço e a quantidade originais da ordem.");
+		return exclusive(async () => {
+			await requireResolved();
+			const current = await request("GET", "/api/v3/order", { symbol, orderId });
+			if (current?.symbol !== symbol || String(current?.orderId) !== orderId || (current.side !== "BUY" && current.side !== "SELL")) {
+				throw new TradingError("A Binance devolveu outra ordem na consulta: nada foi alterado.", { status: 502 });
+			}
+			const blocked = editBlocked(current);
+			if (blocked) throw new TradingError(`${blocked} Nada foi alterado.`, { status: 409 });
+			if (!isUnchanged(current, body.original)) {
+				throw new TradingError("A ordem mudou desde que a tela foi carregada: nada foi alterado. Abra-a de novo e confira.", { status: 409 });
+			}
+			const { params, error } = normalizeOrderInput({
+				symbol,
+				side: current.side,
+				type: current.type,
+				price: body.price,
+				quantity: body.quantity,
+				stopPrice: current.type === "STOP_LOSS_LIMIT" ? current.stopPrice : null,
+				clientOrderId: body.clientOrderId,
+			});
+			if (error) throw new TradingError(error);
+			if (isUnchanged(current, params)) throw new TradingError("O preço e a quantidade são os mesmos da ordem original: nada a alterar.");
+			await validateOnServer(params, null, current);
+
+			const id = params.newClientOrderId;
+			const unknownResult = (message) => new TradingError(message, { status: 502, kind: "unknown", clientOrderId: id });
+			let order;
+			let cancelProblem = false;
+			let reconciled = false;
+			try {
+				requireEnabled(); // o modo pode ter sido desligado durante a validação: aí nada sai
+				const res = await request("POST", "/api/v3/order/cancelReplace", {
+					...params,
+					cancelReplaceMode: "STOP_ON_FAILURE",
+					cancelOrderId: orderId,
+					cancelRestrictions: "ONLY_NEW",
+				});
+				order = res?.newOrderResponse;
+				const c = res?.cancelResponse;
+				cancelProblem = res?.cancelResult !== "SUCCESS" || c?.symbol !== symbol || String(c?.orderId) !== orderId || c?.status !== "CANCELED";
+			} catch (err) {
+				const outcome = replaceOutcome(err);
+				if (outcome) throw outcome;
+				if (err.kind !== "unknown" && !err.data) throw err; // recusada por inteiro: a original continua como estava
+				order = (await reconcile(params, null))?.order;
+				if (!order) {
+					lock(params, null, "alteração sem confirmação da Binance", { needsAck: false });
+					const old = await lookup(symbol, null, orderId);
+					const state = old.found?.status === "NEW" ? " A ordem original ainda aparece aberta." : old.found?.status === "CANCELED" ? " A ordem original aparece CANCELADA." : "";
+					throw unknownResult(
+						`A Binance não confirmou a alteração e a ordem nova não apareceu na consulta.${state} Confira as ordens abertas (↻ na lista): novas ordens ficam travadas até isso ser esclarecido.`
+					);
+				}
+				reconciled = true; // a nova existe: com STOP_ON_FAILURE, a original foi cancelada antes
+			}
+			const problems = orderMismatches(order, params);
+			if (cancelProblem) problems.push("cancelamento da original");
+			if (problems.length) {
+				lock(params, null, `resposta da alteração não confere (${problems.join(", ")})`, { needsAck: true });
+				throw unknownResult(
+					`A resposta da Binance não confere com a alteração pedida (${problems.join(", ")}). Novas ordens ficam travadas até você conferir as ordens e clicar em "Já conferi" no aviso da boleta.`
+				);
+			}
+			return { ok: true, env: getContext().env, order, replacedOrderId: orderId, reconciled, orderCounts: lastOrderCounts() };
+		});
+	}
+
+	// Erro do cancelReplace com o resultado das duas metades → o erro para a pessoa, ou null se não dá para concluir
+	function replaceOutcome({ data, binanceCode }) {
+		if (!data) return null;
+		const reasonOf = (r) => binanceErrorMessage(JSON.stringify(r ?? {}));
+		const isSure = (r) => r?.code != null && !["-1006", "-1007"].includes(String(r.code)); // timeout interno não é certeza
+		if (data.cancelResult === "FAILURE" && data.newOrderResult === "NOT_ATTEMPTED" && isSure(data.cancelResponse)) {
+			return new TradingError(
+				`A ordem não foi alterada: a Binance não a cancelou (ela pode ter começado a executar ou já ter sido cancelada), e nenhuma ordem nova foi criada. ${reasonOf(data.cancelResponse).message}`,
+				{ status: 409, kind: "rejected", code: binanceCode }
+			);
+		}
+		if (data.cancelResult === "SUCCESS" && data.newOrderResult === "FAILURE" && isSure(data.newOrderResponse)) {
+			return new TradingError(
+				`ATENÇÃO: a ordem original foi CANCELADA, mas a nova NÃO foi criada. Se ainda quiser a ordem, crie-a pela boleta. Motivo: ${reasonOf(data.newOrderResponse).message}`,
+				{ status: 409, kind: "rejected", code: binanceCode }
+			);
+		}
+		return null;
 	}
 
 	// Compra que já executou inteira: o TP/SL entra logo depois e a Binance ainda pode recusá-lo (ex.: o preço já passou
@@ -654,5 +770,5 @@ export function createTradingService({
 		});
 	}
 
-	return { status, setMode, requireEnabled, ticket, testOrder, placeOrder, openOrders, cancelOrder, cancelAll, acknowledgeUnresolved };
+	return { status, setMode, requireEnabled, ticket, testOrder, placeOrder, replaceOrder, openOrders, cancelOrder, cancelAll, acknowledgeUnresolved };
 }

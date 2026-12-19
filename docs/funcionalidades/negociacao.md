@@ -1,15 +1,15 @@
 ---
 titulo: Negociação Spot (modo Negociável, boleta, ordens e cancelamento)
 resumo: Criar e cancelar ordens Spot pelo app, desligado por padrão (o app sobe em "Negociação off"). Chave de negociação separada, por enquanto só na testnet, atrás de uma lista fechada de chamadas, de proteções nas rotas locais e de uma revalidação no server; se algo sair do padrão, erro em vez de seguir.
-arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, server/lib/nudge.js, public/core/trading.js, public/core/liveTrading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/orderFees.js, public/components/order-ticket/ticketText.js]
-rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order, DELETE /trading/order, GET /trading/open-orders/:asset, DELETE /trading/open-orders/:asset, GET /trading/events, POST /trading/unresolved/ack]
+arquivos: [server/trading/signing.js, server/trading/guards.js, server/trading/settings.js, server/trading/errors.js, server/trading/requester.js, server/trading/client.js, server/trading/service.js, server/trading/middleware.js, server/trading/state.js, server/trading/userEvents.js, server/trading/userStream.js, server/trading/eventHub.js, server/services/trading.js, server/lib/nudge.js, public/core/trading.js, public/core/liveTrading.js, public/components/order-ticket/OrderTicket.html, public/components/order-ticket/OrderTicket.css, public/components/order-ticket/OrderTicket.js, public/components/order-ticket/orderFilters.js, public/components/order-ticket/orderFees.js, public/components/order-ticket/ticketText.js, public/components/order-edit/OrderEditModal.html, public/components/order-edit/OrderEditModal.css, public/components/order-edit/OrderEditModal.js, public/components/order-edit/orderEdit.js, public/components/price-chart/chart/orderLines.js]
+rotas: [GET /trading/status, POST /trading/mode, GET /trading/ticket/:asset, POST /trading/order/test, POST /trading/order, POST /trading/order/replace, DELETE /trading/order, GET /trading/open-orders/:asset, DELETE /trading/open-orders/:asset, GET /trading/events, POST /trading/unresolved/ack]
 eventos: [TRADING_MODE_CHANGED, TRADING_STREAM_CHANGED, TRADING_ACCOUNT_EVENT, CHART_ASSET_CHANGED]
 storage: []
 ---
 
 # Negociação Spot
 
-> Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 a N6 (testnet e conta real, na subconta de Trade). Da N7, feitos TP/SL na compra e taxa estimada; faltam OCO avulso e ordem pelo gráfico.
+> Plano, fases e progresso: [backlog/negociacao-spot.md](../backlog/negociacao-spot.md). Concluídas: N0 a N6 (testnet e conta real, na subconta de Trade). Da N7, feitos TP/SL na compra e taxa estimada; alterar a ordem pela linha do gráfico; falta o OCO avulso.
 
 ## O que faz
 
@@ -150,6 +150,24 @@ storage: []
   - **Resposta que não confere** com o que foi enviado, ou ordem encontrada diferente da enviada: **só sai com "Já conferi"**, para a ordem do aviso.
 - As mensagens usam `textContent`, porque o texto pode vir da Binance.
 
+### Alterar a ordem pela linha do gráfico (`#order-edit`, `components/order-edit/`)
+
+- Com o modo ligado, as linhas das ordens abertas do [gráfico](grafico-de-preco/sobreposicoes-e-legenda.md) ficam manipuláveis (`chart/orderLines.js`), com cursor de clique:
+  - **um clique** seleciona a linha (contínua e mais forte); clicar fora ou Esc desfaz;
+  - **com a linha selecionada, apertar e arrastar** muda o preço; o total da etiqueta acompanha. Soltar abre a janela com o preço novo. Arrastar uma linha não selecionada move o gráfico, como sempre;
+  - **dois cliques** abrem a janela com os valores da ordem.
+- **Só quando a conta exibida é a negociada** (`syncOrdersEditable`: conta real, vendo a Trade, fora do replay). As linhas são das ordens da conta exibida: na testnet e vendo a Acumulação, elas são da conta principal, que é só leitura.
+- **A janela** tem preço, quantidade e total, cada um com o **original** ao lado. Mudar um atualiza os outros (`linkEdit`): o preço recalcula o total, ou a quantidade, se o último editado foi o total. Campo diferente do original ganha borda amarela.
+  - Valida como a boleta (`validateOrder`), contando como livre o saldo preso na ordem original (`freedByCancel`).
+  - Abre com o foco em "Voltar". Enter não envia, e cliques em "Confirmar alteração" nos primeiros 0,5 s são ignorados.
+  - Fechar sem confirmar devolve a linha ao preço da ordem. Trocar de moeda ou desligar o modo fecha a janela.
+- **Confirmar** chama `POST /trading/order/replace`, que usa o `cancelReplace` da Binance: cancela a original e cria a nova numa chamada só. A ordem nova tem outro ID e vai para o fim da fila do livro.
+  - Deu certo: a janela fecha e a linha nova aparece na hora (`replaceOpenOrder`). Se a ordem executou na hora, o resultado fica na janela.
+  - **Original cancelada e nova recusada** (`-2021`): aviso com o motivo, e a linha sai. O app não tenta de novo.
+  - Resultado desconhecido: mostra o identificador da ordem nova e trava novas ordens, como no envio.
+- **Não dá para alterar** (`editBlocked`; a linha não arrasta, e os dois cliques explicam o motivo): parte de um conjunto (TP/SL, OCO), já executada em parte, stop-limite já disparado, tipos que a boleta não cria, iceberg, trailing e validade diferente de GTC.
+- No **stop-limite** muda só o preço limite; o disparo aparece na janela e continua o mesmo.
+
 ### Tempo real da conta de negociação (N5)
 
 - Com o modo ligado, o server se inscreve no ***user data stream*** da conta de negociação pela **WebSocket API** (`userDataStream.subscribe.signature`). O *listenKey* foi retirado pela Binance.
@@ -257,6 +275,10 @@ Os módulos com regras recebem as dependências (fetch, contexto, estado) e são
   - A conclusão de uma consulta só vale para a trava que ela consultou: se a trava mudou durante a consulta ("Já conferi", ou outra ordem travou), o resultado é descartado.
   - Trava **sem confirmação** (`needsAck: false`): sai quando uma consulta posterior encontra a ordem **igual à enviada** (`orderMismatches`), ou confirma (`-2013`) que ela não existe depois de 10 s. Se a ordem encontrada for diferente, a trava passa a exigir confirmação. A consulta é feita ao listar as ordens abertas e antes de cada nova ordem.
   - Trava de **resposta que não confere** (`needsAck: true`): nunca sai sozinha. Só sai com `acknowledgeUnresolved` (`POST /trading/unresolved/ack` com o `clientOrderId` da ordem travada; outro id = 409).
+  - **Alterar** (`replaceOrder`): relê a ordem na Binance e recusa (409) se ela não pode ser alterada ou se preço e quantidade não são os que a pessoa viu. Lado, tipo e disparo vêm dessa leitura, nunca da página.
+    - `STOP_ON_FAILURE`: sem cancelar, não cria. `ONLY_NEW`: se a ordem começou a executar, a Binance não cancela, e a nova não compra a mais.
+    - Stop cujo disparo o preço já atingiu é recusado antes (`stopReached`): a Binance só recusaria depois de cancelar a original.
+    - A falha traz o resultado de cada metade (`TradingError.data`, lido em `requester.js`), e `replaceOutcome` diz se a original continua aberta. Sem certeza, consulta a ordem nova e trava.
   - **Cancelamento** confere par, `orderId` e status `CANCELED`. Para uma perna de lista (OCO etc.), a Binance cancela a lista inteira e responde no formato de lista: vale se a lista acabou (`ALL_DONE`) e a ordem pedida está entre as canceladas. A ordem devolvida usa o `origClientOrderId`, porque o `clientOrderId` da resposta é o do pedido de cancelamento.
   - **Cancelar todas** confere cada item (`CANCELED`, ou `ALL_DONE` em listas). Sem ordens (`-2011`) = erro claro. Resultado desconhecido → consulta as abertas: nenhuma = ok, alguma = erro.
   - Dados estranhos da Binance (preço inválido, saldos ilegíveis, `exchangeInfo` de outro par, ordens de outro par na lista) = erro.
@@ -300,6 +322,8 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   | `test/server/tradingGuards.test.js` | Ambiente, limite por ordem, lista fechada, Host/Origin, token, classificação de falhas, erros em PT-BR, formato da ordem |
   | `test/server/tradingRequester.test.js` | Cliente contra uma Binance falsa: nada fora da lista sai; nenhuma escrita é repetida em 5xx, timeout, rede ou resposta ilegível; `-1021` repete uma vez; 429 e peso recusam sem tocar a rede |
   | `test/server/tradingService.test.js` | Serviço contra uma Binance falsa, conferindo **o que sairia**: nada com o modo desligado; uma escrita por pedido; recusas **antes** de escrever (saldo, limite por ordem, passo, mínimo, par, status, `canTrade`, dados estranhos, só-maker); resposta que não confere trava; reconciliação e trava após resultado desconhecido; duas ordens simultâneas; cancelamentos conferidos |
+  | `test/server/tradingReplace.test.js` | Alterar ordem: o que sai no `cancelReplace`, saldo liberado, recusas antes de escrever, falha parcial, resultado desconhecido e resposta que não confere |
+  | `test/public/orderEdit.test.js` | O que pode ser alterado, ligação entre os campos e a interação com a linha (clique, arraste, clique duplo, Esc) |
   | `test/server/tradingMiddleware.test.js` | Proteções das rotas e `handleTrading` |
   | `test/public/orderFilters.test.js` | Passos, filtros, saldo, livro, limite por ordem, TP/SL e avisos da boleta |
   | `test/public/orderFees.test.js` | Taxa estimada: maker/taker, comprador/vendedor, desconto do BNB, taxa ilegível |
@@ -325,4 +349,9 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   8. Troque a moeda no gráfico (a boleta e a lista acompanham), role a página (a boleta continua no fundo) e desligue (ela some).
      - Na conta real, com a conta de Trade exibida: ao confirmar uma ordem limite, a linha dela substitui a prévia na hora; ao cancelar, a linha some em até ~3 s.
   9. Tempo real da conta: nenhum aviso de tempo real aparece ao lado do título das ordens abertas. Crie ou cancele uma ordem pelo site da testnet (ou por outra aba): a lista, os saldos e a atividade mudam sozinhos, sem ↻.
+- **Alterar pela linha** (conta real, vendo a Trade, com uma ordem limite longe do preço): o cursor vira mão em cima da linha.
+  1. Dois cliques: a janela abre. Mude cada campo e veja os outros acompanharem; "Voltar" não altera nada.
+  2. Clique na linha, depois aperte e arraste: ela acompanha o mouse, e soltar abre a janela com o preço novo e o original. "Voltar" devolve a linha.
+  3. Confirme: a linha fica no preço novo, e a lista da boleta mostra a ordem com outro ID.
+  4. Numa compra com TP/SL, a linha não arrasta e os dois cliques mostram o motivo. Vendo a Acumulação ou com "Negociação off", a linha volta a ser só desenho.
 - Reinicie o server com a boleta aberta: a próxima ação dá 403, e a página volta a Negociação off.

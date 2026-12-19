@@ -41,19 +41,21 @@ export const AVG_HELP = {
   },
 };
 
-// Etiqueta da linha de ordem aberta: "V 0,00033 · 49,30 USDT" (total na moeda de cotação do par)
-function openOrderTitle(prefix, it) {
+// Etiqueta da linha de ordem aberta: "V 0,00033 · 49,30 USDT" (total na moeda de cotação do par).
+// movedPrice = preço em que a linha está sendo arrastada (o total acompanha)
+function openOrderTitle(prefix, it, movedPrice) {
   const quote = it.order.quoteAsset || "USDT";
-  const total = Number(it.order.totalQuote) || it.qty * (Number(it.order.price) || Number(it.order.stopPrice) || 0);
+  const total = movedPrice ? it.qty * movedPrice : Number(it.order.totalQuote) || it.qty * (Number(it.order.price) || Number(it.order.stopPrice) || 0);
   const totalText = ["USDT", "FDUSD", "USDC", "BRL"].includes(quote) ? total.toFixed(2).formatCurrency() : formatPrice(total);
   return `${prefix} ${formatQty(it.qty)} · ${totalText} ${quote}`;
 }
 
 /**
  * Recria as linhas de preço da série (remove as anteriores) e devolve as novas.
+ * active = linha de ordem selecionada ou arrastada ({ id, price | null }, ver orderLines.js): mais forte e no preço do arraste
  * opts = { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }   hidden = { avg, avgSell, breakeven, openBuys, openSells }
  */
-export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }, hidden) {
+export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }, hidden, active = null) {
   for (const line of previousLines) series.removePriceLine(line);
   const lines = [];
   const add = (o) => lines.push(series.createPriceLine({ axisLabelVisible: true, ...o }));
@@ -89,16 +91,19 @@ export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven,
   // comparação com compra mensal fixa: média de todas as compras e o médio se fossem parcelas mensais
   if (fixedAvg) add({ price: fixedAvg, color: COLORS.fixedAvg, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.fixedAvg.title });
   if (dcaAvg) add({ price: dcaAvg, color: COLORS.dca, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: "Médio mensal fixo" });
-  if (openOrders && !hidden.openBuys) {
-    for (const it of openOrders.buys) {
-      add({ price: it.priceUSDT, color: COLORS.openBuy, lineWidth: 1, lineStyle: LWC.LineStyle.Dotted, title: openOrderTitle("C", it) });
-    }
-  }
-  if (openOrders && !hidden.openSells) {
-    for (const it of openOrders.sells) {
-      add({ price: it.priceUSDT, color: COLORS.openSell, lineWidth: 1, lineStyle: LWC.LineStyle.Dotted, title: openOrderTitle("V", it) });
-    }
-  }
+  const addOrder = (it, prefix, color, strongColor) => {
+    const on = active?.id === String(it.order.orderId);
+    const movedPrice = on ? active.price : null;
+    add({
+      price: movedPrice ?? it.priceUSDT,
+      color: on ? strongColor : color,
+      lineWidth: on ? 2 : 1,
+      lineStyle: on ? LWC.LineStyle.Solid : LWC.LineStyle.Dotted,
+      title: openOrderTitle(prefix, it, movedPrice),
+    });
+  };
+  if (openOrders && !hidden.openBuys) for (const it of openOrders.buys) addOrder(it, "C", COLORS.openBuy, COLORS.up);
+  if (openOrders && !hidden.openSells) for (const it of openOrders.sells) addOrder(it, "V", COLORS.openSell, COLORS.down);
   return lines;
 }
 

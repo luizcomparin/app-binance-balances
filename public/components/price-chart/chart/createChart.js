@@ -23,6 +23,8 @@ import { createMeasureTool } from "./measureTool.js";
 import { createDrawings } from "./drawings.js";
 import { createPricePick } from "./pricePick.js";
 import { createAlertLines } from "./alertLines.js";
+import { createOrderLines } from "./orderLines.js";
+import { editBlocked } from "../../order-edit/orderEdit.js";
 import { createDrawingToolbar } from "./drawingToolbar.js";
 import { createDrawingSettings } from "../drawingSettings.js";
 import { defaultStyle } from "../drawingStyleLibrary.js";
@@ -38,7 +40,8 @@ const DEFAULT_MARGINS = { top: 0.2, bottom: 0.1 };
  * Cria o gráfico uma única vez; depois é só chamar update(opts) a cada mudança.
  * els = { container, wrap, legend }   handlers = { onNeedOlder, mountPaneSettings(key, el),
  *   onDrawingTool(tool | null) (ferramenta de desenho escolhida), getMyOrders() (ordens executadas da moeda para o
- *   preço médio das ordens: [{ time, side, qty, price }]) }
+ *   preço médio das ordens: [{ time, side, qty, price }]),
+ *   onOrderEdit(orderId, preço | null) (linha de ordem aberta solta em outro preço, ou clique duplo nela) }
  *
  * update(opts): opts = { asset, points, interval, mode, logScale (eixo de preço logarítmico), avg, orders: { buys, sells, totals },
  *                        openOrders: { buys, sells } | null, projectedAvg, fixedAvg, dcaAvg, window, prepended,
@@ -140,7 +143,7 @@ export function createPriceChart(els, handlers = {}) {
   const futures = createFuturesPanes(chart, wrap, { mountSettings: handlers.mountPaneSettings });
 
   // linhas dos alertas de preço, arrastáveis; criadas antes dos desenhos: em cima de uma delas, o arraste é dela
-  const alertLines = createAlertLines({
+  const lineDeps = {
     container,
     getSeries: () => s.series,
     inPane: (pt) => {
@@ -149,8 +152,27 @@ export function createPriceChart(els, handlers = {}) {
     },
     isBusy: () => pricePick.active() || drawings.hasTool() || measure.busy(),
     round: (price) => Number(price.toFixed(Math.max(0, s.precision))),
+  };
+  const alertLines = createAlertLines({
+    ...lineDeps,
     onMove: (id, price) => handlers.onAlertMove?.(id, price),
     onOpen: (id) => handlers.onAlertOpen?.(id),
+  });
+
+  // linhas das ordens abertas, manipuláveis no modo Negociável; depois dos alertas (que têm a vez) e antes dos desenhos
+  const orderLines = createOrderLines({
+    ...lineDeps,
+    getOrders: () => {
+      const oo = s.priceLines.length ? s.opts?.openOrders : null; // sem linhas na tela (trocando de moeda): nada a pegar
+      if (!oo) return [];
+      return [...(s.hidden.openBuys ? [] : oo.buys), ...(s.hidden.openSells ? [] : oo.sells)].map((it) => ({
+        id: String(it.order.orderId),
+        price: it.priceUSDT,
+        movable: !editBlocked(it.order),
+      }));
+    },
+    redraw: () => s.series && s.opts && s.priceLines.length && drawLines(),
+    onEdit: (id, price) => handlers.onOrderEdit?.(id, price),
   });
 
   // ferramentas de desenho (linha de tendência, raio, horizontal, retângulo, canal, Fibonacci, caminho, medição) e a barra delas;
@@ -715,10 +737,14 @@ export function createPriceChart(els, handlers = {}) {
 
   // linhas de preço, marcadores e legenda (tudo que depende de opts/hidden)
   function drawOverlays() {
-    s.priceLines = drawPriceLines(s.series, s.priceLines, s.opts, s.hidden);
+    drawLines();
     drawPreviewLines();
     drawMarkers();
     renderLegend(s.opts, s.hidden);
+  }
+
+  function drawLines() {
+    s.priceLines = drawPriceLines(s.series, s.priceLines, s.opts, s.hidden, orderLines.active());
   }
 
   // prévia da ordem da boleta (só com velas na tela)
@@ -886,6 +912,11 @@ export function createPriceChart(els, handlers = {}) {
     setAlertLines: (lines) => alertLines.set(lines),
     /** espessura e traço das linhas dos alertas: { width, style } */
     setAlertLineStyle: (style) => alertLines.setStyle(style),
+
+    /** linhas das ordens abertas manipuláveis (modo Negociável): selecionar, arrastar e clique duplo */
+    setOrdersEditable: (on) => orderLines.setEnabled(on),
+    /** a linha arrastada volta ao preço da ordem */
+    releaseOrderLine: () => orderLines.release(),
 
     /** preço sob o mouse no painel de preço, ou null (atalho de criar alerta) */
     cursorPrice() {
@@ -1056,6 +1087,7 @@ export function createPriceChart(els, handlers = {}) {
     // limpa ao trocar de moeda (sem destruir o gráfico)
     clear() {
       pricePick.cancel();
+      orderLines.reset();
       chart.priceScale("right", 0).setAutoScale(true); // a faixa de preço manual é da moeda anterior
       if (s.series) {
         for (const line of s.priceLines) s.series.removePriceLine(line);

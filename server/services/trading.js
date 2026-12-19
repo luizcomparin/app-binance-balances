@@ -58,6 +58,7 @@ export const setTradingMode = async (body) => ({ ...(await service.setMode(body)
 export const buildTicketContext = service.ticket;
 export const testOrder = service.testOrder;
 export const placeOrder = service.placeOrder;
+export const replaceOrder = service.replaceOrder;
 export const listOpenOrders = service.openOrders;
 export const cancelOrder = service.cancelOrder;
 export const cancelAllOrders = service.cancelAll;

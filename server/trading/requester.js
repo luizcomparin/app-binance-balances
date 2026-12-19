@@ -9,6 +9,17 @@ import { binanceErrorMessage, classifyFailure, isAllowedCall } from "./guards.js
 import { buildSignedQuery } from "./signing.js";
 import { TradingError } from "./errors.js";
 
+// cancelReplace que falhou em parte (-2021) ou por inteiro (-2022): o corpo diz o que aconteceu com cada metade
+function cancelReplaceFailure(pathname, status, text) {
+	if (pathname !== "/api/v3/order/cancelReplace" || status >= 500 || status === 408) return null;
+	try {
+		const json = JSON.parse(text);
+		return (json.code === -2021 || json.code === -2022) && json.data && typeof json.data === "object" ? json.data : null;
+	} catch {
+		return null;
+	}
+}
+
 const PARAM_TYPES = new Set(["string", "number", "boolean"]);
 
 export function createTradingClient({
@@ -125,6 +136,13 @@ export function createTradingClient({
 				if (writes) throw unknownWrite("A Binance respondeu algo ilegível: não dá para saber se a operação foi feita. Confira antes de tentar de novo.");
 				throw new TradingError("Resposta ilegível da Binance.", { status: 502, kind: "rejected" });
 			}
+		}
+
+		// antes do -1021 e do -1007: aqui eles podem estar no resultado de UMA das metades, e a outra pode ter sido feita
+		const data = cancelReplaceFailure(pathname, res.status, text);
+		if (data) {
+			const { code, message } = binanceErrorMessage(text);
+			throw new TradingError(message, { status: 409, kind: "rejected", code, clientOrderId, data });
 		}
 
 		// -1021 (timestamp fora da janela): a Binance recusou. Ressincroniza o relógio; LEITURA repete uma vez sozinha,

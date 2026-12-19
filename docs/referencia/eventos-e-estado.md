@@ -55,7 +55,7 @@ Os componentes também guardam estado **próprio**, que não fica em `state`:
 | `COINALYZE_KEY_CHANGED` | `coinalyze-key:changed` | — | SettingsModal (salvou ou removeu a chave da Coinalyze) | PriceChartPanel (`reloadLiquidations`: painel, camada sobre o gráfico e mapa de liquidação); signalsPanel (limpa o cache de liquidações e recalcula os sinais) |
 | `TRADING_MODE_CHANGED` | `trading:mode-changed` | `{ env, configured, keyType, keyHint, enabled, error }` | `core/trading.js` (boot, ligar/desligar, 403 de sessão) | Topbar (interruptor), OrderTicket (mostra/esconde e carrega a boleta) |
 | `TRADING_STREAM_CHANGED` | `trading:stream-changed` | `{ status, error }` | `core/trading.js` (canal SSE `/trading/events`) | OrderTicket (indicador "conta ao vivo") |
-| `TRADING_ACCOUNT_EVENT` | `trading:account-event` | evento lido no server (`{ kind, ... }`) | `core/trading.js` | OrderTicket (atividade e releitura da lista e dos saldos) |
+| `TRADING_ACCOUNT_EVENT` | `trading:account-event` | evento lido no server (`{ kind, ... }`) | `core/trading.js`; `OrderEditModal` (`resync`, depois de alterar uma ordem) | OrderTicket (atividade e releitura da lista e dos saldos) |
 | `REPLAY_CHANGED` | `replay:changed` | `true` ao começar, `false` ao terminar | PriceChartPanel (`startReplay`, `exitReplay`) | Topbar (trava Ao vivo e Negociação) |
 | `CHART_ASSET_CHANGED` | `chart:asset-changed` | `"BTC"` | PriceChartPanel (`openPriceChart`) | OrderTicket (troca o par da boleta) |
 

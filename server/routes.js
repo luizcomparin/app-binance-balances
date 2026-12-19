@@ -29,6 +29,7 @@ import {
 	cancelOrder,
 	listOpenOrders,
 	openTradingEvents,
+	replaceOrder,
 	placeOrder,
 	setTradingMode,
 	testOrder,
@@ -104,6 +105,7 @@ export function registerRoutes(app) {
 	app.get("/trading/ticket/:asset", localDashboardOnly, tradingToken, validAsset, handleTrading((req) => buildTicketContext(req.asset)));
 	app.post("/trading/order/test", ...tradingWrite("2kb"), handleTrading((req) => testOrder(req.body)));
 	app.post("/trading/order", ...tradingWrite("2kb"), handleTrading((req) => placeOrder(req.body)));
+	app.post("/trading/order/replace", ...tradingWrite("2kb"), handleTrading((req) => replaceOrder(req.body)));
 	app.delete("/trading/order", ...tradingWrite("1kb"), handleTrading((req) => cancelOrder(req.body)));
 	// a pessoa conferiu a ordem travada (resultado desconhecido / resposta que não confere) e libera novas ordens
 	app.post("/trading/unresolved/ack", ...tradingWrite("1kb"), handleTrading((req) => acknowledgeUnresolved(req.body)));

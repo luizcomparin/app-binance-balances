@@ -109,6 +109,9 @@ export const postTestOrder = (order, token) => tradingFetch("/trading/order/test
 // cria a ordem de verdade (order inclui clientOrderId, gerado pela boleta a cada confirmação)
 export const postOrder = (order, token) => tradingFetch("/trading/order", token, { method: "POST", body: order });
 
+// altera uma ordem aberta: { symbol, orderId, original: { price, quantity }, price, quantity, clientOrderId (da nova) }
+export const replaceTradingOrder = (body, token) => tradingFetch("/trading/order/replace", token, { method: "POST", body });
+
 // ordens abertas da conta de negociação no par: { env, symbol, orders, unresolved }
 export const fetchTradingOpenOrders = (asset, token) => tradingFetch(`/trading/open-orders/${encodeURIComponent(asset)}`, token);
 

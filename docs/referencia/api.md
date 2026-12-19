@@ -55,6 +55,7 @@ Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**)
 | `GET /trading/ticket/:asset` | `buildTicketContext` | `fetchTradingTicket` | OrderTicket | `exchangeInfo` 10 min |
 | `POST /trading/order/test` | `testOrder` | `postTestOrder` | OrderTicket | — |
 | `POST /trading/order` | `placeOrder` | `postOrder` | OrderTicket | — |
+| `POST /trading/order/replace` | `replaceOrder` | `replaceTradingOrder` | OrderEditModal | — |
 | `DELETE /trading/order` | `cancelOrder` | `cancelTradingOrder` | OrderTicket | — |
 | `GET /trading/open-orders/:asset` | `listOpenOrders` | `fetchTradingOpenOrders` | OrderTicket | — |
 | `DELETE /trading/open-orders/:asset` | `cancelAllOrders` | `cancelAllTradingOrders` | OrderTicket | — |
@@ -96,6 +97,8 @@ Ver [negociacao.md](../funcionalidades/negociacao.md). Todas passam por `localDa
   - Uma escrita por vez (409 se houver outra) e 409 se houver uma ordem com resultado desconhecido não esclarecida.
   - Resposta: `{ ok, env, order, reconciled, orderCounts }`, onde `order` é a resposta FULL da Binance (`status`, `orderId`, `executedQty`, `cummulativeQuoteQty`, `fills`), conferida com o enviado.
   - Nunca reenvia: em resultado desconhecido, consulta por `origClientOrderId` (`reconciled: true` se achar). Senão, responde `502` com `kind: "unknown"` e trava novas ordens.
+- `POST /trading/order/replace` (modo ligado) corpo `{ symbol, orderId, original: { price, quantity }, price, quantity, clientOrderId }`, com o `clientOrderId` da ordem **nova** → `{ ok, env, order, replacedOrderId, reconciled, orderCounts }`. Altera preço e quantidade: cancela a ordem e cria outra (`cancelReplace`).
+  - 409 se a ordem mudou ou não pode ser alterada. `code: "-2022"` = nada mudou; `code: "-2021"` = a original foi cancelada e a nova **não** foi criada.
 - `GET /trading/open-orders/:asset` (modo ligado) → `{ env, symbol, orders: [{ orderId, clientOrderId, fromApp, symbol, side, type, status, price, stopPrice, origQty, executedQty, time, updateTime }], unresolved }`. Também tenta esclarecer a ordem travada.
 - `DELETE /trading/order` (modo ligado) corpo `{ symbol, orderId }` → `{ ok, env, order, reconciled }`. Confere par, `orderId` e status `CANCELED`.
 - `DELETE /trading/open-orders/:asset` (modo ligado) corpo `{ expectedOrderIds: ["123", ...] }` (até 1.000; corpo até 16 kb), as ordens vistas na lista. O server confere que são exatamente as abertas (lista mudou = 409, nada cancelado). Resposta `{ ok, env, canceled, reconciled }`, conferindo cada item. Sem ordens → 409.
