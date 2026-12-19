@@ -1,7 +1,7 @@
 // Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrder, describeOrderResult, describeStreamStatus, describeUnresolved, fmtOrderPrice, newClientOrderId, orderPreview, tradingUnavailableFor, withoutRedundantOk, worsePrice } from "../../public/components/order-ticket/ticketText.js";
+import { DEFAULT_ORDERS_SORT, bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrder, describeOrderResult, describeStreamStatus, describeUnresolved, fmtOrderPrice, newClientOrderId, nextOrdersSort, orderPreview, sortOpenOrders, tradingUnavailableFor, withoutRedundantOk, worsePrice } from "../../public/components/order-ticket/ticketText.js";
 
 test("fmtOrderPrice: preço da ordem exato, sem arredondar", () => {
   assert.equal(fmtOrderPrice("0.000012345"), "0,00001235"); // 9 casas não existem na Binance (máximo 8)
@@ -20,6 +20,36 @@ test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", 
 test("newClientOrderId: gerador quebrado = erro (nunca um id previsível)", () => {
   assert.throws(() => newClientOrderId(() => new Uint8Array(4)), /Gerador/);
   assert.throws(() => newClientOrderId(() => [1, 2, 3]), /Gerador/);
+});
+
+test("nextOrdersSort: decrescente, crescente e volta ao padrão (atualizada em, mais recente primeiro)", () => {
+  assert.deepEqual(DEFAULT_ORDERS_SORT, { key: "updated", dir: "desc" });
+  const total1 = nextOrdersSort(DEFAULT_ORDERS_SORT, "total");
+  assert.deepEqual(total1, { key: "total", dir: "desc" });
+  const total2 = nextOrdersSort(total1, "total");
+  assert.deepEqual(total2, { key: "total", dir: "asc" });
+  assert.deepEqual(nextOrdersSort(total2, "total"), DEFAULT_ORDERS_SORT);
+  // na coluna do padrão, todo clique muda a ordem
+  const updated = nextOrdersSort(DEFAULT_ORDERS_SORT, "updated");
+  assert.deepEqual(updated, { key: "updated", dir: "asc" });
+  assert.deepEqual(nextOrdersSort(updated, "updated"), DEFAULT_ORDERS_SORT);
+  assert.deepEqual(nextOrdersSort(total2, "updated"), DEFAULT_ORDERS_SORT);
+});
+
+test("sortOpenOrders: ordena por número, sem valor no fim, sem mexer na lista original", () => {
+  const orders = [
+    { orderId: "a", price: 10, origQty: 1, updateTime: 200 },
+    { orderId: "b", price: 0, origQty: 5, updateTime: 300 }, // a mercado: sem total
+    { orderId: "c", price: 2, origQty: 1, updateTime: null },
+    { orderId: "d", price: 1, origQty: 100, updateTime: 100 },
+    { orderId: "e", price: 5, origQty: 2, updateTime: 200 }, // empata com "a" nos dois
+  ];
+  const ids = (key, dir) => sortOpenOrders(orders, { key, dir }).map((o) => o.orderId).join("");
+  assert.equal(ids("updated", "desc"), "baedc");
+  assert.equal(ids("updated", "asc"), "daebc");
+  assert.equal(ids("total", "desc"), "daecb");
+  assert.equal(ids("total", "asc"), "caedb");
+  assert.equal(orders.map((o) => o.orderId).join(""), "abcde");
 });
 
 test("tradingUnavailableFor: só a Trade negocia na conta real; a testnet vale em qualquer conta", () => {

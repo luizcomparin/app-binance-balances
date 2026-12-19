@@ -131,7 +131,8 @@ storage: []
 
 ### Ordens abertas e cancelamento (`#ot-orders`, na boleta)
 
-- Lista as ordens abertas **do par na conta de negociação** (`GET /trading/open-orders/<MOEDA>`), mais nova primeiro. A tabela tem cabeçalho (some com a lista vazia) e as colunas lado, tipo, preço (e disparo), quantidade (e executado), total, origem ("app" se o `clientOrderId` começa com `app-`, senão "fora do app") e "Atualizada em" (`updateTime` da Binance, no fuso local).
+- Lista as ordens abertas **do par na conta de negociação** (`GET /trading/open-orders/<MOEDA>`). A tabela tem cabeçalho (some com a lista vazia) e as colunas lado, tipo, preço (e disparo), quantidade (e executado), total, origem ("app" se o `clientOrderId` começa com `app-`, senão "fora do app") e "Atualizada em" (`updateTime` da Binance, no fuso local).
+- **Ordenação:** clicar no cabeçalho de "Total" ou "Atualizada em" alterna entre decrescente (▼), crescente (▲) e o padrão (`nextOrdersSort`, `sortOpenOrders`). O padrão é "Atualizada em", mais recente primeiro; nessa coluna ele já é o decrescente, então o clique alterna só entre os dois. ⇅ marca a coluna inativa. Ordens sem total (a mercado, ou TP/SL esperando a compra) ficam sempre no fim. A escolha vale até recarregar a página.
 - As tabelas do resto do app mostram a **conta principal** (chave de leitura), não a de negociação.
 - Recarrega ao abrir a boleta, ao trocar de moeda, depois de enviar e de cancelar, e no ↻.
 - **Ao trocar de moeda, a lista do par anterior sai da tela na hora.** O título mostra "(carregando…)" até chegar a do par novo, que é buscada mesmo que a boleta falhe.
@@ -339,7 +340,7 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
   | `test/server/tradingUserEvents.test.js` | Assinatura da inscrição e leitura dos eventos (exemplos reais da testnet); formato inesperado = erro |
   | `test/server/tradingUserStream.test.js` | Conexão com WebSocket falso e timers simulados: "live" só após a confirmação, eventos antes dela ignorados, `resync`, reconexão com espera crescente, `eventStreamTerminated`/`serverShutdown`, *heartbeat*, renovação de 24 h, erro de chave para tudo, `stop` |
   | `test/server/tradingEventHub.test.js` | Canal SSE: cabeçalhos, *broadcast*, conexão quebrada, *keep-alive*, `closeAll` |
-  | `test/public/ticketText.test.js` | Gerador de `clientOrderId`, textos de resultado, de ordens abertas, da atividade e do indicador |
+  | `test/public/ticketText.test.js` | Gerador de `clientOrderId`, textos de resultado, de ordens abertas (e a ordenação delas), da atividade e do indicador |
 
 - Sem chave de negociação: `GET /trading/status` mostra `configured: false, enabled: false`. Rotas de escrita sem token, com `Host` falso ou com `Origin` de outro site → 403. O resto do app funciona como antes.
 - Página **sem** chave de negociação: o interruptor mostra "Negociação off" desabilitado, com o motivo no `title`. A boleta não aparece.

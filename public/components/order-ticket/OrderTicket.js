@@ -33,9 +33,12 @@ import {
   describeUnresolved,
   describeUnresolvedAction,
   cancelAllTarget,
+  DEFAULT_ORDERS_SORT,
   fmtUsdt,
   newClientOrderId,
+  nextOrdersSort,
   orderPreview,
+  sortOpenOrders,
   withoutRedundantOk,
   worsePrice,
   ticketAssetFor,
@@ -65,6 +68,7 @@ const ticket = {
   pending: null, // ordem mostrada na confirmação
   sending: false, // ordem (ou teste) em andamento: trava os botões
   orders: [], // ordens abertas da conta de negociação no par
+  ordersSort: DEFAULT_ORDERS_SORT, // ordenação da tabela (só da tela; ticket.orders fica como veio do server)
   ordersReq: 0,
   ordersSymbol: null, // par da lista de ordens que está NA TELA (o "Cancelar todas" age só sobre ele)
   ordersState: "idle", // "loading" | "loaded" | "error": a lista vazia só diz "nenhuma ordem" quando carregou
@@ -173,6 +177,12 @@ export function initOrderTicket() {
   });
   $("ot-cancel-all").addEventListener("click", (e) => armThen(e.currentTarget, cancelAll));
   $("ot-unresolved-ack").addEventListener("click", (e) => armThen(e.currentTarget, acknowledgeUnresolved));
+  $("ot-orders-columns").addEventListener("click", (e) => {
+    const key = e.target.closest("th[data-sort]")?.dataset.sort;
+    if (!key) return;
+    ticket.ordersSort = nextOrdersSort(ticket.ordersSort, key);
+    renderOrders();
+  });
   $("ot-orders-body").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-order-id]");
     if (btn) armThen(btn, () => cancelOne(btn.dataset.symbol, btn.dataset.orderId));
@@ -896,6 +906,17 @@ async function loadOpenOrders() {
   }
 }
 
+// Ícone de cada coluna ordenável: ▼ decrescente, ▲ crescente, ⇅ inativa
+function renderOrdersSort() {
+  const { key, dir } = ticket.ordersSort;
+  document.querySelectorAll("#ot-orders-columns th[data-sort]").forEach((th) => {
+    const active = th.dataset.sort === key;
+    th.classList.toggle("is-sorted", active);
+    th.setAttribute("aria-sort", !active ? "none" : dir === "asc" ? "ascending" : "descending");
+    th.querySelector(".ot-sort-icon").textContent = !active ? "⇅" : dir === "asc" ? "▲" : "▼";
+  });
+}
+
 function renderOrders() {
   const asset = ticket.ordersSymbol ? ticket.ordersSymbol.slice(0, -"USDT".length) : ticket.asset || DEFAULT_ASSET;
   const env = ENV_BADGES[tradingStatus().env] || tradingStatus().env || "";
@@ -906,6 +927,7 @@ function renderOrders() {
   disarm($("ot-cancel-all"));
   const body = $("ot-orders-body");
   $("ot-orders-columns").hidden = n === 0;
+  renderOrdersSort();
   if (!n) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
@@ -922,7 +944,7 @@ function renderOrders() {
     return;
   }
   body.replaceChildren(
-    ...ticket.orders.map((o) => {
+    ...sortOpenOrders(ticket.orders, ticket.ordersSort).map((o) => {
       const d = describeOpenOrder(o, asset);
       const tr = document.createElement("tr");
       const cells = [

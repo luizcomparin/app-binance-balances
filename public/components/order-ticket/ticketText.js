@@ -153,6 +153,35 @@ export function bracketBlocked({ side, type }, support) {
   return null;
 }
 
+/** Ordenação padrão das ordens abertas: atualizada em, mais recente primeiro. */
+export const DEFAULT_ORDERS_SORT = Object.freeze({ key: "updated", dir: "desc" });
+
+// null = sem valor para comparar (ordem a mercado, ou TP/SL esperando a compra)
+const ORDERS_SORT_VALUES = {
+  total: (o) => Number(o.price) * Number(o.origQty) || null,
+  updated: (o) => o.updateTime || null,
+};
+
+/**
+ * Próxima ordenação ao clicar no cabeçalho: decrescente → crescente → padrão. Em "Atualizada em" o padrão já é o
+ * decrescente, então o clique alterna entre os dois (sem um clique que não muda nada).
+ */
+export function nextOrdersSort(sort, key) {
+  if (sort.key !== key) return { key, dir: "desc" };
+  return sort.dir === "desc" ? { key, dir: "asc" } : DEFAULT_ORDERS_SORT;
+}
+
+/** Cópia ordenada das ordens abertas. Sem valor = sempre no fim; empate mantém a ordem recebida do server. */
+export function sortOpenOrders(orders, { key, dir }) {
+  const value = ORDERS_SORT_VALUES[key];
+  return [...orders].sort((a, b) => {
+    const va = value(a);
+    const vb = value(b);
+    if (va === null || vb === null) return (va === null) - (vb === null);
+    return dir === "asc" ? va - vb : vb - va;
+  });
+}
+
 /** Linha da lista de ordens abertas. */
 export function describeOpenOrder(o, base) {
   const price = Number(o.price);

@@ -667,6 +667,22 @@
   cursor: default;
 }
 
+.ot-orders-table th[data-sort] {
+  cursor: pointer;
+}
+
+.ot-orders-table th[data-sort]:hover,
+.ot-orders-table th.is-sorted {
+  color: var(--text);
+}
+
+/* largura fixa: a coluna não muda de tamanho ao trocar o ícone */
+.ot-sort-icon {
+  display: inline-block;
+  width: 1em;
+  text-align: center;
+}
+
 .ot-activity-title {
   margin-top: 8px;
   font-weight: 700;
