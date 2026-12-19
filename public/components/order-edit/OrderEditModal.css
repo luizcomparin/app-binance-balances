@@ -1,6 +1,6 @@
 /* Janela de alteração de uma ordem aberta; os campos e as mensagens usam .ot-field e .ot-messages do OrderTicket.css */
 .order-edit {
-  width: 420px;
+  width: 620px; /* cada frase do resumo numa linha, uma embaixo da outra */
   max-width: calc(100vw - 16px);
   margin: auto;
   padding: 18px;
@@ -61,6 +61,10 @@
 
 .oe-row.is-changed .oe-original b {
   color: var(--text);
+}
+
+.oe-summary {
+  margin-top: 12px;
 }
 
 .order-edit .ot-messages {

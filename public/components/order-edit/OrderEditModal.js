@@ -6,13 +6,13 @@ import { isTradingEnabled, refreshTradingStatus, tradingToken } from "../../core
 import { fetchTradingTicket, replaceTradingOrder } from "../../api/binance.js";
 import { attachDecimalField, formatDecimal, parseDecimal, trimZeros } from "../../core/decimalField.js";
 import { decimalText, parseFilters, roundToStep, validateOrder } from "../order-ticket/orderFilters.js";
-import { describeOrderResult, newClientOrderId, pairNotices, TYPE_LABELS } from "../order-ticket/ticketText.js";
+import { describeOrder, describeOrderResult, newClientOrderId, pairNotices, TYPE_LABELS } from "../order-ticket/ticketText.js";
 import { editBlocked, freedByCancel, isUnchanged, linkEdit, stopReached } from "./orderEdit.js";
 
 const CONFIRM_GUARD_MS = 500; // cliques logo depois de a janela abrir não confirmam (clique duplo na linha)
 
 const $ = (id) => document.getElementById(id);
-let edit = null; // { order, asset, ctx, filters, driver, wantedTotal, next, sending, done, openedAt, onReplaced, onClose }
+let edit = null; // { order, asset, ctx, filters, driver, wantedTotal, next, summary, sending, done, openedAt, onReplaced, onClose }
 
 // campos em pt-BR; por dentro, texto no formato da Binance (core/decimalField.js), como na boleta
 const readText = (id) => parseDecimal($(id).value);
@@ -57,7 +57,7 @@ export function initOrderEdit() {
 export async function openOrderEdit({ order, price = null, onReplaced, onClose }) {
   if (edit) return;
   const asset = String(order.symbol).replace(/USDT$/, "");
-  const mine = { order, asset, ctx: null, filters: null, driver: "quantity", wantedTotal: null, next: null, sending: false, done: false, openedAt: Date.now(), onReplaced, onClose };
+  const mine = { order, asset, ctx: null, filters: null, driver: "quantity", wantedTotal: null, next: null, summary: null, sending: false, done: false, openedAt: Date.now(), onReplaced, onClose };
   edit = mine;
 
   const sell = order.side === "SELL";
@@ -122,7 +122,7 @@ function normalizeFields() {
 // Atualiza os outros campos e valida. typing = campo em que a pessoa está digitando (não é reescrito)
 function recompute(typing = null) {
   if (!edit?.ctx || edit.sending || edit.done) return;
-  const { order, ctx, filters, driver } = edit;
+  const { order, asset, ctx, filters, driver } = edit;
   const typed = readText("oe-price");
   const price = typed > 0 ? Number(roundToStep(typed, filters.tickSize)) : null;
   const linked = linkEdit({ price, quantity: readText("oe-qty"), total: edit.wantedTotal }, driver, filters.stepSize);
@@ -143,6 +143,9 @@ function recompute(typing = null) {
   const errors = [...pairNotices(ctx).map((n) => n.text), ...r.errors, ...(stopError ? [stopError] : [])];
   const unchanged = isUnchanged(order, { price, quantity: linked.quantity });
   edit.next = !errors.length && !unchanged && r.order ? { price: r.order.price, quantity: r.order.quantity } : null;
+  // saldo do resumo = o livre mais o que a ordem original libera, como na validação
+  const details = { notional: r.notional, base: asset, quoteFree: (ctx.balances[ctx.quoteAsset]?.free || 0) + freed.quote };
+  edit.summary = edit.next && ["pt-BR", "en-US"].map((locale) => describeOrder(r.order, details, locale));
 
   mark("oe-price", price !== Number(order.price));
   mark("oe-qty", Number(linked.quantity) !== Number(order.origQty));
@@ -162,6 +165,10 @@ function render(messages) {
     })
   );
   const locked = edit.sending || edit.done;
+  const summary = edit.done ? null : edit.summary; // depois de enviada, quem fala é o resultado
+  $("oe-summary-box").hidden = !summary;
+  $("oe-summary").textContent = summary?.[0] ?? "";
+  $("oe-summary-en").textContent = summary?.[1] ?? "";
   for (const id of ["oe-price", "oe-qty", "oe-total"]) $(id).disabled = locked;
   $("oe-cancel").disabled = edit.sending;
   $("oe-confirm").disabled = locked || !edit.next;
