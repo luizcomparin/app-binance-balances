@@ -158,6 +158,7 @@ storage: []
   - **dois cliques** abrem a janela com os valores da ordem.
 - **Só quando a conta exibida é a negociada** (`syncOrdersEditable`: conta real, vendo a Trade, fora do replay). As linhas são das ordens da conta exibida: na testnet e vendo a Acumulação, elas são da conta principal, que é só leitura.
 - **A janela** tem preço, quantidade e total, cada um com o **original** ao lado. Mudar um atualiza os outros (`linkEdit`): o preço recalcula o total, ou a quantidade, se o último editado foi o total. Campo diferente do original ganha borda amarela.
+  - Campos e originais em pt-BR: vírgula decimal e ponto de milhar (`parseNumber`: "556.776" = 556776). Ponto que não separa milhares vale como decimal ("0.00000273").
   - Valida como a boleta (`validateOrder`), contando como livre o saldo preso na ordem original (`freedByCancel`).
   - Abre com o foco em "Voltar". Enter não envia, e cliques em "Confirmar alteração" nos primeiros 0,5 s são ignorados.
   - Fechar sem confirmar devolve a linha ao preço da ordem. Trocar de moeda ou desligar o modo fecha a janela.

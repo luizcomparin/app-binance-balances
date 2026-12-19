@@ -6,21 +6,15 @@ import { isTradingEnabled, refreshTradingStatus, tradingToken } from "../../core
 import { fetchTradingTicket, replaceTradingOrder } from "../../api/binance.js";
 import { formatQty } from "../../core/format.js";
 import { parseFilters, roundToStep, validateOrder } from "../order-ticket/orderFilters.js";
-import { describeOrderResult, fmtUsdt, newClientOrderId, pairNotices, TYPE_LABELS } from "../order-ticket/ticketText.js";
-import { editBlocked, freedByCancel, isUnchanged, linkEdit, stopReached } from "./orderEdit.js";
+import { describeOrderResult, newClientOrderId, pairNotices, TYPE_LABELS } from "../order-ticket/ticketText.js";
+import { editBlocked, freedByCancel, isUnchanged, linkEdit, parseNumber, stopReached } from "./orderEdit.js";
 
 const CONFIRM_GUARD_MS = 500; // cliques logo depois de a janela abrir não confirmam (clique duplo na linha)
 
 const $ = (id) => document.getElementById(id);
 let edit = null; // { order, asset, ctx, filters, driver, wantedTotal, next, sending, done, openedAt, onReplaced, onClose }
 
-// aceita vírgula decimal, como a boleta
-const readNumber = (id) => {
-  const v = $(id).value.trim().replace(/\s/g, "").replace(",", ".");
-  const n = Number(v);
-  return v !== "" && Number.isFinite(n) ? n : null;
-};
-const plain = (v) => Number(v).toFixed(8).replace(/\.?0+$/, "");
+const readNumber = (id) => parseNumber($(id).value);
 
 export function initOrderEdit() {
   const dialog = $("order-edit");
@@ -69,13 +63,13 @@ export async function openOrderEdit({ order, price = null, onReplaced, onClose }
   $("oe-qty-unit").textContent = asset;
   $("oe-price-original").textContent = `${formatQty(order.price)} USDT`;
   $("oe-qty-original").textContent = `${formatQty(order.origQty)} ${asset}`;
-  $("oe-total-original").textContent = `${fmtUsdt(order.price * order.origQty)} USDT`;
+  $("oe-total-original").textContent = `${fmtTotal(order.price * order.origQty)} USDT`;
   $("oe-cancel").textContent = "Voltar";
   $("oe-confirm").hidden = false;
 
   const blocked = editBlocked(order);
   $("oe-fields").hidden = $("oe-note").hidden = !!blocked;
-  setFields({ price: plain(price ?? order.price), quantity: plain(order.origQty), total: fmtTotal((price ?? order.price) * order.origQty) });
+  setFields({ price: formatQty(price ?? order.price), quantity: formatQty(order.origQty), total: fmtTotal((price ?? order.price) * order.origQty) });
   render(blocked ? [["error", blocked]] : [["info", "Carregando as regras do par e o saldo..."]]);
   $("order-edit").showModal();
   $("oe-cancel").focus(); // nunca no Confirmar
@@ -87,7 +81,7 @@ export async function openOrderEdit({ order, price = null, onReplaced, onClose }
     if (ctx?.symbol !== order.symbol) throw new Error("Resposta do server de outro par.");
     mine.filters = parseFilters(ctx.filters);
     mine.ctx = ctx;
-    if (price !== null && document.activeElement !== $("oe-price")) $("oe-price").value = roundToStep(readNumber("oe-price"), mine.filters.tickSize);
+    if (price !== null && document.activeElement !== $("oe-price")) $("oe-price").value = formatQty(roundToStep(readNumber("oe-price"), mine.filters.tickSize));
     recompute();
   } catch (err) {
     if (edit !== mine) return;
@@ -96,8 +90,8 @@ export async function openOrderEdit({ order, price = null, onReplaced, onClose }
   }
 }
 
-// total no campo: 2 casas, com ponto (como a boleta); ordens pequenas demais para 2 casas mostram mais
-const fmtTotal = (v) => (v === null ? "" : v > 0 && v < 1 ? plain(v) : v.toFixed(2));
+// total com 2 casas; ordens pequenas demais para 2 casas mostram mais
+const fmtTotal = (v) => (v === null ? "" : v > 0 && v < 1 ? formatQty(v) : v.formatCurrency());
 
 function setFields({ price, quantity, total }) {
   if (price !== undefined) $("oe-price").value = price;
@@ -115,7 +109,7 @@ function onInput(field) {
 function normalizeFields() {
   if (!edit?.ctx || edit.sending || edit.done) return;
   const price = readNumber("oe-price");
-  if (price > 0) $("oe-price").value = roundToStep(price, edit.filters.tickSize);
+  if (price > 0) $("oe-price").value = formatQty(roundToStep(price, edit.filters.tickSize));
   recompute();
 }
 
@@ -126,7 +120,7 @@ function recompute(typing = null) {
   const typed = readNumber("oe-price");
   const price = typed > 0 ? Number(roundToStep(typed, filters.tickSize)) : null;
   const linked = linkEdit({ price, quantity: readNumber("oe-qty"), total: edit.wantedTotal }, driver, filters.stepSize);
-  if (typing !== "quantity") setFields({ quantity: linked.quantity && plain(linked.quantity) });
+  if (typing !== "quantity") setFields({ quantity: linked.quantity && formatQty(linked.quantity) });
   if (typing !== "total") setFields({ total: fmtTotal(linked.total) });
 
   const freed = freedByCancel(order);

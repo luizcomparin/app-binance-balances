@@ -52,5 +52,15 @@ export function linkEdit({ price, quantity, total }, driver, stepSize) {
   return { quantity: q, total: price > 0 && Number(q) > 0 ? Number(q) * price : null };
 }
 
+/**
+ * Número digitado na janela, em pt-BR: vírgula decimal e ponto de milhar ("556.776" = 556776), como os campos mostram.
+ * Ponto que não separa milhares vale como decimal ("0.00000273", colado do site). Ambíguo ou inválido = null.
+ */
+export function parseNumber(text) {
+  const v = String(text ?? "").replace(/\s/g, "");
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(v)) return Number(v.replace(/\./g, "").replace(",", "."));
+  return /^\d+([.,]\d*)?$|^[.,]\d+$/.test(v) ? Number(v.replace(",", ".")) : null;
+}
+
 /** A ordem nova é igual à original (preço e quantidade)? */
 export const isUnchanged = (order, { price, quantity }) => Number(order.price) === Number(price) && Number(order.origQty) === Number(quantity);
