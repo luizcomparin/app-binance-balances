@@ -1,8 +1,7 @@
 // Alteração de ordem pelo gráfico: regras puras (order-edit/orderEdit.js), troca na lista e a interação com a linha.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editBlocked, freedByCancel, isUnchanged, linkEdit, parseNumber, stopReached } from "../../public/components/order-edit/orderEdit.js";
-import { formatQty } from "../../public/core/format.js";
+import { editBlocked, freedByCancel, isUnchanged, linkEdit, stopReached } from "../../public/components/order-edit/orderEdit.js";
 import { placedOpenOrder, withOpenOrder, withoutOpenOrder } from "../../public/components/price-chart/openOrdersOnChart.js";
 import { createOrderLines } from "../../public/components/price-chart/chart/orderLines.js";
 
@@ -40,14 +39,6 @@ test("linkEdit: quantidade manda no total; total manda na quantidade, no passo d
   assert.deepEqual(linkEdit({ price: null, quantity: 10 }, "quantity", "1"), { quantity: "10", total: null });
   assert.equal(linkEdit({ price: null, total: 10 }, "total", "1").quantity, "");
   assert.equal(linkEdit({ price: 2, quantity: null }, "quantity", "1").quantity, "");
-});
-
-test("parseNumber: pt-BR, com ponto de milhar; o que a janela mostra volta igual", () => {
-  for (const [text, n] of [["556.776", 556776], ["1.663.398", 1663398], ["1.234,56", 1234.56], ["0,00000273", 0.00000273], ["0.00000273", 0.00000273], ["0.005", 0.005], ["5.5", 5.5], ["556776", 556776], ["5,", 5], [",5", 0.5], [" 1 000 ", 1000]]) {
-    assert.equal(parseNumber(text), n, text);
-  }
-  for (const bad of ["", "abc", "-1", "1,000.5", "1.23.456", "1,2,3", "1e5", ".", null]) assert.equal(parseNumber(bad), null, String(bad));
-  for (const n of [556776, 0.00000273, 49000.12, 1.234, 1234.5678, 0.00014, 1e9]) assert.equal(parseNumber(formatQty(n)), n);
 });
 
 test("isUnchanged compara valores, não textos", () => {

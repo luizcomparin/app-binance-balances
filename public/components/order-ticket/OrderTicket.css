@@ -469,6 +469,16 @@
   min-width: 0;
 }
 
+/* preços de moedas baratas têm 10 caracteres ("0,00000273"): nenhum dígito pode ficar cortado */
+.ot-row #ot-price-field {
+  flex: 1.25;
+}
+
+#ot-price-field label {
+  gap: 4px;
+  padding: 0 5px;
+}
+
 .ot-row[hidden] {
   display: none;
 }

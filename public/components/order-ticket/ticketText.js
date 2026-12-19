@@ -26,6 +26,9 @@ export const TYPE_LABELS = {
 // valor em USDT com 2 casas (pt-BR)
 export const fmtUsdt = (v) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Preço de uma ordem, exato (formatPrice arredonda a 4 dígitos significativos): é o valor que vai ou foi para a Binance. */
+export const fmtOrderPrice = (v) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: Number(v) >= 1 ? 2 : 0, maximumFractionDigits: 8 });
+
 const CLIENT_ID = /^app-[A-Za-z0-9_-]{6,32}$/;
 
 /** "app-" + 16 caracteres aleatórios (base64url de 12 bytes). Lança erro se o resultado sair do formato. */
@@ -59,7 +62,7 @@ export function describeOrderResult(res, base) {
   if (executed > 0) text += ` a preço médio ${formatPrice(avg)} USDT (${fmtUsdt(o.cummulativeQuoteQty)} USDT)`;
   const items = [{ kind: "ok", text: `${text}. ID ${o.orderId}.` }];
   if (res.legs?.length) {
-    const legs = res.legs.map((l) => `${l.kind} com disparo em ${formatPrice(l.stopPrice)} (ID ${l.orderId})`).join(" e ");
+    const legs = res.legs.map((l) => `${l.kind} com disparo em ${fmtOrderPrice(l.stopPrice)} (ID ${l.orderId})`).join(" e ");
     items.push({ kind: "info", text: `${legs}${o.status === "FILLED" ? "" : "; só entra quando a compra executar por inteiro"}.` });
   }
   if (res.legsWarning) items.push({ kind: "error", text: res.legsWarning });
@@ -97,7 +100,7 @@ export function orderPreview({ side, type, price, stopPrice, takeProfit, stopLos
 export function describeBracket({ takeProfit, stopLoss, price } = {}) {
   const part = (label, v) => {
     const dist = (Number(v) / Number(price) - 1) * 100;
-    return `${label} ${formatPrice(Number(v))} (${dist > 0 ? "+" : "−"}${Math.abs(dist).toFixed(1).replace(".", ",")}%)`;
+    return `${label} ${fmtOrderPrice(v)} (${dist > 0 ? "+" : "−"}${Math.abs(dist).toFixed(1).replace(".", ",")}%)`;
   };
   const parts = [];
   if (Number(takeProfit) > 0) parts.push(part("TP", takeProfit));
@@ -123,8 +126,8 @@ export function describeOpenOrder(o, base) {
     side: o.side === "SELL" ? "Venda" : "Compra",
     sideClass: o.side === "SELL" ? "sell" : "buy",
     type: `${TYPE_LABELS[o.type] || o.type}${o.status === "PENDING_NEW" ? " (aguardando a compra)" : ""}`,
-    price: price > 0 ? formatPrice(price) : "mercado",
-    stop: o.stopPrice ? `disparo ${formatPrice(o.stopPrice)}` : "",
+    price: price > 0 ? fmtOrderPrice(price) : "mercado",
+    stop: o.stopPrice ? `disparo ${fmtOrderPrice(o.stopPrice)}` : "",
     qty:
       o.status === "PENDING_NEW" && !(qty > 0)
         ? "o que a compra receber"
@@ -156,7 +159,7 @@ export function describeExecution(ev, base) {
   switch (ev.execType) {
     case "NEW":
       if (ev.status === "PENDING_NEW") return { kind: "info", text: `${id} criada: ${TYPE_LABELS[ev.type] || ev.type}, aguardando a compra executar.` };
-      return { kind: "info", text: `${id} aberta: ${what}${ev.price > 0 ? ` a ${formatPrice(ev.price)}` : ""}.` };
+      return { kind: "info", text: `${id} aberta: ${what}${ev.price > 0 ? ` a ${fmtOrderPrice(ev.price)}` : ""}.` };
     case "TRADE": {
       const done = ev.status === "FILLED";
       const avg = ev.filledQty > 0 ? ev.filledQuote / ev.filledQty : null;

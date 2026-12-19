@@ -47,7 +47,7 @@ const PLAIN_DECIMAL = /^\d+(\.\d+)?$/;
 // Texto decimal exato do valor: texto já decimal vem como está; número é lido com 15 algarismos, a
 // precisão garantida do ponto flutuante (0.30000000000000004 → "0.3"; casas fixas não servem: 47464.74 com 12 casas
 // vira "47464.739999999998" e perderia um passo). Inválido, negativo ou enorme = null.
-function decimalText(value) {
+export function decimalText(value) {
 	if (typeof value === "string" && PLAIN_DECIMAL.test(value.trim())) return value.trim();
 	const v = Number(value);
 	if (!Number.isFinite(v) || v <= 0) return null;

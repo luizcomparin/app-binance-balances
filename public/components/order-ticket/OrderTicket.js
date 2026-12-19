@@ -17,7 +17,8 @@ import {
   postOrder,
   postTestOrder,
 } from "../../api/binance.js";
-import { formatPrice, formatQty } from "../../core/format.js";
+import { formatQty } from "../../core/format.js";
+import { attachDecimalField, formatDecimal, parseDecimal } from "../../core/decimalField.js";
 import { cancelChartPricePick, getChartAsset, pickChartPrice, setChartOrderPreview, showPlacedOrder } from "../price-chart/PriceChartPanel.js";
 import { balancePercent, fitTotal, floorToStep, parseFilters, roundToStep, sliderQuantity, sliderStep, stepBy, validateOrder } from "./orderFilters.js";
 import { estimateFee } from "./orderFees.js";
@@ -32,6 +33,7 @@ import {
   describeUnresolved,
   describeUnresolvedAction,
   cancelAllTarget,
+  fmtOrderPrice,
   fmtUsdt,
   newClientOrderId,
   orderPreview,
@@ -81,12 +83,15 @@ const ACTIVITY_MAX = 5; // linhas de atividade da conta mostradas
 let refreshTimer = null;
 const activity = []; // [{ kind, text, time }] mais recente primeiro
 
-// aceita vírgula decimal ("0,5") e ignora espaços
+// Os campos mostram pt-BR ("1.234,5"); por dentro tudo é no formato da Binance ("1234.5"). Toda leitura e escrita de campo
+// passa por estas funções (core/decimalField.js). readText: texto exato (o que vai na ordem); readNumber: para contas
+const NUMBER_FIELDS = ["ot-price-input", "ot-stop", "ot-qty", "ot-total", "ot-tp", "ot-sl"];
+const readText = (id) => parseDecimal($(id)?.value);
 const readNumber = (id) => {
-  const v = String($(id)?.value ?? "").trim().replace(/\s/g, "").replace(",", ".");
-  const n = Number(v);
-  return v !== "" && Number.isFinite(n) ? n : null;
+  const text = readText(id);
+  return text === null ? null : Number(text);
 };
+const writeField = (id, text) => ($(id).value = formatDecimal(text));
 
 export function initOrderTicket() {
   const root = $("order-ticket");
@@ -116,6 +121,12 @@ export function initOrderTicket() {
     loadOpenOrders();
   });
 
+  // antes dos outros listeners dos campos: eles já leem o valor reagrupado
+  for (const id of NUMBER_FIELDS) {
+    attachDecimalField($(id), (text) =>
+      showMessages([{ kind: "error", text: `O texto inserido ("${text.trim().slice(0, 30)}") não é um número claro: digite o valor, com vírgula decimal.` }])
+    );
+  }
   root.querySelectorAll(".ot-side").forEach((btn) => btn.addEventListener("click", () => setSide(btn.dataset.side)));
   root.querySelectorAll(".ot-type").forEach((btn) => btn.addEventListener("click", () => setType(btn.dataset.type)));
   root.querySelectorAll("[data-step-for]").forEach((btn) =>
@@ -334,7 +345,7 @@ function renderPairNotices() {
 function renderHead() {
   const ctx = ticket.ctx;
   const min = ctx && ticket.filters?.minNotional;
-  $("ot-total").placeholder = min ? `Mínimo ${formatQty(min)}` : "0.00";
+  $("ot-total").placeholder = min ? `Mínimo ${formatQty(min)}` : "0,00";
   setOrderBookPair(
     ctx && { asset: ctx.baseAsset, symbol: ctx.symbol, price: ctx.price, tickSize: ticket.filters.tickSize, stepSize: ticket.filters.stepSize }
   );
@@ -352,7 +363,7 @@ function renderHead() {
 
 function setPriceToMarket() {
   if (!ticket.ctx || !ticket.filters) return;
-  $("ot-price-input").value = floorToStep(ticket.ctx.price, ticket.filters.tickSize);
+  writeField("ot-price-input", floorToStep(ticket.ctx.price, ticket.filters.tickSize));
   ticket.priceChosen = false;
 }
 
@@ -361,12 +372,12 @@ function setPriceToMarket() {
 function renderPreview() {
   const { ctx, filters } = ticket;
   const root = $("order-ticket");
-  const quantity = filters ? Number(floorToStep(readNumber("ot-qty") || 0, qtyStep())) : 0;
+  const quantity = filters ? Number(floorToStep(readText("ot-qty") ?? 0, qtyStep())) : 0;
   const show =
     ctx && filters && !unavailable() && !root.hidden && !root.classList.contains("is-collapsed") &&
     ticketAssetFor(getChartAsset()) === ctx.baseAsset && (ticket.priceChosen || ticket.triggerChosen || quantity > 0);
   if (!show) return setChartOrderPreview([]);
-  const onTick = (id) => Number(floorToStep(readNumber(id) || 0, filters.tickSize)); // como será enviado
+  const onTick = (id) => Number(floorToStep(readText(id) ?? 0, filters.tickSize)); // como será enviado
   const bracket = $("ot-tpsl").checked;
   setChartOrderPreview(
     orderPreview({
@@ -429,7 +440,7 @@ function togglePricePick(btn) {
     mark(false);
     pickInput = null;
     if (price === null || !ticket.filters) return;
-    input.value = roundToStep(price, ticket.filters.tickSize);
+    writeField(input.id, roundToStep(price, ticket.filters.tickSize));
     input.dispatchEvent(new Event("input")); // mesmo caminho da digitação
   });
   mark(started);
@@ -446,7 +457,7 @@ function fillBookPrice(symbol, price) {
   }
   cancelChartPricePick(); // a mira esperava um clique no gráfico: a pessoa escolheu o preço aqui
   const input = $("ot-price-input");
-  input.value = roundToStep(price, ticket.filters.tickSize);
+  writeField(input.id, roundToStep(price, ticket.filters.tickSize));
   input.dispatchEvent(new Event("input")); // mesmo caminho da digitação
 }
 
@@ -455,11 +466,11 @@ function stepField(id, dir) {
   if (!ticket.ctx || !ticket.filters) return;
   const input = $(id);
   const isQty = id === "ot-qty";
-  if (input.value.trim() && readNumber(id) === null) return; // texto inválido: não adivinha
+  if (input.value.trim() && readText(id) === null) return; // texto inválido: não adivinha
   // campo vazio: parte do preço da compra (TP/SL) ou do preço atual
   const start = id === "ot-tp" || id === "ot-sl" ? calcPrice() || ticket.ctx.price : ticket.ctx.price;
-  const current = readNumber(id) ?? (isQty ? 0 : start);
-  input.value = stepBy(current, isQty ? qtyStep() : ticket.filters.tickSize, dir);
+  const current = readText(id) ?? (isQty ? 0 : start);
+  writeField(id, stepBy(current, isQty ? qtyStep() : ticket.filters.tickSize, dir));
   input.dispatchEvent(new Event("input")); // mesmo caminho da digitação
 }
 
@@ -475,8 +486,8 @@ function renderTypeFields() {
 // (o preço digitado já arredondado ao passo do par, como será enviado)
 function calcPrice() {
   if (ticket.type === "MARKET") return ticket.ctx?.price || 0;
-  const p = readNumber("ot-price-input");
-  return p && ticket.filters ? Number(floorToStep(p, ticket.filters.tickSize)) : p || 0;
+  const p = readText("ot-price-input");
+  return p && ticket.filters ? Number(floorToStep(p, ticket.filters.tickSize)) : Number(p) || 0;
 }
 
 // passo da quantidade como a validação e o server usam: ordem a mercado = MARKET_LOT_SIZE
@@ -489,14 +500,14 @@ function syncLinked() {
   const price = calcPrice();
   if (ticket.filters && price > 0) {
     if (ticket.lastEdited === "qty") {
-      const qty = Number(floorToStep(readNumber("ot-qty") || 0, qtyStep()));
-      $("ot-total").value = qty ? (qty * price).toFixed(2) : "";
+      const qty = Number(floorToStep(readText("ot-qty") ?? 0, qtyStep()));
+      writeField("ot-total", qty ? (qty * price).toFixed(2) : "");
     } else {
       const shown = readNumber("ot-total");
       if (!shown || ticket.type === "MARKET") ticket.wantedTotal = shown;
       const fit = fitTotal(ticket.wantedTotal, price, qtyStep());
-      $("ot-qty").value = fit.quantity;
-      if (ticket.type !== "MARKET" && !ticket.typingTotal && fit.total) $("ot-total").value = fit.total;
+      writeField("ot-qty", fit.quantity);
+      if (ticket.type !== "MARKET" && !ticket.typingTotal && fit.total) writeField("ot-total", fit.total);
     }
   }
   recompute();
@@ -569,11 +580,11 @@ function applySlider(percent) {
   const quantity = sliderQuantity(percent, step, qtyStep());
   ticket.applyingPct = percent / 100;
   ticket.typingTotal = false;
-  $("ot-qty").value = quantity;
+  writeField("ot-qty", quantity);
   if (ticket.side === "BUY") {
     // manda o total, como nos atalhos: mudando o preço, a ordem continua usando o mesmo valor em USDT
     ticket.wantedTotal = Number(quantity) * calcPrice();
-    $("ot-total").value = ticket.wantedTotal.toFixed(2);
+    writeField("ot-total", ticket.wantedTotal.toFixed(2));
     ticket.lastEdited = "total";
   } else ticket.lastEdited = "qty";
   syncLinked();
@@ -597,13 +608,13 @@ function fillFromBalance(pct) {
   const price = calcPrice();
   if (ticket.side === "BUY") {
     const free = ctx.balances[ctx.quoteAsset]?.free || 0;
-    $("ot-total").value = (Math.floor(free * pct * 100) / 100).toFixed(2);
+    writeField("ot-total", (Math.floor(free * pct * 100) / 100).toFixed(2));
     ticket.wantedTotal = readNumber("ot-total");
     ticket.typingTotal = false;
     ticket.lastEdited = "total";
   } else {
     const free = ctx.balances[ctx.baseAsset]?.free || 0;
-    $("ot-qty").value = floorToStep(free * pct, qtyStep());
+    writeField("ot-qty", floorToStep(free * pct, qtyStep()));
     ticket.lastEdited = "qty";
   }
   if (price > 0) syncLinked();
@@ -617,16 +628,16 @@ function currentInput() {
   return {
     side: ticket.side,
     type,
-    price: readNumber("ot-price-input"),
-    stopPrice: readNumber("ot-stop"),
-    quantity: byTotal ? null : readNumber("ot-qty"),
-    quoteQty: byTotal ? readNumber("ot-total") : null,
+    price: readText("ot-price-input"),
+    stopPrice: readText("ot-stop"),
+    quantity: byTotal ? null : readText("ot-qty"),
+    quoteQty: byTotal ? readText("ot-total") : null,
     bracket: $("ot-tpsl").checked ? { takeProfit: readTrigger("ot-tp"), stopLoss: readTrigger("ot-sl") } : null,
   };
 }
 
 // disparo do TP/SL: vazio = não pedido (null); texto ilegível = NaN, que a validação recusa (nunca vira "sem stop")
-const readTrigger = (id) => ($(id).value.trim() ? readNumber(id) ?? NaN : null);
+const readTrigger = (id) => ($(id).value.trim() ? readText(id) ?? NaN : null);
 
 // caixa TP/SL: desmarca e trava quando não vale (venda, mercado, stop-limite, par sem suporte), dizendo o motivo
 function renderBracket() {
@@ -675,7 +686,7 @@ function recompute() {
     return;
   }
   const input = currentInput();
-  const touched = input.quantity || input.quoteQty;
+  const touched = Number(input.quantity) || Number(input.quoteQty);
   const r = validateOrder(input, ticket.filters, {
     refPrice: ctx.price,
     bestBid: ctx.bestBid,
@@ -701,8 +712,8 @@ function summaryText(input, r) {
   const verb = input.side === "BUY" ? "Comprar" : "Vender";
   const o = r.order;
   const qty = o?.quantity ? `${formatQty(o.quantity)} ${ctx.baseAsset}` : o?.quoteOrderQty ? `${fmtUsdt(o.quoteOrderQty)} USDT em ${ctx.baseAsset}` : "--";
-  const at = input.type === "MARKET" ? "a mercado" : `a ${formatPrice(o?.price ?? input.price)} USDT (${TYPE_LABELS[input.type]})`;
-  const stop = o?.stopPrice ? `, disparo em ${formatPrice(o.stopPrice)}` : "";
+  const at = input.type === "MARKET" ? "a mercado" : `a ${fmtOrderPrice(o?.price ?? input.price)} USDT (${TYPE_LABELS[input.type]})`;
+  const stop = o?.stopPrice ? `, disparo em ${fmtOrderPrice(o.stopPrice)}` : "";
   const total = r.notional > 0 ? ` ≈ ${fmtUsdt(r.notional)} USDT` : "";
   const quoteFree = ctx.balances[ctx.quoteAsset]?.free || 0;
   const share = input.side === "BUY" && quoteFree > 0 && r.notional > 0 ? ` (${((r.notional / quoteFree) * 100).toFixed(1).replace(".", ",")}% do saldo em USDT)` : "";

@@ -4,21 +4,27 @@
 import { CHART_ASSET_CHANGED, emit, on, TRADING_ACCOUNT_EVENT, TRADING_MODE_CHANGED } from "../../core/events.js";
 import { isTradingEnabled, refreshTradingStatus, tradingToken } from "../../core/trading.js";
 import { fetchTradingTicket, replaceTradingOrder } from "../../api/binance.js";
-import { formatQty } from "../../core/format.js";
-import { parseFilters, roundToStep, validateOrder } from "../order-ticket/orderFilters.js";
+import { attachDecimalField, formatDecimal, parseDecimal, trimZeros } from "../../core/decimalField.js";
+import { decimalText, parseFilters, roundToStep, validateOrder } from "../order-ticket/orderFilters.js";
 import { describeOrderResult, newClientOrderId, pairNotices, TYPE_LABELS } from "../order-ticket/ticketText.js";
-import { editBlocked, freedByCancel, isUnchanged, linkEdit, parseNumber, stopReached } from "./orderEdit.js";
+import { editBlocked, freedByCancel, isUnchanged, linkEdit, stopReached } from "./orderEdit.js";
 
 const CONFIRM_GUARD_MS = 500; // cliques logo depois de a janela abrir não confirmam (clique duplo na linha)
 
 const $ = (id) => document.getElementById(id);
 let edit = null; // { order, asset, ctx, filters, driver, wantedTotal, next, sending, done, openedAt, onReplaced, onClose }
 
-const readNumber = (id) => parseNumber($(id).value);
+// campos em pt-BR; por dentro, texto no formato da Binance (core/decimalField.js), como na boleta
+const readText = (id) => parseDecimal($(id).value);
+// valor da Binance, do gráfico ou de uma conta → texto do campo, sem zeros sobrando
+const show = (v) => formatDecimal(trimZeros(decimalText(v) ?? ""));
 
 export function initOrderEdit() {
   const dialog = $("order-edit");
   if (!dialog) return;
+  for (const id of ["oe-price", "oe-qty", "oe-total"]) {
+    attachDecimalField($(id), () => edit?.ctx && render([["error", "O texto inserido não é um número claro: digite o valor, com vírgula decimal."]]));
+  }
   $("oe-price").addEventListener("input", () => onInput("price"));
   $("oe-qty").addEventListener("input", () => onInput("quantity"));
   $("oe-total").addEventListener("input", () => onInput("total"));
@@ -58,18 +64,18 @@ export async function openOrderEdit({ order, price = null, onReplaced, onClose }
   const title = $("oe-title");
   title.textContent = `Alterar ordem de ${sell ? "venda" : "compra"} · ${asset}/USDT`;
   title.className = sell ? "is-sell" : "is-buy";
-  const stop = Number(order.stopPrice) > 0 ? ` · disparo em ${formatQty(order.stopPrice)} USDT (não muda)` : "";
+  const stop = Number(order.stopPrice) > 0 ? ` · disparo em ${show(order.stopPrice)} USDT (não muda)` : "";
   $("oe-info").textContent = `Ordem ${order.orderId} · ${TYPE_LABELS[order.type] || order.type}${stop}`;
   $("oe-qty-unit").textContent = asset;
-  $("oe-price-original").textContent = `${formatQty(order.price)} USDT`;
-  $("oe-qty-original").textContent = `${formatQty(order.origQty)} ${asset}`;
+  $("oe-price-original").textContent = `${show(order.price)} USDT`;
+  $("oe-qty-original").textContent = `${show(order.origQty)} ${asset}`;
   $("oe-total-original").textContent = `${fmtTotal(order.price * order.origQty)} USDT`;
   $("oe-cancel").textContent = "Voltar";
   $("oe-confirm").hidden = false;
 
   const blocked = editBlocked(order);
   $("oe-fields").hidden = $("oe-note").hidden = !!blocked;
-  setFields({ price: formatQty(price ?? order.price), quantity: formatQty(order.origQty), total: fmtTotal((price ?? order.price) * order.origQty) });
+  setFields({ price: show(price ?? order.price), quantity: show(order.origQty), total: fmtTotal((price ?? order.price) * order.origQty) });
   render(blocked ? [["error", blocked]] : [["info", "Carregando as regras do par e o saldo..."]]);
   $("order-edit").showModal();
   $("oe-cancel").focus(); // nunca no Confirmar
@@ -81,7 +87,7 @@ export async function openOrderEdit({ order, price = null, onReplaced, onClose }
     if (ctx?.symbol !== order.symbol) throw new Error("Resposta do server de outro par.");
     mine.filters = parseFilters(ctx.filters);
     mine.ctx = ctx;
-    if (price !== null && document.activeElement !== $("oe-price")) $("oe-price").value = formatQty(roundToStep(readNumber("oe-price"), mine.filters.tickSize));
+    if (price !== null && document.activeElement !== $("oe-price")) $("oe-price").value = show(roundToStep(readText("oe-price"), mine.filters.tickSize));
     recompute();
   } catch (err) {
     if (edit !== mine) return;
@@ -91,7 +97,7 @@ export async function openOrderEdit({ order, price = null, onReplaced, onClose }
 }
 
 // total com 2 casas; ordens pequenas demais para 2 casas mostram mais
-const fmtTotal = (v) => (v === null ? "" : v > 0 && v < 1 ? formatQty(v) : v.formatCurrency());
+const fmtTotal = (v) => (v === null ? "" : v > 0 && v < 1 ? show(v.toFixed(8)) : formatDecimal(v.toFixed(2)));
 
 function setFields({ price, quantity, total }) {
   if (price !== undefined) $("oe-price").value = price;
@@ -102,14 +108,14 @@ function setFields({ price, quantity, total }) {
 function onInput(field) {
   if (!edit) return;
   if (field !== "price") edit.driver = field;
-  if (field === "total") edit.wantedTotal = readNumber("oe-total");
+  if (field === "total") edit.wantedTotal = Number(readText("oe-total"));
   recompute(field);
 }
 
 function normalizeFields() {
   if (!edit?.ctx || edit.sending || edit.done) return;
-  const price = readNumber("oe-price");
-  if (price > 0) $("oe-price").value = formatQty(roundToStep(price, edit.filters.tickSize));
+  const price = readText("oe-price");
+  if (price > 0) $("oe-price").value = show(roundToStep(price, edit.filters.tickSize));
   recompute();
 }
 
@@ -117,10 +123,10 @@ function normalizeFields() {
 function recompute(typing = null) {
   if (!edit?.ctx || edit.sending || edit.done) return;
   const { order, ctx, filters, driver } = edit;
-  const typed = readNumber("oe-price");
+  const typed = readText("oe-price");
   const price = typed > 0 ? Number(roundToStep(typed, filters.tickSize)) : null;
-  const linked = linkEdit({ price, quantity: readNumber("oe-qty"), total: edit.wantedTotal }, driver, filters.stepSize);
-  if (typing !== "quantity") setFields({ quantity: linked.quantity && formatQty(linked.quantity) });
+  const linked = linkEdit({ price, quantity: readText("oe-qty"), total: edit.wantedTotal }, driver, filters.stepSize);
+  if (typing !== "quantity") setFields({ quantity: linked.quantity && show(linked.quantity) });
   if (typing !== "total") setFields({ total: fmtTotal(linked.total) });
 
   const freed = freedByCancel(order);

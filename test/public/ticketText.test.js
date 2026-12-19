@@ -1,7 +1,15 @@
 // Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, newClientOrderId, orderPreview, tradingUnavailableFor, withoutRedundantOk } from "../../public/components/order-ticket/ticketText.js";
+import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, fmtOrderPrice, newClientOrderId, orderPreview, tradingUnavailableFor, withoutRedundantOk } from "../../public/components/order-ticket/ticketText.js";
+
+test("fmtOrderPrice: preço da ordem exato, sem arredondar", () => {
+  assert.equal(fmtOrderPrice("0.000012345"), "0,00001235"); // 9 casas não existem na Binance (máximo 8)
+  assert.equal(fmtOrderPrice("0.00012345"), "0,00012345");
+  assert.equal(fmtOrderPrice("0.12345678"), "0,12345678");
+  assert.equal(fmtOrderPrice("1.23456"), "1,23456");
+  assert.equal(fmtOrderPrice("49000.10"), "49.000,10");
+});
 
 test("newClientOrderId: formato aceito pelo server e diferente a cada chamada", () => {
   const ids = new Set(Array.from({ length: 200 }, () => newClientOrderId()));
