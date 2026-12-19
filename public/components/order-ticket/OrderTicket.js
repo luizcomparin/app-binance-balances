@@ -61,6 +61,7 @@ const ticket = {
   typingTotal: false, // digitando no Total: o campo só é ajustado ao terminar
   reqId: 0,
   result: null, // último validateOrder
+  summary: "", // resumo da ordem de result
   pending: null, // ordem mostrada na confirmação
   sending: false, // ordem (ou teste) em andamento: trava os botões
   orders: [], // ordens abertas da conta de negociação no par
@@ -300,7 +301,6 @@ async function loadTicket({ resetPrice = false, silent = false } = {}) {
     closeConfirm();
     $("ot-validate").disabled = true;
     $("ot-send").disabled = true;
-    $("ot-summary").textContent = "";
     showMessages([{ kind: "error", text: err.message }]);
     if (err.status === 403) refreshTradingStatus(); // server reiniciou (voltou a Negociação off) ou sessão nova
   }
@@ -323,7 +323,6 @@ function clearTicketContext() {
   renderSendButton(); // rótulo já com o par novo (desabilitado até a boleta dele carregar)
   renderButtons();
   renderPreview();
-  $("ot-summary").textContent = "";
   showMessages([]);
 }
 
@@ -693,12 +692,8 @@ function recompute() {
   ticket.result = r;
   renderFee(input, r.notional);
   renderButtons();
-  $("ot-summary").textContent = touched ? summaryText(input, r) : "";
-  showMessages(
-    touched
-      ? [...r.errors.map((text) => ({ kind: "error", text })), ...r.warnings.map((text) => ({ kind: "warning", text }))]
-      : []
-  );
+  ticket.summary = r.order ? summaryText(input, r) : ""; // mostrado na confirmação, com os avisos (openConfirm)
+  showMessages(touched ? r.errors.map((text) => ({ kind: "error", text })) : []);
 }
 
 function summaryText(input, r) {
@@ -767,6 +762,8 @@ function openConfirm() {
   if (!r?.order || !ticket.ctx || ticket.sending || unavailable()) return;
   $("ot-confirm-yes").textContent = ticket.side === "BUY" ? "Confirmar compra" : "Confirmar venda";
   ticket.pending = { symbol: ticket.ctx.symbol, ...r.order }; // a ordem exatamente como está no resumo (#ot-summary)
+  $("ot-summary").textContent = ticket.summary;
+  $("ot-confirm-warnings").replaceChildren(...r.warnings.map((text) => li("warning", text)));
   ticket.confirmOpenedAt = Date.now();
   $("ot-confirm").hidden = false;
   // foco em "Voltar": um Enter repetido/segurado (o mesmo que abriu a confirmação) nunca confirma a ordem

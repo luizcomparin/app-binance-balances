@@ -34,7 +34,6 @@
   z-index: 1;
 }
 
-.ot-summary,
 .ot-confirm,
 .ot-aside > .ot-messages,
 .ot-orders-head {
@@ -502,8 +501,7 @@
 }
 
 .ot-summary {
-  margin-top: 0;
-  margin-bottom: 0;
+  margin: 0;
   font-size: 12px;
 }
 
@@ -584,6 +582,7 @@
 .ot-confirm-actions {
   display: flex;
   gap: 8px;
+  margin-top: 6px;
 }
 
 /* ordens abertas da conta de negociação */

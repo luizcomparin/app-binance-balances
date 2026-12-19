@@ -173,10 +173,10 @@
     </div>
 
     <div class="ot-aside">
-      <p class="ot-summary" id="ot-summary"></p>
-
-      <!-- confirmação antes de enviar (só os botões: o resumo e os avisos da ordem já estão em volta): qualquer mudança nos campos fecha o painel -->
+      <!-- confirmação antes de enviar (resumo e avisos da ordem, só aqui): qualquer mudança nos campos fecha o painel -->
       <div class="ot-confirm" id="ot-confirm" hidden>
+        <p class="ot-summary" id="ot-summary"></p>
+        <ul class="ot-messages" id="ot-confirm-warnings"></ul>
         <div class="ot-confirm-actions">
           <button type="button" class="ot-send buy" id="ot-confirm-yes">Confirmar</button>
           <button type="button" class="ghost" id="ot-confirm-no">Voltar</button>

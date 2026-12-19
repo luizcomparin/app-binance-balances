@@ -52,7 +52,7 @@ storage: []
 - **Estrutura visual da boleta Spot da Binance**, em colunas (`.ot-main`; uma só abaixo de 900 px):
   - à esquerda, o formulário empilhado (`#ot-form`): Comprar/Vender (um lado por vez), tipos em abas, campos com rótulo à esquerda e unidade à direita, barra de % do saldo, disponível/máximo e os botões;
   - no meio (`.ot-book`), o botão do [livro de ordens](livro-de-ordens.md), que abre a coluna do livro; clicar num preço dele preenche o campo Preço (`fillBookPrice`);
-  - à direita (`.ot-aside`), resumo, confirmação, avisos, resultado e ordens abertas. Assim os avisos não empurram os botões.
+  - à direita (`.ot-aside`), confirmação (com resumo e avisos), erros, resultado e ordens abertas. Assim os avisos não empurram os botões.
   - Em janela baixa, a boleta rola por dentro.
 - **Vendo a conta Acumulação, na conta real:** um aviso (`#ot-unavailable`) de que a negociação nela ainda não está implementada ocupa o lugar do formulário e das ordens abertas (`tradingUnavailableFor`, em `ticketText.js`).
   - O [livro de ordens](livro-de-ordens.md) continua, porque não depende da conta; clicar num preço dele não faz nada. O par ainda vem de `GET /trading/ticket`, e um erro ao carregá-lo aparece no aviso.
@@ -88,10 +88,10 @@ storage: []
   - `validateOrder` aponta **erros**: mínimos e máximos de preço, quantidade e valor; saldo; **limite por ordem** (`maxNotional` = `TRADING_MAX_ORDER_USDT`). Na **venda com preço** (limite, stop-limite), o teto usa o maior entre o preço digitado, o atual e a melhor oferta de compra, porque uma venda abaixo do mercado executa na hora pelo preço de mercado; só-maker que cruzaria o livro; disparo faltando;
   - e **avisos**: executa na hora (cruza o livro); preço a mais de 10% do atual; fora da faixa da média recente (`PERCENT_PRICE_BY_SIDE`); stop que dispara na hora; ordem acima de 50% do saldo (`LARGE_SHARE`).
 - **"Executa na hora":** compara com as **melhores ofertas do livro** (`bestBid`/`bestAsk`; sem elas, com o último preço). Comprar exatamente no último preço normalmente **não** cruza o livro.
-- **Resumo** ao vivo: "Comprar 0,00123 BTC a 49.000,12 USDT (limite) ≈ 60,27 USDT (6,0% do saldo em USDT)".
+- **Erros** dos campos aparecem enquanto se digita (`#ot-messages`). O **resumo** e os **avisos** (ex.: "Preço 28,0% distante do preço atual.") só aparecem na confirmação. Exemplo de resumo: "Comprar 0,00123 BTC a 49.000,12 USDT (limite) ≈ 60,27 USDT (6,0% do saldo em USDT)".
 - **Validar:** ordem de teste (`POST /trading/order/test`). Mostra a aceitação e a taxa padrão (maker/taker), ou o erro traduzido. **Nada vai para o livro.**
 - **Comprar/Vender <MOEDA>** (verde/vermelho; Enter no formulário também) abre a **confirmação** dentro da boleta.
-  - Mostra só os botões "Confirmar compra/venda" e "Voltar". O resumo exato (`#ot-summary`, acima) e os avisos (`#ot-messages`, abaixo) já estão na boleta e não se repetem nela; o ambiente está no título das ordens abertas.
+  - Funciona como uma prévia: mostra o resumo exato (`#ot-summary`), os avisos (`#ot-confirm-warnings`) e os botões "Confirmar compra/venda" e "Voltar". O ambiente está no título das ordens abertas.
   - **Qualquer mudança nos campos fecha a confirmação**, que vale só para a ordem que mostrava (`ticket.pending`).
   - A confirmação abre com o **foco em "Voltar"**, e cliques em "Confirmar" nos primeiros 0,5 s são ignorados (`CONFIRM_GUARD_MS`). Um Enter duplo ou segurado, o mesmo que abriu a confirmação, nunca envia a ordem.
 - **Confirmar:**
@@ -313,7 +313,7 @@ Os erros saem como `{ error, kind, code, clientOrderId }`.
 - **Conta real, vendo a Acumulação**, com o modo Negociável ligado: aviso no lugar da boleta e das ordens abertas, e o livro abre e se atualiza. Trocando para Trade, a boleta volta.
 - Página **com** a chave da testnet no `.env`:
   1. Ligue o interruptor (confirmação) e veja a boleta embaixo, com TESTNET e o par do gráfico no título das ordens abertas, o preço no campo e o saldo da testnet.
-  2. Preencha uma compra limite e confira o arredondamento, o total e o resumo. Clique em **Validar** e espere "A Binance aceitou a ordem de teste".
+  2. Preencha uma compra limite e confira o arredondamento e o total (o resumo e os avisos só aparecem na confirmação). Clique em **Validar** e espere "A Binance aceitou a ordem de teste".
   3. Clique na mira do campo Preço e depois no gráfico: o campo recebe o preço clicado, e o total acompanha. Repita e cancele com Esc. Faça o mesmo no Disparo (stop-limite), no TP e no SL.
      - Digite um preço: a linha de prévia aparece no gráfico e acompanha preço, quantidade e lado. O mesmo no Disparo (stop-limite), no TP e no SL. Elas somem em Mercado, ao recolher a boleta e depois de enviar a ordem.
   4. Clique em **Comprar BTC**, confira a confirmação, mude a quantidade (a confirmação fecha), envie de novo e confirme.
