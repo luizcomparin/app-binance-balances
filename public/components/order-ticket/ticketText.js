@@ -79,19 +79,31 @@ export function describeOrderResult(res, base) {
  */
 export const withoutRedundantOk = (messages, stream) => (stream?.status === "live" ? messages.filter((m) => m.kind !== "ok") : messages);
 
+// "+6,1%" | "−4,1%": distância do disparo (TP ou SL) até o preço da compra
+function bracketDistance(trigger, price, locale = "pt-BR") {
+  const dist = (Number(trigger) / Number(price) - 1) * 100;
+  return `${dist > 0 ? "+" : "−"}${onePlace(Math.abs(dist), locale)}%`;
+}
+
 /**
  * Linhas de prévia no gráfico da ordem sendo montada: [{ kind, price, title }], kind = "BUY" | "SELL" (preço da ordem),
  * "STOP" (disparo, só no stop-limite), "TP" | "SL" (se informados). Preço ausente ou inválido = sem aquela linha;
- * a mercado = nenhuma. A etiqueta da ordem segue a das ordens abertas (openOrderTitle, em overlays.js). Os preços e a quantidade chegam já no passo do par.
+ * a mercado = nenhuma. A etiqueta da ordem segue a das ordens abertas (openOrderTitle, em overlays.js);
+ * a do TP e a do SL trazem a distância até o preço da compra e o ganho ou a perda em USDT, sem as taxas. Os preços e a quantidade chegam já no passo do par.
  */
 export function orderPreview({ side, type, price, stopPrice, takeProfit, stopLoss, quantity }) {
   if (type === "MARKET") return [];
   const qty = quantity > 0 ? ` ${formatQty(quantity)} · ${fmtUsdt(quantity * price)} USDT` : "";
+  const result = (trigger) => {
+    if (!(price > 0) || !(trigger > 0)) return "";
+    const gain = (trigger - price) * quantity;
+    return ` ${bracketDistance(trigger, price)}${quantity > 0 ? ` · ${gain > 0 ? "+" : "−"}${fmtUsdt(Math.abs(gain))} USDT` : ""}`;
+  };
   return [
     { kind: side, price, title: `Prévia: ${side === "SELL" ? "V" : "C"}${qty}` },
     { kind: "STOP", price: type === "STOP_LOSS_LIMIT" ? stopPrice : null, title: "Prévia: disparo" },
-    { kind: "TP", price: takeProfit, title: "Prévia: TP" },
-    { kind: "SL", price: stopLoss, title: "Prévia: SL" },
+    { kind: "TP", price: takeProfit, title: `Prévia: TP${result(takeProfit)}` },
+    { kind: "SL", price: stopLoss, title: `Prévia: SL${result(stopLoss)}` },
   ].filter((l) => Number.isFinite(l.price) && l.price > 0);
 }
 
@@ -100,10 +112,7 @@ export function orderPreview({ side, type, price, stopPrice, takeProfit, stopLos
  * com a distância até o preço da compra. "" sem TP/SL.
  */
 export function describeBracket({ takeProfit, stopLoss, price } = {}, locale = "pt-BR") {
-  const part = (label, v) => {
-    const dist = (Number(v) / Number(price) - 1) * 100;
-    return `${label} ${fmtOrderPrice(v, locale)} (${dist > 0 ? "+" : "−"}${onePlace(Math.abs(dist), locale)}%)`;
-  };
+  const part = (label, v) => `${label} ${fmtOrderPrice(v, locale)} (${bracketDistance(v, price, locale)})`;
   const parts = [];
   if (Number(takeProfit) > 0) parts.push(part("TP", takeProfit));
   if (Number(stopLoss) > 0) parts.push(part("SL", stopLoss));

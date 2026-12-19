@@ -80,9 +80,10 @@ test("orderPreview: disparo só no stop-limite; TP e SL só quando informados", 
   const buy = "BUY 100 Prévia: C 1 · 100,00 USDT";
   assert.deepEqual(kinds({ stopPrice: 95 }), [buy]);
   assert.deepEqual(kinds({ type: "STOP_LOSS_LIMIT", stopPrice: 95 }), [buy, "STOP 95 Prévia: disparo"]);
-  assert.deepEqual(kinds({ takeProfit: 120, stopLoss: 80 }), [buy, "TP 120 Prévia: TP", "SL 80 Prévia: SL"]);
-  assert.deepEqual(kinds({ takeProfit: 120, stopLoss: NaN }), [buy, "TP 120 Prévia: TP"]);
+  assert.deepEqual(kinds({ takeProfit: 120, stopLoss: 80 }), [buy, "TP 120 Prévia: TP +20,0% · +20,00 USDT", "SL 80 Prévia: SL −20,0% · −20,00 USDT"]);
+  assert.deepEqual(kinds({ takeProfit: 120, stopLoss: NaN }), [buy, "TP 120 Prévia: TP +20,0% · +20,00 USDT"]);
   assert.deepEqual(kinds({ price: 0, takeProfit: null, stopLoss: 80 }), ["SL 80 Prévia: SL"]); // preço ainda vazio
+  assert.deepEqual(kinds({ quantity: 0, takeProfit: 120 }), ["BUY 100 Prévia: C", "TP 120 Prévia: TP +20,0%"]); // sem quantidade: só a %
 });
 
 test("describeOrderResult: aberta, executada, parcial e reconciliada", () => {
