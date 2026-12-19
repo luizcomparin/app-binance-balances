@@ -35,6 +35,10 @@
   font-size: 12px;
 }
 
+.oe-help {
+  margin-top: 10px;
+}
+
 .oe-fields {
   display: flex;
   flex-direction: column;

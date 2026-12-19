@@ -75,7 +75,7 @@ export async function openOrderEdit({ order, price = null, onReplaced, onClose }
   $("oe-confirm").hidden = false;
 
   const blocked = editBlocked(order);
-  $("oe-fields").hidden = $("oe-note").hidden = !!blocked;
+  $("oe-fields").hidden = $("oe-help").hidden = !!blocked;
   setFields({ price: show(price ?? order.price), quantity: show(order.origQty), total: fmtTotal((price ?? order.price) * order.origQty) });
   render(blocked ? [["error", blocked]] : [["info", "Carregando as regras do par e o saldo..."]]);
   $("order-edit").showModal();
@@ -162,7 +162,7 @@ function validate() {
   mark("oe-qty", Number(quantity) !== Number(order.origQty));
   mark("oe-total", !unchanged);
   edit.alert = unchanged || !(price > 0) ? null : worsePrice(input, ctx);
-  render(edit.sticky ?? (unchanged ? [["info", "Mude o preço, a quantidade ou o total para alterar a ordem."]] : errors.length ? errors.map((t) => ["error", t]) : r.warnings.map((t) => ["warning", t])));
+  render(edit.sticky ?? (unchanged ? [] : errors.length ? errors.map((t) => ["error", t]) : r.warnings.map((t) => ["warning", t])));
 }
 
 // erro que a releitura do preço não apaga: fica até a próxima mudança nos campos
@@ -218,7 +218,7 @@ function render(messages) {
 function finish(messages) {
   edit.sending = false;
   edit.done = true;
-  $("oe-confirm").hidden = true;
+  $("oe-confirm").hidden = $("oe-help").hidden = true;
   $("oe-cancel").textContent = "Fechar";
   render(messages);
 }
