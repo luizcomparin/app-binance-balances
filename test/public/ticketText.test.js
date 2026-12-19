@@ -49,6 +49,8 @@ test("sortOpenOrders: ordena por número, sem valor no fim, sem mexer na lista o
   assert.equal(ids("updated", "asc"), "daebc");
   assert.equal(ids("total", "desc"), "daecb");
   assert.equal(ids("total", "asc"), "caedb");
+  assert.equal(ids("price", "desc"), "aecdb");
+  assert.equal(ids("price", "asc"), "dceab");
   assert.equal(orders.map((o) => o.orderId).join(""), "abcde");
 });
 

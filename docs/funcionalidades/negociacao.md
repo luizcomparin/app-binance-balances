@@ -132,7 +132,7 @@ storage: []
 ### Ordens abertas e cancelamento (`#ot-orders`, na boleta)
 
 - Lista as ordens abertas **do par na conta de negociação** (`GET /trading/open-orders/<MOEDA>`). A tabela tem cabeçalho (some com a lista vazia) e as colunas lado, tipo, preço (e disparo), quantidade (e executado), total, origem ("app" se o `clientOrderId` começa com `app-`, senão "fora do app") e "Atualizada em" (`updateTime` da Binance, no fuso local).
-- **Ordenação:** clicar no cabeçalho de "Total" ou "Atualizada em" alterna entre decrescente (▼), crescente (▲) e o padrão (`nextOrdersSort`, `sortOpenOrders`). O padrão é "Atualizada em", mais recente primeiro; nessa coluna ele já é o decrescente, então o clique alterna só entre os dois. ⇅ marca a coluna inativa. Ordens sem total (a mercado, ou TP/SL esperando a compra) ficam sempre no fim. A escolha vale até recarregar a página.
+- **Ordenação:** clicar no cabeçalho de "Preço", "Total" ou "Atualizada em" alterna entre decrescente (▼), crescente (▲) e o padrão (`nextOrdersSort`, `sortOpenOrders`). O padrão é "Atualizada em", mais recente primeiro; nessa coluna ele já é o decrescente, então o clique alterna só entre os dois. ⇅ marca a coluna inativa. Ordens sem preço ou total (a mercado, ou TP/SL esperando a compra) ficam sempre no fim. A escolha vale até recarregar a página.
 - As tabelas do resto do app mostram a **conta principal** (chave de leitura), não a de negociação.
 - Recarrega ao abrir a boleta, ao trocar de moeda, depois de enviar e de cancelar, e no ↻.
 - **Ao trocar de moeda, a lista do par anterior sai da tela na hora.** O título mostra "(carregando…)" até chegar a do par novo, que é buscada mesmo que a boleta falhe.

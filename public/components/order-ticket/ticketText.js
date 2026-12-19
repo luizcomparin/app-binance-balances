@@ -158,6 +158,7 @@ export const DEFAULT_ORDERS_SORT = Object.freeze({ key: "updated", dir: "desc" }
 
 // null = sem valor para comparar (ordem a mercado, ou TP/SL esperando a compra)
 const ORDERS_SORT_VALUES = {
+  price: (o) => Number(o.price) || null,
   total: (o) => Number(o.price) * Number(o.origQty) || null,
   updated: (o) => o.updateTime || null,
 };
