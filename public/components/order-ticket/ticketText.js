@@ -23,11 +23,13 @@ export const TYPE_LABELS = {
   TAKE_PROFIT_LIMIT: "take profit limite",
 };
 
-// valor em USDT com 2 casas (pt-BR)
-export const fmtUsdt = (v) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// valor em USDT com 2 casas
+export const fmtUsdt = (v, locale = "pt-BR") => Number(v).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Preço de uma ordem, exato (formatPrice arredonda a 4 dígitos significativos): é o valor que vai ou foi para a Binance. */
-export const fmtOrderPrice = (v) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: Number(v) >= 1 ? 2 : 0, maximumFractionDigits: 8 });
+export const fmtOrderPrice = (v, locale = "pt-BR") => Number(v).toLocaleString(locale, { minimumFractionDigits: Number(v) >= 1 ? 2 : 0, maximumFractionDigits: 8 });
+
+const onePlace = (v, locale) => (locale === "pt-BR" ? v.toFixed(1).replace(".", ",") : v.toFixed(1));
 
 const CLIENT_ID = /^app-[A-Za-z0-9_-]{6,32}$/;
 
@@ -97,15 +99,32 @@ export function orderPreview({ side, type, price, stopPrice, takeProfit, stopLos
  * TP/SL por extenso, para o resumo e a confirmação: "TP 52.000,00 (+6,1%) · SL 47.000,00 (−4,1%), venda a mercado",
  * com a distância até o preço da compra. "" sem TP/SL.
  */
-export function describeBracket({ takeProfit, stopLoss, price } = {}) {
+export function describeBracket({ takeProfit, stopLoss, price } = {}, locale = "pt-BR") {
   const part = (label, v) => {
     const dist = (Number(v) / Number(price) - 1) * 100;
-    return `${label} ${fmtOrderPrice(v)} (${dist > 0 ? "+" : "−"}${Math.abs(dist).toFixed(1).replace(".", ",")}%)`;
+    return `${label} ${fmtOrderPrice(v, locale)} (${dist > 0 ? "+" : "−"}${onePlace(Math.abs(dist), locale)}%)`;
   };
   const parts = [];
   if (Number(takeProfit) > 0) parts.push(part("TP", takeProfit));
   if (Number(stopLoss) > 0) parts.push(part("SL", stopLoss));
   return parts.length ? `${parts.join(" · ")}, venda a mercado` : "";
+}
+
+/**
+ * Resumo da ordem para a confirmação. order = a ordem como vai para o server (textos no formato da Binance);
+ * locale "en-US" = a mesma frase com os números no padrão americano (a 2ª linha da confirmação).
+ */
+export function describeOrder(order, { notional, base, quoteFree }, locale = "pt-BR") {
+  const buy = order.side === "BUY";
+  const qty = order.quantity
+    ? `${Number(order.quantity).toLocaleString(locale, { maximumFractionDigits: 8 })} ${base}`
+    : `${fmtUsdt(order.quoteOrderQty, locale)} USDT em ${base}`;
+  const at = order.type === "MARKET" ? "a mercado" : `a ${fmtOrderPrice(order.price, locale)} USDT (${TYPE_LABELS[order.type]})`;
+  const stop = order.stopPrice ? `, disparo em ${fmtOrderPrice(order.stopPrice, locale)}` : "";
+  const total = notional > 0 ? ` ≈ ${fmtUsdt(notional, locale)} USDT` : "";
+  const share = buy && quoteFree > 0 && notional > 0 ? ` (${onePlace((notional / quoteFree) * 100, locale)}% do saldo em USDT)` : "";
+  const bracket = order.takeProfit || order.stopLoss ? `; depois, ${describeBracket(order, locale)}` : "";
+  return `${buy ? "Comprar" : "Vender"} ${qty} ${at}${stop}${total}${share}${bracket}`;
 }
 
 /** Por que o TP/SL não pode ser usado agora, ou null se pode. support = bracketSupport de /trading/ticket. */

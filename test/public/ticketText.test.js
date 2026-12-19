@@ -1,7 +1,7 @@
 // Textos e identificadores da boleta (public/components/order-ticket/ticketText.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrderResult, describeStreamStatus, describeUnresolved, fmtOrderPrice, newClientOrderId, orderPreview, tradingUnavailableFor, withoutRedundantOk } from "../../public/components/order-ticket/ticketText.js";
+import { bracketBlocked, describeBracket, describeExecution, describeOpenOrder, describeOrder, describeOrderResult, describeStreamStatus, describeUnresolved, fmtOrderPrice, newClientOrderId, orderPreview, tradingUnavailableFor, withoutRedundantOk } from "../../public/components/order-ticket/ticketText.js";
 
 test("fmtOrderPrice: preço da ordem exato, sem arredondar", () => {
   assert.equal(fmtOrderPrice("0.000012345"), "0,00001235"); // 9 casas não existem na Binance (máximo 8)
@@ -154,6 +154,19 @@ test("pairNotices / pairTradable: par sem permissão ou fora de negociação blo
   assert.equal(pairTradable({ ...ok, symbolAllowed: undefined }), false); // campo faltando não libera
   assert.equal(pairTradable(null), false);
   assert.deepEqual(pairNotices(null), []);
+});
+
+test("describeOrder: a mesma frase em pt-BR e com os números no padrão americano", () => {
+  const limit = { side: "BUY", type: "LIMIT", quantity: "852830", price: "0.00000265" };
+  const d = { notional: 2.2599995, base: "PEPE", quoteFree: 4.52 };
+  assert.equal(describeOrder(limit, d), "Comprar 852.830 PEPE a 0,00000265 USDT (limite) ≈ 2,26 USDT (50,0% do saldo em USDT)");
+  assert.equal(describeOrder(limit, d, "en-US"), "Comprar 852,830 PEPE a 0.00000265 USDT (limite) ≈ 2.26 USDT (50.0% do saldo em USDT)");
+  const stop = { side: "SELL", type: "STOP_LOSS_LIMIT", quantity: "0.00150", price: "49000.10", stopPrice: "49500.00" };
+  assert.equal(describeOrder(stop, { notional: 73.5, base: "BTC", quoteFree: 1 }, "en-US"), "Vender 0.0015 BTC a 49,000.10 USDT (stop-limite), disparo em 49,500.00 ≈ 73.50 USDT");
+  const market = { side: "BUY", type: "MARKET", quoteOrderQty: "1234.5" };
+  assert.equal(describeOrder(market, { notional: 1234.5, base: "BTC", quoteFree: 0 }, "en-US"), "Comprar 1,234.50 USDT em BTC a mercado ≈ 1,234.50 USDT");
+  const tpsl = { side: "BUY", type: "LIMIT", quantity: "1", price: "50000", takeProfit: "52000", stopLoss: "47500" };
+  assert.match(describeOrder(tpsl, { notional: 50000, base: "BTC" }, "en-US"), /; depois, TP 52,000\.00 \(\+4\.0%\) · SL 47,500\.00 \(−5\.0%\), venda a mercado$/);
 });
 
 test("describeBracket: distância até o preço da compra", () => {

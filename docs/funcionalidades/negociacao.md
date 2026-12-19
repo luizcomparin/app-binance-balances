@@ -94,7 +94,7 @@ storage: []
 - **Erros** dos campos aparecem enquanto se digita (`#ot-messages`). O **resumo** e os **avisos** (ex.: "Preço 28,0% distante do preço atual.") só aparecem na confirmação. Exemplo de resumo: "Comprar 0,00123 BTC a 49.000,12 USDT (limite) ≈ 60,27 USDT (6,0% do saldo em USDT)".
 - **Validar:** ordem de teste (`POST /trading/order/test`). Mostra a aceitação e a taxa padrão (maker/taker), ou o erro traduzido. **Nada vai para o livro.**
 - **Comprar/Vender <MOEDA>** (verde/vermelho; Enter no formulário também) abre a **confirmação** dentro da boleta.
-  - Funciona como uma prévia: mostra o resumo exato (`#ot-summary`), os avisos (`#ot-confirm-warnings`) e os botões "Confirmar compra/venda" e "Voltar". O ambiente está no título das ordens abertas.
+  - Funciona como uma prévia: mostra o resumo exato (`#ot-summary`), a mesma frase com os números no padrão americano (`#ot-summary-en`; as duas saem da ordem que será enviada, `describeOrder`), os avisos (`#ot-confirm-warnings`) e os botões "Confirmar compra/venda" e "Voltar". O ambiente está no título das ordens abertas.
   - **Qualquer mudança nos campos fecha a confirmação**, que vale só para a ordem que mostrava (`ticket.pending`).
   - A confirmação abre com o **foco em "Voltar"**, e cliques em "Confirmar" nos primeiros 0,5 s são ignorados (`CONFIRM_GUARD_MS`). Um Enter duplo ou segurado, o mesmo que abriu a confirmação, nunca envia a ordem.
 - **Confirmar:**

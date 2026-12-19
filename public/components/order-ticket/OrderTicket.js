@@ -25,7 +25,7 @@ import { estimateFee } from "./orderFees.js";
 import { initOrderBook, setOrderBookCollapsed, setOrderBookPair } from "./OrderBook.js";
 import {
   bracketBlocked,
-  describeBracket,
+  describeOrder,
   describeExecution,
   describeOpenOrder,
   describeOrderResult,
@@ -33,11 +33,9 @@ import {
   describeUnresolved,
   describeUnresolvedAction,
   cancelAllTarget,
-  fmtOrderPrice,
   fmtUsdt,
   newClientOrderId,
   orderPreview,
-  TYPE_LABELS,
   withoutRedundantOk,
   ticketAssetFor,
   tradingUnavailableFor,
@@ -63,7 +61,6 @@ const ticket = {
   typingTotal: false, // digitando no Total: o campo só é ajustado ao terminar
   reqId: 0,
   result: null, // último validateOrder
-  summary: "", // resumo da ordem de result
   pending: null, // ordem mostrada na confirmação
   sending: false, // ordem (ou teste) em andamento: trava os botões
   orders: [], // ordens abertas da conta de negociação no par
@@ -703,22 +700,7 @@ function recompute() {
   ticket.result = r;
   renderFee(input, r.notional);
   renderButtons();
-  ticket.summary = r.order ? summaryText(input, r) : ""; // mostrado na confirmação, com os avisos (openConfirm)
   showMessages(touched ? r.errors.map((text) => ({ kind: "error", text })) : []);
-}
-
-function summaryText(input, r) {
-  const ctx = ticket.ctx;
-  const verb = input.side === "BUY" ? "Comprar" : "Vender";
-  const o = r.order;
-  const qty = o?.quantity ? `${formatQty(o.quantity)} ${ctx.baseAsset}` : o?.quoteOrderQty ? `${fmtUsdt(o.quoteOrderQty)} USDT em ${ctx.baseAsset}` : "--";
-  const at = input.type === "MARKET" ? "a mercado" : `a ${fmtOrderPrice(o?.price ?? input.price)} USDT (${TYPE_LABELS[input.type]})`;
-  const stop = o?.stopPrice ? `, disparo em ${fmtOrderPrice(o.stopPrice)}` : "";
-  const total = r.notional > 0 ? ` ≈ ${fmtUsdt(r.notional)} USDT` : "";
-  const quoteFree = ctx.balances[ctx.quoteAsset]?.free || 0;
-  const share = input.side === "BUY" && quoteFree > 0 && r.notional > 0 ? ` (${((r.notional / quoteFree) * 100).toFixed(1).replace(".", ",")}% do saldo em USDT)` : "";
-  const bracket = o?.takeProfit || o?.stopLoss ? `; depois, ${describeBracket(o)}` : "";
-  return `${verb} ${qty} ${at}${stop}${total}${share}${bracket}`;
 }
 
 // botões Validar/Enviar: só com ordem válida e nada em andamento (evita clique duplo)
@@ -772,8 +754,10 @@ function openConfirm() {
   const r = ticket.result;
   if (!r?.order || !ticket.ctx || ticket.sending || unavailable()) return;
   $("ot-confirm-yes").textContent = ticket.side === "BUY" ? "Confirmar compra" : "Confirmar venda";
-  ticket.pending = { symbol: ticket.ctx.symbol, ...r.order }; // a ordem exatamente como está no resumo (#ot-summary)
-  $("ot-summary").textContent = ticket.summary;
+  ticket.pending = { symbol: ticket.ctx.symbol, ...r.order }; // a ordem exatamente como está no resumo (#ot-summary e #ot-summary-en)
+  const details = { notional: r.notional, base: ticket.ctx.baseAsset, quoteFree: ticket.ctx.balances[ticket.ctx.quoteAsset]?.free || 0 };
+  $("ot-summary").textContent = describeOrder(r.order, details);
+  $("ot-summary-en").textContent = describeOrder(r.order, details, "en-US");
   $("ot-confirm-warnings").replaceChildren(...r.warnings.map((text) => li("warning", text)));
   ticket.confirmOpenedAt = Date.now();
   $("ot-confirm").hidden = false;
