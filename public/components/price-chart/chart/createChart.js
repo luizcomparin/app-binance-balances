@@ -44,7 +44,7 @@ const DEFAULT_MARGINS = { top: 0.2, bottom: 0.1 };
  *   onOrderEdit(orderId, preço | null) (linha de ordem aberta solta em outro preço, ou clique duplo nela) }
  *
  * update(opts): opts = { asset, points, interval, mode, logScale (eixo de preço logarítmico), avg, orders: { buys, sells, totals },
- *                        openOrders: { buys, sells } | null, projectedAvg, fixedAvg, dcaAvg, window, prepended,
+ *                        openOrders: { buys, sells } | null, orderLineSettings: aparência das linhas delas (chart/openOrderStyle.js), projectedAvg, fixedAvg, dcaAvg, window, prepended,
  *                        indicators: [{ id, kind: "ma"|"bb", period, type?, mult?, color, opacity, visible }],
  *                        volume: painel de volume ligado, volumeAverages: médias do volume ([{ id, kind: "vma", ... }]),
  *                        cvd: configurações do painel de CVD/Delta ({ type, color, opacity }) | null (desligado),

@@ -13,12 +13,15 @@
 // fracas, opacidade, cores, perfil e rótulos (chart/liquidationOverlay.js → LIQ_MAP_DEFAULT).
 // E o da engrenagem do Projetor de médias (camada): média de foco, cenário, prazo, ritmo e curva de
 // encontro (maProjection.js → MAP_DEFAULT e normalizeMaProjection).
+// E o da engrenagem de Ordens abertas (camada): cor, espessura e traço das linhas de compra e de venda e o
+// conteúdo da etiqueta (chart/openOrderStyle.js → ORDER_LINE_DEFAULT e normalizeOrderLineSettings).
 import { normalizeRsiSettings } from "./chart/rsi.js";
 import { normalizeMacdSettings } from "./chart/macd.js";
 import { normalizeLiqMapSettings } from "./chart/liquidationOverlay.js";
 import { formatLiqLimit, normalizeLiqPaneSettings, parseBubblesLimit } from "./chart/liquidationBubbles.js";
 import { clampOpacity, handleColorClick, initVolumeAverageControls, watchColorPickerClose } from "./indicatorControls.js";
 import { formatUsdShort } from "../../core/format.js";
+import { normalizeOrderLineSettings, ORDER_LINE_STYLES, ORDER_LINE_WIDTHS, ORDER_SIDE_TEXTS } from "./chart/openOrderStyle.js";
 import { focusKey, MAX_HORIZON, normalizeMaProjection } from "./maProjection.js";
 
 const CVD_STORAGE_KEY = "priceChartCvd";
@@ -27,6 +30,7 @@ const RSI_STORAGE_KEY = "priceChartRsi";
 const MACD_STORAGE_KEY = "priceChartMacd";
 const LIQMAP_STORAGE_KEY = "priceChartLiqMapSettings";
 const MAPROJ_STORAGE_KEY = "priceChartMaProjectionSettings";
+const ORDER_LINES_STORAGE_KEY = "priceChartOrderLines"; // entra nos layouts pelo prefixo priceChart
 const LEGACY_INDICATORS_KEY = "priceChartIndicators"; // o CVD já foi um item da lista de indicadores
 const CVD_DEFAULT = { type: "CVD", color: "#4dd4ff", opacity: 1 };
 
@@ -390,6 +394,50 @@ export function refreshMaProjectionFocus(mas) {
   sel.innerHTML = focusOptions(mas)
     .map(([v, label]) => `<option value="${v}"${v === maProjSettings.focus ? " selected" : ""}>${label}</option>`)
     .join("");
+}
+
+// ---- Linhas das ordens abertas (engrenagem do checkbox nas Camadas) ----
+
+let orderLineSettings = readSettings(ORDER_LINES_STORAGE_KEY, normalizeOrderLineSettings);
+
+/** aparência das linhas das ordens abertas (chart/openOrderStyle.js → ORDER_LINE_DEFAULT) */
+export const getOrderLineSettings = () => orderLineSettings;
+
+function orderLineHtml() {
+  const { color, range, select, check } = fieldBuilders(orderLineSettings);
+  const side = (p, title, what) => `<span class="fps-section">${title}</span>
+      <label class="pcm-field fps-color-field"><span>Cor</span>${color(`${p}Color`, `Cor da linha das ordens de ${what}`)}</label>
+      ${range(`${p}Opacity`, "Opacidade")}
+      <label class="pcm-field"><span>Espessura</span>${select(`${p}Width`, ORDER_LINE_WIDTHS.map((w) => [w, `${w} px`]), `Espessura da linha das ordens de ${what}`)}</label>
+      <label class="pcm-field"><span>Traço</span>${select(`${p}Style`, Object.entries(ORDER_LINE_STYLES), `Traço da linha das ordens de ${what}`)}</label>
+      ${check(`${p}LabelCustom`, "Cor própria na etiqueta", "Desligado: a etiqueta usa a cor da linha")}
+      <label class="pcm-field fps-color-field" data-order-label="${p}LabelCustom"><span>Fundo da etiqueta</span>${color(`${p}LabelColor`, `Cor de fundo da etiqueta das ordens de ${what}`)}</label>
+      <label class="pcm-field fps-color-field" data-order-label="${p}LabelCustom"><span>Texto da etiqueta</span>${color(`${p}LabelTextColor`, `Cor do texto da etiqueta das ordens de ${what}`)}</label>`;
+  return `<div class="price-chart-mas fps-form">
+      ${side("buy", "Compras", "compra")}
+      ${side("sell", "Vendas", "venda")}
+      <span class="fps-section">Etiqueta</span>
+      ${check("showLabel", "Mostrar a etiqueta", "Etiqueta à direita, com o preço no eixo. A linha selecionada sempre mostra a dela")}
+      <label class="pcm-field"><span>Tipo da ordem</span>${select("sideText", Object.entries(ORDER_SIDE_TEXTS), "Como a etiqueta diz se a ordem é de compra ou de venda")}</label>
+      ${check("showQty", "Quantidade", "Quantidade que falta executar")}
+      ${check("showTotal", "Valor total", "Total da ordem na moeda de cotação do par")}
+    </div>`;
+}
+
+/** Preenche a caixa da engrenagem de Ordens abertas; onChange() a cada mudança */
+export function mountOrderLineSettings(el, onChange) {
+  const syncLabelColors = () =>
+    el.querySelectorAll("[data-order-label]").forEach((f) => {
+      f.hidden = !orderLineSettings[f.dataset.orderLabel];
+    });
+  mountKeyedForm(el, orderLineHtml(), (changes) => {
+    orderLineSettings = normalizeOrderLineSettings({ ...orderLineSettings, ...changes });
+    writeSettings(ORDER_LINES_STORAGE_KEY, orderLineSettings);
+    syncLabelColors();
+    onChange();
+    return orderLineSettings;
+  });
+  syncLabelColors();
 }
 
 function mountVolume(el, onChange) {

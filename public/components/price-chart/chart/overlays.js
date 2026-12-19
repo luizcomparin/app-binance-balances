@@ -1,9 +1,11 @@
 // O que vai por cima das velas: preço médio, ordens abertas (linhas no eixo),
 // suas ordens executadas (marcadores no preço exato) e o resumo das ordens fora da tela.
-import { formatPrice, formatQty } from "../../../core/format.js";
 import { toChartTime } from "./axis.js";
+import { openOrderTitle, ORDER_LINE_DEFAULT, orderLineOptions } from "./openOrderStyle.js";
 
 const LWC = window.LightweightCharts;
+// chaves de ORDER_LINE_STYLES (openOrderStyle.js) → nomes em LWC.LineStyle
+const LINE_STYLE_NAMES = { solid: "Solid", dashed: "Dashed", largeDashed: "LargeDashed", dotted: "Dotted", sparseDotted: "SparseDotted" };
 
 export const COLORS = {
   up: "#52ffa8",
@@ -17,8 +19,6 @@ export const COLORS = {
   dca: "rgba(255, 214, 102, 0.95)",
   fixedAvg: "rgba(255, 128, 191, 0.95)",
   breakeven: "rgba(64, 224, 208, 0.95)",
-  openBuy: "rgba(82, 255, 168, 0.6)",
-  openSell: "rgba(255, 114, 114, 0.6)",
 };
 
 // Explicação dos preços médios (hover na etiqueta da linha e na legenda)
@@ -41,21 +41,12 @@ export const AVG_HELP = {
   },
 };
 
-// Etiqueta da linha de ordem aberta: "V 0,00033 · 49,30 USDT" (total na moeda de cotação do par).
-// movedPrice = preço em que a linha está sendo arrastada (o total acompanha)
-function openOrderTitle(prefix, it, movedPrice) {
-  const quote = it.order.quoteAsset || "USDT";
-  const total = movedPrice ? it.qty * movedPrice : Number(it.order.totalQuote) || it.qty * (Number(it.order.price) || Number(it.order.stopPrice) || 0);
-  const totalText = ["USDT", "FDUSD", "USDC", "BRL"].includes(quote) ? total.toFixed(2).formatCurrency() : formatPrice(total);
-  return `${prefix} ${formatQty(it.qty)} · ${totalText} ${quote}`;
-}
-
 /**
  * Recria as linhas de preço da série (remove as anteriores) e devolve as novas.
  * active = linha de ordem selecionada ou arrastada ({ id, price | null }, ver orderLines.js): mais forte e no preço do arraste
- * opts = { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }   hidden = { avg, avgSell, breakeven, openBuys, openSells }
+ * opts = { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, orderLineSettings (openOrderStyle.js), statBand }   hidden = { avg, avgSell, breakeven, openBuys, openSells }
  */
-export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, statBand }, hidden, active = null) {
+export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, orderLineSettings = ORDER_LINE_DEFAULT, statBand }, hidden, active = null) {
   for (const line of previousLines) series.removePriceLine(line);
   const lines = [];
   const add = (o) => lines.push(series.createPriceLine({ axisLabelVisible: true, ...o }));
@@ -91,19 +82,19 @@ export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven,
   // comparação com compra mensal fixa: média de todas as compras e o médio se fossem parcelas mensais
   if (fixedAvg) add({ price: fixedAvg, color: COLORS.fixedAvg, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.fixedAvg.title });
   if (dcaAvg) add({ price: dcaAvg, color: COLORS.dca, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: "Médio mensal fixo" });
-  const addOrder = (it, prefix, color, strongColor) => {
+  const addOrder = (it, side) => {
     const on = active?.id === String(it.order.orderId);
     const movedPrice = on ? active.price : null;
+    const style = orderLineOptions(orderLineSettings, side, on);
     add({
+      ...style,
+      lineStyle: LWC.LineStyle[LINE_STYLE_NAMES[style.lineStyle]],
       price: movedPrice ?? it.priceUSDT,
-      color: on ? strongColor : color,
-      lineWidth: on ? 2 : 1,
-      lineStyle: on ? LWC.LineStyle.Solid : LWC.LineStyle.Dotted,
-      title: openOrderTitle(prefix, it, movedPrice),
+      title: openOrderTitle(orderLineSettings, side, it, movedPrice),
     });
   };
-  if (openOrders && !hidden.openBuys) for (const it of openOrders.buys) addOrder(it, "C", COLORS.openBuy, COLORS.up);
-  if (openOrders && !hidden.openSells) for (const it of openOrders.sells) addOrder(it, "V", COLORS.openSell, COLORS.down);
+  if (openOrders && !hidden.openBuys) for (const it of openOrders.buys) addOrder(it, "buy");
+  if (openOrders && !hidden.openSells) for (const it of openOrders.sells) addOrder(it, "sell");
   return lines;
 }
 

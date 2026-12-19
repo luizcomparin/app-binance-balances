@@ -33,10 +33,12 @@ import {
   getLiqPaneSettings,
   getMacdSettings,
   getMaProjectionSettings,
+  getOrderLineSettings,
   getRsiSettings,
   legacyCvdOn,
   mountLiqMapSettings,
   mountMaProjectionSettings,
+  mountOrderLineSettings,
   mountPaneSettings,
   refreshMaProjectionFocus,
 } from "./paneSettings.js";
@@ -473,6 +475,7 @@ function render(extra = {}) {
     breakeven: view.showAvg ? breakevenLine(state.positions?.[view.asset]) : null,
     orders: view.showMyOrders ? ordersOnChart(view.points, view.asset) : { buys: [], sells: [], totals: [] },
     openOrders: view.showOpenOrders ? view.openOrders : null,
+    orderLineSettings: getOrderLineSettings(),
     projectedAvg: projectedAvg(),
     projectedSellAvg: projectedSellAvg(),
     statBand: statBand(),
@@ -1793,6 +1796,11 @@ export function initPriceChartPanel() {
       render();
     });
   }
+
+  // engrenagem de "Ordens abertas": aparência das linhas de compra e de venda
+  const orderLineBox = document.getElementById("price-chart-open-orders-settings");
+  if (orderLineBox) mountOrderLineSettings(orderLineBox, () => render());
+  bindLayerGear("price-chart-open-orders-gear", "price-chart-open-orders-settings");
 
   const dcaInput = document.getElementById("price-chart-dca");
   if (dcaInput) dcaInput.checked = view.showDca;

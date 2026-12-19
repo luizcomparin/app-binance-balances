@@ -171,8 +171,9 @@
   accent-color: var(--accent);
 }
 
-/* projetor de médias: campos só do cenário "Prazo + ritmo atual" (escondidos no "Preço lateral") */
-.fp-settings [data-maproj-deadline][hidden] {
+/* projetor de médias: campos só do cenário "Prazo + ritmo atual" (escondidos no "Preço lateral"); linhas de ordem: cores da etiqueta, só com a cor própria ligada */
+.fp-settings [data-maproj-deadline][hidden],
+.fp-settings [data-order-label][hidden] {
   display: none;
 }
 
@@ -568,7 +569,7 @@
 .price-chart-legend .sw-dca { border-color: rgba(255, 214, 102, 0.95); }
 /* faixa do custo de mineração: retângulo com borda (chart/miningCost.js → MINING_COLOR / MINING_FILL) */
 .price-chart-legend .sw-mining { height: 6px; border: 1px solid rgba(176, 96, 255, 0.9); background: rgba(176, 96, 255, 0.22); }
-.price-chart-legend .sw-open-buy { border-top-style: dotted; border-color: #52ffa8; }
+.price-chart-legend .sw-open-buy { border-top-style: dotted; border-color: #52ffa8; } /* a cor vem das configurações da linha (legend.js) */
 .price-chart-legend .sw-open-sell { border-top-style: dotted; border-color: #ff7272; }
 
 .price-chart-legend .sw-buy,

@@ -2,6 +2,7 @@
 import { formatPrice } from "../../../core/format.js";
 import { AVG_HELP } from "./overlays.js";
 import { miningCostHelp } from "./miningCost.js";
+import { ORDER_LINE_DEFAULT } from "./openOrderStyle.js";
 
 const HIDDEN_STORAGE_KEY = "priceChartLegendHidden";
 const TOGGLE_KEYS = ["avg", "avgSell", "breakeven", "myBuys", "mySells", "openBuys", "openSells"];
@@ -40,16 +41,16 @@ export function createLegend(el, { onToggle, onFit }) {
     if (key) onToggle(key);
   });
 
-  return function render({ avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, orders, openOrders, miningCost }, hidden) {
+  return function render({ avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, orders, openOrders, orderLineSettings = ORDER_LINE_DEFAULT, miningCost }, hidden) {
     if (!el) return;
     // help = texto explicativo mostrado no hover (nos itens com liga/desliga, junto do aviso de clique)
-    const item = (swatch, text, key, help) => {
+    const item = (swatch, text, key, help, color) => {
       const off = key && hidden[key];
       const click = `Clique para ${off ? "mostrar" : "esconder"}`;
       const toggle = key ? ` data-toggle="${key}"` : "";
       const tip = help ? ` data-tip="${key ? `${help} ${click}.` : help}"` : key ? ` title="${click}"` : "";
       const attrs = toggle + tip;
-      return `<span class="lg-item${key ? " toggle" : ""}${off ? " off" : ""}"${attrs}><i class="sw ${swatch}"></i>${text}</span>`;
+      return `<span class="lg-item${key ? " toggle" : ""}${off ? " off" : ""}"${attrs}><i class="sw ${swatch}"${color ? ` style="border-color: ${color}"` : ""}></i>${text}</span>`;
     };
     const items = [];
     if (avg) items.push(item("sw-avg", `${AVG_HELP.avg.title}: ${formatPrice(avg)}`, "avg", AVG_HELP.avg.text));
@@ -66,8 +67,8 @@ export function createLegend(el, { onToggle, onFit }) {
     if (orders.buys.length + orders.sells.length >= 2) {
       items.push(`<span class="lg-note" title="Tamanho proporcional ao valor da ordem em USDT, comparado com a mediana de todas as suas ordens desta moeda (há um tamanho mínimo e um máximo)">● tamanho = valor</span>`);
     }
-    if (openOrders?.buys.length) items.push(item("sw-open-buy", `Compras abertas (${openOrders.buys.length})`, "openBuys"));
-    if (openOrders?.sells.length) items.push(item("sw-open-sell", `Vendas abertas (${openOrders.sells.length})`, "openSells"));
+    if (openOrders?.buys.length) items.push(item("sw-open-buy", `Compras abertas (${openOrders.buys.length})`, "openBuys", null, orderLineSettings.buyColor));
+    if (openOrders?.sells.length) items.push(item("sw-open-sell", `Vendas abertas (${openOrders.sells.length})`, "openSells", null, orderLineSettings.sellColor));
     el.innerHTML = items.join("");
   };
 }

@@ -1,10 +1,10 @@
 ---
 titulo: Sobreposições, legenda e tooltip do gráfico de preço
 resumo: Linhas de preço (médios, projetados, faixa, DCA, ordens abertas), marcadores das suas ordens executadas por tamanho de valor, resumo de ordens fora da tela, legenda com liga/desliga e tooltip.
-arquivos: [public/components/price-chart/chart/overlays.js, public/components/price-chart/chart/legend.js, public/components/price-chart/chart/tooltip.js, public/components/price-chart/chartData.js, public/components/price-chart/openOrdersOnChart.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/holding.js]
+arquivos: [public/components/price-chart/chart/overlays.js, public/components/price-chart/chart/openOrderStyle.js, public/components/price-chart/paneSettings.js, public/components/price-chart/chart/legend.js, public/components/price-chart/chart/tooltip.js, public/components/price-chart/chartData.js, public/components/price-chart/openOrdersOnChart.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/holding.js]
 rotas: [GET /executed-orders, GET /orders/:asset, GET /positions]
 eventos: [POSITIONS_UPDATED]
-storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceChartLegendHidden]
+storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartOrderLines, priceChartMyOrders, priceChartLegendHidden]
 ---
 
 # Sobreposições, legenda e tooltip
@@ -19,7 +19,7 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceC
 | Médio após compras/vendas abertas | camada ([simulador-e-projecoes](simulador-e-projecoes.md)) | roxo / branco, tracejado largo |
 | Preço médio fixo e médio mensal fixo | camada DCA ([comparacao-dca](comparacao-dca.md)) | rosa / amarelo |
 | Faixa ±1σ | camada estatística ([faixa-estatistica](faixa-estatistica.md)) | cinza pontilhado |
-| Ordens abertas | `/orders/:asset` → `chartData.loadOpenOrders` | verde/vermelho pontilhado. Etiqueta `C 0,5 · 49,30 USDT`. No modo Negociável, vendo a Trade, dá para [alterar a ordem pela linha](../negociacao.md#alterar-a-ordem-pela-linha-do-gráfico-order-edit-componentsorder-edit); selecionada, fica contínua e mais forte |
+| Ordens abertas | `/orders/:asset` → `chartData.loadOpenOrders` | verde/vermelho pontilhado por padrão; [configurável](#configurações-das-linhas-de-ordem). Etiqueta `C 0,5 · 49,30 USDT`. No modo Negociável, vendo a Trade, dá para [alterar a ordem pela linha](../negociacao.md#alterar-a-ordem-pela-linha-do-gráfico-order-edit-componentsorder-edit); selecionada, fica contínua e mais forte |
 | Prévia da ordem da boleta | campos da boleta ([negociacao](../negociacao.md)) → `setOrderPreview` | tracejado largo (`drawOrderPreview`): compra e TP verdes, venda e SL vermelhos, disparo amarelo. Etiquetas `Prévia: C 0,5 · 49,30 USDT`, `Prévia: TP +8,5% · +0,10 USDT`… |
 | Compras/Vendas realizadas (suas ordens executadas) | `/executed-orders` → `chartData.loadMyOrders` + `ordersOnChart` | bolinhas verdes/vermelhas **no preço exato**. O tamanho é proporcional ao valor da ordem |
 | Resumo fora da tela | `offscreenSummary` → `{ top, bottom }` (texto de cada borda da tela) | "↑ 3 vendas acima" / "↓ 1 compra abaixo". Com o eixo invertido, os lados trocam: "↑ 1 compra abaixo" em cima e "↓ 3 vendas acima" embaixo (seta = direção na tela, palavra = preço) |
@@ -32,6 +32,20 @@ storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartMyOrders, priceC
 - `ordersOnChart(points, asset)` encaixa cada ordem executada na vela que a contém (busca binária). `y = totalUSDT / qty`, ou seja, o preço em USDT na data.
 - `markerSizeScale(totals)`: tamanho = √(valor em USDT ÷ mediana), limitado entre 0,6 e 2,4, para a área da bolinha acompanhar o valor. Ordens de valor parecido ficam com tamanho parecido; acima de ~5,8x a mediana, todas ficam no máximo. A mediana usa `totals` (de `ordersOnChart`): todas as ordens executadas da moeda, não só as do período carregado, então o tamanho não muda ao trocar o período. Ordem sem valor em USDT: tamanho 1. Alternativa avaliada: [faixas fixas em USDT](../../backlog/ideias-futuras.md#tamanho-das-bolinhas-por-faixas-fixas-em-usdt).
 - `drawMarkers()` (em `createChart.js`) entrega as bolinhas à biblioteca duas vezes em cada `update`: em `drawOverlays()` e de novo no fim, depois que indicadores e painéis receberam os dados. A biblioteca guarda a posição de cada marcador no eixo de tempo ao recebê-lo, e o eixo junta os instantes de todas as séries; ao trocar o tamanho de vela, as outras séries ainda têm os instantes da vela anterior, e sem a segunda entrega as bolinhas ficam deslocadas.
+
+## Configurações das linhas de ordem
+
+A engrenagem do checkbox "Ordens abertas" (`#price-chart-open-orders-gear`) abre o formulário `#price-chart-open-orders-settings`, montado por `paneSettings.mountOrderLineSettings`. Cada mudança vale na hora.
+
+| Grupo | Opções |
+|---|---|
+| Compras e Vendas (separadas) | cor, opacidade (5 a 100%), espessura (1 a 4 px), traço (contínua, tracejada, tracejada longa, pontilhada, pontilhada espaçada) e cor própria da etiqueta (fundo e texto; desligada, a etiqueta segue a cor da linha) |
+| Etiqueta (as duas) | mostrar ou esconder (junto com o preço no eixo), tipo da ordem (`C / V`, `Compra / Venda` ou nada), quantidade e valor total |
+
+- Ficam em `priceChartOrderLines`, valem para todas as moedas e entram nos [layouts](templates.md) pelo prefixo da chave.
+- Padrão, limites e estilo final de cada linha: `ORDER_LINE_DEFAULT`, `normalizeOrderLineSettings` e `orderLineOptions`, em `chart/openOrderStyle.js`. O texto da etiqueta é `openOrderTitle`.
+- A linha selecionada ou arrastada (modo Negociável) fica contínua, opaca, 1 px mais grossa (até 4) e sempre com a etiqueta, mesmo com ela escondida: é nela que se lê o preço novo.
+- A cor da linha também vale para o item "Compras/Vendas abertas" da legenda. A prévia da boleta tem estilo próprio e não muda.
 
 ## Legenda (`legend.js`)
 
@@ -74,3 +88,4 @@ Com o **simulador de compra ligado**, a caixa do simulador (`simTooltipHtml`) ap
 5. Numa moeda com vendas no ciclo atual, aparece a linha turquesa "Preço de empate do ciclo", com o mesmo valor do tooltip do Saldo; numa moeda sem vendas no ciclo, ela não aparece.
 6. Em ⚙ Camadas, desmarque "Preço médio dinâmico": as linhas de compra, de venda e de empate (e seus itens na legenda) somem; ao recarregar a página, continua desmarcado.
 7. Desmarque "Ordens abertas" e "Ordens realizadas": somem as linhas pontilhadas e as bolinhas (e os itens "Compras/Vendas abertas" e "Compras/Vendas realizadas" da legenda).
+8. Na engrenagem de "Ordens abertas", mude cor, espessura e traço das compras: só as linhas de compra mudam. Recarregue a página: continua igual. Com um layout salvo ativo, aparece o ponto amarelo no botão de salvar.
