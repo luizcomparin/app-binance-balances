@@ -653,6 +653,11 @@
   cursor: default;
 }
 
+.ot-activity-title {
+  margin-top: 8px;
+  font-weight: 700;
+}
+
 .ot-orders-empty,
 .ot-muted {
   color: var(--muted);

@@ -225,6 +225,7 @@ function scheduleRefresh() {
 function addActivity(item) {
   activity.unshift({ ...item, time: Date.now() });
   activity.length = Math.min(activity.length, ACTIVITY_MAX);
+  $("ot-activity-title").hidden = false; // só aparece quando há o que listar
   $("ot-activity")?.replaceChildren(
     ...activity.map(({ kind, text, time }) => li(kind, `${new Date(time).toLocaleTimeString("pt-BR")} · ${text}`))
   );
@@ -1020,9 +1021,10 @@ async function cancelAll() {
   try {
     const r = await cancelAllTradingOrders(asset, expectedOrderIds, tradingToken());
     if (r?.ok !== true) throw new Error("Resposta do server sem confirmação: confira a lista.");
-    showOrdersResult([
+    const messages = [
       { kind: "ok", text: r.canceled == null ? "Todas as ordens do par foram canceladas (confirmado na consulta)." : `${r.canceled} ordem(ns) cancelada(s).` },
-    ]);
+    ];
+    showOrdersResult(withoutRedundantOk(messages, tradingStatus().userStream));
   } catch (err) {
     showOrdersResult([{ kind: "error", text: err.message }]);
     if (err.status === 403) refreshTradingStatus();

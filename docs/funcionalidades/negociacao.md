@@ -133,7 +133,7 @@ storage: []
 - **"Cancelar todas" age só sobre o par da lista que está na tela** (`cancelAllTarget`). Lista não carregada, vazia ou com ordem de outro par = erro, sem cancelar nada.
   - A página manda os IDs das ordens que você viu (`expectedOrderIds`). O server confere que são **exatamente** as abertas agora e, se a lista mudou (ordem nova, executada…), recusa com 409, **sem cancelar nada**.
   - Se a resposta do cancelamento se perde (resultado desconhecido), não vira "ok" nem quando não sobra ordem aberta: sem a resposta, não dá para saber se foram só as da tela. O app pede para conferir o histórico. A contagem de canceladas conta cada perna de OCO.
-  - Confirmado na conta real em 11/12/2026: criar uma ordem limite abaixo do preço e "Cancelar todas" → "1 ordem(ns) cancelada(s)", com a atividade ao vivo mostrando a ordem aberta e depois cancelada.
+  - Confirmado na conta real em 11/12/2026: criar uma ordem limite abaixo do preço e "Cancelar todas" cancelou a ordem, com a atividade ao vivo mostrando a ordem aberta e depois cancelada.
   - Depois do cancelamento, confere **o que a Binance cancelou de fato**. Uma resposta de lista se reconhece por `listOrderStatus`; ordens comuns também trazem `orderListId` (-1), então esse campo não serve para distinguir. Uma ordem criada entre a conferência e o cancelamento, no site ou por outro programa, vira erro claro com o ID dela. Lista cancelada sem os detalhes das ordens também é erro.
 - A lista é buscada ao ligar o modo **mesmo que a boleta falhe**, para as ordens sempre aparecerem para cancelar. Ela distingue "carregando", "indisponível (erro)" e "nenhuma ordem".
 - **Eventos da conta não atrapalham uma ação em curso:** a releitura que eles disparam espera a confirmação de ordem ser fechada e um botão de cancelar "armado" desarmar.
@@ -141,7 +141,7 @@ storage: []
   - Uma recarga que chega com a confirmação aberta não recalcula a boleta até ela fechar.
 - O corpo do "Cancelar todas" aceita até 16 kb, o que cobre as 200 ordens abertas por par permitidas pela Binance. A lista tem teto de 1.000 IDs. Erros ao ler o corpo nas rotas de negociação respondem em JSON, nunca com a página HTML do Express.
 - **Cancelar** (uma) e **Cancelar todas** (só aparece com ordens) pedem **dois cliques**.
-  - Cancelar uma ordem com a conta ao vivo não mostra mensagem de sucesso: a linha de atividade já diz (`withoutRedundantOk`).
+  - Cancelar (uma ou todas) com a conta ao vivo não mostra mensagem de sucesso: a linha de atividade já diz (`withoutRedundantOk`).
   - O primeiro "arma" o botão ("Confirmar?" / "Confirmar: cancelar N?"), que desarma sozinho em 4 s.
   - Durante o cancelamento, todos os botões de cancelar ficam travados.
   - "Cancelar todas" também cancela ordens feitas fora do app nesse par (o `title` avisa).
@@ -155,7 +155,7 @@ storage: []
 - Com o modo ligado, o server se inscreve no ***user data stream*** da conta de negociação pela **WebSocket API** (`userDataStream.subscribe.signature`). O *listenKey* foi retirado pela Binance.
 - O server repassa à página pelo canal SSE `GET /trading/events`. A página abre o canal só com o modo ligado; o token vai em `?token=`, porque o `EventSource` não manda cabeçalhos.
 - **Os eventos só disparam releituras.** A lista de ordens e os saldos continuam vindo das consultas REST, já validadas. Um evento só faz a boleta recarregar (agrupado em 400 ms), nunca é usado como número.
-  - Ordem do par aberto vira uma **linha de atividade** (`#ot-activity`, últimas 5, `describeExecution`). Exemplos: "Ordem 123 aberta…", "Ordem 123 executada: compra de 0,00031 BTC a 46.967,25 (total … a preço médio …)", "cancelada", "expirou", "rejeitada: saldo insuficiente".
+  - Ordem do par aberto vira uma **linha de atividade** (`#ot-activity`, sob o título "Histórico", que só aparece quando há linhas; últimas 5, `describeExecution`). Exemplos: "Ordem 123 aberta…", "Ordem 123 executada: compra de 0,00031 BTC a 46.967,25 (total … a preço médio …)", "cancelada", "expirou", "rejeitada: saldo insuficiente".
   - Isso mostra também execuções que acontecem depois (uma ordem limite que executa com a página aberta) e ordens feitas fora do app.
 - **A ordem criada aparece no gráfico na hora.** Com a conta de Trade exibida, a resposta da Binance vira a linha da ordem no mesmo instante em que a prévia sai (`showPlacedOrder` em `PriceChartPanel.js` → `addPlacedOrder` em `chartData.js`). Só entra ordem que ficou aberta (`placedOpenOrder`); o TP/SL vem na releitura.
 - **O resto do dashboard acompanha logo:** cada evento da conta faz o server reler saldos e ordens da subconta em cerca de 0,2 s (`createNudge` → `refreshAccount` em `services/live.js`, no máximo uma vez a cada 3 s), sem esperar o *polling* de 45 s. Vale para ordem criada, executada ou cancelada, inclusive fora do app.
