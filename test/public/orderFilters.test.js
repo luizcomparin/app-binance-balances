@@ -264,3 +264,23 @@ test("floorToStep: número que já está no passo nunca perde um passo (47464.74
 	assert.equal(floorToStep(0.8 - 1e-16, "0.1"), "0.8"); // ruído para baixo
 	assert.equal(floorToStep(1e-7, "0.00000001"), "0.00000010");
 });
+
+test("validateOrder: TP/SL fora da faixa de venda do par avisa, com o limite (caso real do PEPE, compra dentro da faixa)", () => {
+	const pepe = parseFilters([
+		{ filterType: "PRICE_FILTER", minPrice: "0.00000001", maxPrice: "0.10000000", tickSize: "0.00000001" },
+		{ filterType: "LOT_SIZE", minQty: "1.00", maxQty: "92233720368.00", stepSize: "1.00" },
+		{ filterType: "NOTIONAL", minNotional: "1.00000000", applyMinToMarket: true, maxNotional: "9000000.00000000", applyMaxToMarket: false, avgPriceMins: 5 },
+		{ filterType: "PERCENT_PRICE_BY_SIDE", bidMultiplierUp: "1.2", bidMultiplierDown: "0.5", askMultiplierUp: "2", askMultiplierDown: "0.8", avgPriceMins: 5 },
+	]);
+	const rangeOf = (price, bracket) => {
+		const r = validateOrder({ side: "BUY", type: "LIMIT", price, quantity: 426415, bracket }, pepe, { refPrice: 0.00000416, baseFree: 0, quoteFree: 4.52 });
+		assert.ok(r.order, r.errors.join(" ")); // aviso, não bloqueio
+		return r.warnings.filter((w) => /faixa|longe demais/.test(w));
+	};
+	const both = rangeOf("0.00000265", { takeProfit: "0.00000313", stopLoss: "0.00000237" });
+	assert.equal(both.length, 2);
+	assert.match(both[0], /^Take profit longe demais.*a partir de ≈ 0,00000333 /);
+	assert.match(both[1], /^Stop loss longe demais/);
+	assert.deepEqual(rangeOf("0.00000400", { takeProfit: "0.00000450", stopLoss: "0.00000333" }), []);
+	assert.match(rangeOf("0.00000400", { takeProfit: "0.00000833" })[0], /vendas até ≈ 0,00000832 /);
+});

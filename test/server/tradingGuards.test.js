@@ -82,6 +82,8 @@ test("binanceErrorMessage: traduz códigos conhecidos e mantém a mensagem origi
 	assert.match(binanceErrorMessage('{"code":-2010,"msg":"Duplicate order sent."}').message, /^Ordem duplicada/);
 	assert.match(binanceErrorMessage('{"code":-2010,"msg":"Order would immediately match and take."}').message, /^Ordem só-maker/);
 	assert.match(binanceErrorMessage('{"code":-2010,"msg":"Something new"}').message, /^A Binance rejeitou a ordem\. \(Binance -2010: Something new\)/);
+	assert.match(binanceErrorMessage('{"code":-1013,"msg":"Filter failure: PERCENT_PRICE_BY_SIDE"}').message, /^Preço longe demais do atual.*PERCENT_PRICE_BY_SIDE\)$/);
+	assert.match(binanceErrorMessage('{"code":-1013,"msg":"Filter failure: NOTIONAL"}').message, /^A ordem não passou nos filtros/);
 	const unknown = binanceErrorMessage('{"code":-9999,"msg":"x"}');
 	assert.equal(unknown.message, "Binance -9999: x");
 	assert.equal(binanceErrorMessage("texto qualquer").code, null);

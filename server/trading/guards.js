@@ -203,6 +203,9 @@ const REJECTION_REASONS = [
 	[/(stop price|order) would trigger immediately/i, "O preço de disparo seria atingido na hora."],
 ];
 
+const PRICE_OUT_OF_RANGE =
+	"Preço longe demais do atual: a Binance só aceita preços, e disparos de TP/SL, dentro de uma faixa em torno da média recente do par.";
+
 /** Traduz a resposta de erro da Binance ({"code":-2010,"msg":"..."}) para uma mensagem em PT-BR. */
 export function binanceErrorMessage(bodyText) {
 	let code = null;
@@ -216,7 +219,8 @@ export function binanceErrorMessage(bodyText) {
 		if (m) code = m[1];
 	}
 	const reason = code === "-2010" && REJECTION_REASONS.find(([re]) => re.test(msg));
-	const known = reason ? reason[1] : code && BINANCE_ERRORS[code];
+	const outOfRange = code === "-1013" && /PERCENT_PRICE/.test(msg);
+	const known = outOfRange ? PRICE_OUT_OF_RANGE : reason ? reason[1] : code && BINANCE_ERRORS[code];
 	return { code, message: known ? `${known} (Binance ${code}: ${msg})` : `Binance${code ? ` ${code}` : ""}: ${msg}` };
 }
 

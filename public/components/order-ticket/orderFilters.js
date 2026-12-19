@@ -167,6 +167,23 @@ function validateBracket(bracket, { order, price, qty, f, opposite }) {
 	return errors;
 }
 
+// TP e SL são vendas: o disparo também precisa caber na faixa de venda do par (PERCENT_PRICE_BY_SIDE), que é em torno do
+// preço ATUAL, não do preço da compra. Só aviso, porque a Binance usa a média recente e aqui só há o último preço
+function bracketRangeWarnings(order, f, ref) {
+	if (!(ref > 0)) return [];
+	const text = (v) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 8 });
+	const lowest = ref * f.askDown;
+	const floor = floorToStep(lowest, f.tickSize);
+	const min = Number(floor) < lowest ? stepBy(floor, f.tickSize, 1) : floor;
+	const max = floorToStep(ref * f.askUp, f.tickSize);
+	return [["Take profit", order.takeProfit], ["Stop loss", order.stopLoss]].flatMap(([label, trigger]) => {
+		if (!trigger) return [];
+		if (f.askDown && Number(trigger) < Number(min)) return [`${label} longe demais do preço atual: neste par, a Binance só aceita vendas a partir de ≈ ${text(min)} agora e deve recusar a ordem inteira.`];
+		if (f.askUp && Number(trigger) > Number(max)) return [`${label} longe demais do preço atual: neste par, a Binance só aceita vendas até ≈ ${text(max)} agora e deve recusar a ordem inteira.`];
+		return [];
+	});
+}
+
 const LARGE_SHARE = 0.5; // acima disso do saldo disponível, a boleta avisa
 
 const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
@@ -248,6 +265,7 @@ export function validateOrder(input, f, ctx) {
 		if (side !== "BUY" || (type !== "LIMIT" && type !== "LIMIT_MAKER")) errors.push("TP/SL só vale para compra com preço limite.");
 		else {
 			errors.push(...validateBracket(input.bracket, { order, price, qty, f, opposite: Number(ctx.bestAsk) || ref }));
+			warnings.push(...bracketRangeWarnings(order, f, ref));
 			warnings.push("O TP/SL só entra quando a compra executar por inteiro, e vende a mercado: o preço final pode ser diferente do disparo.");
 		}
 	}
