@@ -54,6 +54,11 @@ test("openOrderTitle: só as partes ligadas; o total acompanha o preço do arras
   assert.equal(openOrderTitle(withSettings({ sideText: "none", showTotal: false, showQty: false }), "buy", order), "");
 });
 
+test("openOrderTitle: ordem alterável começa com o lápis, mesmo com as outras partes desligadas", () => {
+  assert.equal(openOrderTitle(ORDER_LINE_DEFAULT, "buy", order, null, true), "✎ C 0,5 · 50,00 USDT");
+  assert.equal(openOrderTitle(withSettings({ sideText: "none", showTotal: false, showQty: false }), "buy", order, null, true), "✎");
+});
+
 test("as configurações entram nos layouts do gráfico", () => {
   assert.ok(isTemplateKey("priceChartOrderLines"));
 });

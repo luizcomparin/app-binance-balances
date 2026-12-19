@@ -44,9 +44,10 @@ export const AVG_HELP = {
 /**
  * Recria as linhas de preço da série (remove as anteriores) e devolve as novas.
  * active = linha de ordem selecionada ou arrastada ({ id, price | null }, ver orderLines.js): mais forte e no preço do arraste
+ * canEdit(order) = a ordem pode ser alterada pela linha agora (lápis na etiqueta)
  * opts = { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, orderLineSettings (openOrderStyle.js), statBand }   hidden = { avg, avgSell, breakeven, openBuys, openSells }
  */
-export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, orderLineSettings = ORDER_LINE_DEFAULT, statBand }, hidden, active = null) {
+export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven, projectedAvg, projectedSellAvg, fixedAvg, dcaAvg, openOrders, orderLineSettings = ORDER_LINE_DEFAULT, statBand }, hidden, active = null, canEdit = () => false) {
   for (const line of previousLines) series.removePriceLine(line);
   const lines = [];
   const add = (o) => lines.push(series.createPriceLine({ axisLabelVisible: true, ...o }));
@@ -90,7 +91,7 @@ export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven,
       ...style,
       lineStyle: LWC.LineStyle[LINE_STYLE_NAMES[style.lineStyle]],
       price: movedPrice ?? it.priceUSDT,
-      title: openOrderTitle(orderLineSettings, side, it, movedPrice),
+      title: openOrderTitle(orderLineSettings, side, it, movedPrice, canEdit(it.order)),
     });
   };
   if (openOrders && !hidden.openBuys) for (const it of openOrders.buys) addOrder(it, "buy");

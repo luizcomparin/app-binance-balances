@@ -121,8 +121,10 @@ export function createOrderLines({ container, getSeries, getOrders, inPane, isBu
       enabled = on;
       container.classList.remove("is-order-hover");
       release();
-      select(null);
+      selected = null;
+      redraw(); // o lápis das etiquetas aparece ou some
     },
+    isEnabled: () => enabled,
     /** a linha solta volta ao preço da ordem (janela fechada) */
     release,
     /** troca de moeda: esquece tudo sem redesenhar */

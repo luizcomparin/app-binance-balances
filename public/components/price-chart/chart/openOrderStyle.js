@@ -82,8 +82,9 @@ export function orderLineOptions(settings, side, on) {
 /**
  * Etiqueta da linha: "V 0,00033 · 49,30 USDT" (total na moeda de cotação do par), só com as partes ligadas.
  * movedPrice = preço em que a linha está sendo arrastada (o total acompanha)
+ * editable = a ordem pode ser alterada pela linha: a etiqueta começa com um lápis
  */
-export function openOrderTitle(settings, side, it, movedPrice = null) {
+export function openOrderTitle(settings, side, it, movedPrice = null, editable = false) {
   const name = { letter: { buy: "C", sell: "V" }, word: { buy: "Compra", sell: "Venda" } }[settings.sideText]?.[side];
   const parts = [];
   if (settings.showQty) parts.push(formatQty(it.qty));
@@ -93,5 +94,5 @@ export function openOrderTitle(settings, side, it, movedPrice = null) {
     const totalText = ["USDT", "FDUSD", "USDC", "BRL"].includes(quote) ? total.toFixed(2).formatCurrency() : formatPrice(total);
     parts.push(`${totalText} ${quote}`);
   }
-  return [name, parts.join(" · ")].filter(Boolean).join(" ");
+  return [editable && "✎", name, parts.join(" · ")].filter(Boolean).join(" ");
 }

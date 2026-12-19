@@ -164,6 +164,7 @@ storage: []
   - **com a linha selecionada, apertar e arrastar** muda o preço; o total da etiqueta acompanha. Soltar abre a janela com o preço novo. Arrastar uma linha não selecionada move o gráfico, como sempre;
   - **dois cliques** abrem a janela com os valores da ordem.
 - **Só quando a conta exibida é a negociada** (`syncOrdersEditable`: conta real, vendo a Trade, fora do replay). As linhas são das ordens da conta exibida: na testnet e vendo a Acumulação, elas são da conta principal, que é só leitura.
+- **Lápis (✎) no início da etiqueta:** marca as ordens que podem ser alteradas pela linha. Segue a mesma regra acima, então não aparece vendo a Acumulação, mesmo com o modo ligado, nem nas ordens que o app não altera (`editBlocked`: TP/SL, executadas em parte etc.). Com a etiqueta escondida na engrenagem de Ordens abertas, só a linha selecionada o mostra.
 - **A janela** tem preço, quantidade e total, cada um com o **original** ao lado. Mudar um atualiza os outros (`linkEdit`): o preço recalcula o total, ou a quantidade, se o último editado foi o total. Campo diferente do original ganha borda amarela.
   - Campos e originais em pt-BR, com as mesmas regras de digitação e colagem da boleta.
   - Com uma alteração válida, mostra o resumo da ordem nova em duas linhas, como na confirmação da boleta (`describeOrder`): em pt-BR e com os números no padrão americano (`#oe-summary`, `#oe-summary-en`).

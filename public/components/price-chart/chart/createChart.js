@@ -744,7 +744,7 @@ export function createPriceChart(els, handlers = {}) {
   }
 
   function drawLines() {
-    s.priceLines = drawPriceLines(s.series, s.priceLines, s.opts, s.hidden, orderLines.active());
+    s.priceLines = drawPriceLines(s.series, s.priceLines, s.opts, s.hidden, orderLines.active(), (order) => orderLines.isEnabled() && !editBlocked(order));
   }
 
   // prévia da ordem da boleta (só com velas na tela)
