@@ -61,23 +61,23 @@ test("tradingUnavailableFor: só a Trade negocia na conta real; a testnet vale e
   assert.equal(tradingUnavailableFor(null, "main"), true); // ambiente desconhecido: não libera
 });
 
-test("orderPreview: linha com lado, quantidade e preço", () => {
-  const o = { side: "BUY", type: "LIMIT", price: 35668.65, quantity: 0.00022, base: "BTC" };
-  assert.deepEqual(orderPreview(o), [{ kind: "BUY", price: 35668.65, title: "Prévia: compra 0,00022 BTC" }]);
-  assert.equal(orderPreview({ ...o, side: "SELL", type: "STOP_LOSS_LIMIT" })[0].title, "Prévia: venda 0,00022 BTC");
-  assert.equal(orderPreview({ ...o, quantity: 0 })[0].title, "Prévia: compra");
+test("orderPreview: etiqueta no padrão das ordens abertas (lado, quantidade e total)", () => {
+  const o = { side: "BUY", type: "LIMIT", price: 35668.65, quantity: 0.00022 };
+  assert.deepEqual(orderPreview(o), [{ kind: "BUY", price: 35668.65, title: "Prévia: C 0,00022 · 7,85 USDT" }]);
+  assert.equal(orderPreview({ ...o, side: "SELL", type: "STOP_LOSS_LIMIT" })[0].title, "Prévia: V 0,00022 · 7,85 USDT");
+  assert.equal(orderPreview({ ...o, quantity: 0 })[0].title, "Prévia: C");
 });
 
 test("orderPreview: a mercado ou sem preço válido = sem linha", () => {
-  const o = { side: "BUY", type: "LIMIT", price: 100, quantity: 1, base: "BTC" };
+  const o = { side: "BUY", type: "LIMIT", price: 100, quantity: 1 };
   assert.deepEqual(orderPreview({ ...o, type: "MARKET", stopPrice: 90, takeProfit: 120, stopLoss: 80 }), []);
   for (const price of [0, -1, null, undefined, NaN, Infinity]) assert.deepEqual(orderPreview({ ...o, price }), []);
 });
 
 test("orderPreview: disparo só no stop-limite; TP e SL só quando informados", () => {
-  const o = { side: "BUY", type: "LIMIT", price: 100, quantity: 1, base: "BTC" };
+  const o = { side: "BUY", type: "LIMIT", price: 100, quantity: 1 };
   const kinds = (extra) => orderPreview({ ...o, ...extra }).map((l) => `${l.kind} ${l.price} ${l.title}`);
-  const buy = "BUY 100 Prévia: compra 1 BTC";
+  const buy = "BUY 100 Prévia: C 1 · 100,00 USDT";
   assert.deepEqual(kinds({ stopPrice: 95 }), [buy]);
   assert.deepEqual(kinds({ type: "STOP_LOSS_LIMIT", stopPrice: 95 }), [buy, "STOP 95 Prévia: disparo"]);
   assert.deepEqual(kinds({ takeProfit: 120, stopLoss: 80 }), [buy, "TP 120 Prévia: TP", "SL 80 Prévia: SL"]);

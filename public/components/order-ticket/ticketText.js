@@ -82,13 +82,13 @@ export const withoutRedundantOk = (messages, stream) => (stream?.status === "liv
 /**
  * Linhas de prévia no gráfico da ordem sendo montada: [{ kind, price, title }], kind = "BUY" | "SELL" (preço da ordem),
  * "STOP" (disparo, só no stop-limite), "TP" | "SL" (se informados). Preço ausente ou inválido = sem aquela linha;
- * a mercado = nenhuma. Os preços e a quantidade chegam já no passo do par.
+ * a mercado = nenhuma. A etiqueta da ordem segue a das ordens abertas (openOrderTitle, em overlays.js). Os preços e a quantidade chegam já no passo do par.
  */
-export function orderPreview({ side, type, price, stopPrice, takeProfit, stopLoss, quantity, base }) {
+export function orderPreview({ side, type, price, stopPrice, takeProfit, stopLoss, quantity }) {
   if (type === "MARKET") return [];
-  const qty = quantity > 0 ? ` ${formatQty(quantity)} ${base}` : "";
+  const qty = quantity > 0 ? ` ${formatQty(quantity)} · ${fmtUsdt(quantity * price)} USDT` : "";
   return [
-    { kind: side, price, title: `Prévia: ${side === "SELL" ? "venda" : "compra"}${qty}` },
+    { kind: side, price, title: `Prévia: ${side === "SELL" ? "V" : "C"}${qty}` },
     { kind: "STOP", price: type === "STOP_LOSS_LIMIT" ? stopPrice : null, title: "Prévia: disparo" },
     { kind: "TP", price: takeProfit, title: "Prévia: TP" },
     { kind: "SL", price: stopLoss, title: "Prévia: SL" },

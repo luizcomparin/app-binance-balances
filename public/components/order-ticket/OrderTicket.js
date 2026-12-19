@@ -396,7 +396,6 @@ function renderPreview() {
       takeProfit: bracket ? onTick("ot-tp") : null,
       stopLoss: bracket ? onTick("ot-sl") : null,
       quantity,
-      base: ctx.baseAsset,
     })
   );
 }
