@@ -76,7 +76,8 @@ A lista de médias de foco mostra as médias visíveis nos Indicadores e é atua
   - Ligar a camada ou mudar uma opção chama `render({ window: chart.getVisibleWindow() })`, para a tela mostrar as velas futuras se estiver no fim.
 - `createChart.js`:
   - `opts.maProjection` desenha as séries em `drawMaProjection()`: linhas sem etiqueta no eixo, e o marcador entregue de novo no fim do `update`, como as bolinhas;
-  - `s.projBars` (velas futuras) é definido no começo do `update`, antes de `showWindow`.
+  - `s.projBars` (velas futuras) é definido no começo do `update`, antes de `showWindow`;
+  - as velas futuras contam como fim do gráfico para a biblioteca. Com esse fim fora da tela, o `update` guarda o trecho visível (`rangeBeforeEnd`) e o devolve depois de desenhar (`restoreRange`), para a tela não andar quando a projeção some ou é refeita.
 
 ## Como verificar
 
@@ -84,5 +85,5 @@ A lista de médias de foco mostra as médias visíveis nos Indicadores e é atua
 2. Na engrenagem, mude o prazo de 20 para 50: o encontro se afasta e os valores na caixa mudam.
 3. Ligue "Curva de encontro": aparece a linha esparsa até o dobro do prazo.
 4. Mude o cenário para "Preço lateral": os campos de prazo, ritmo e curva somem, e o caminho do preço fica horizontal até a EMA 200 chegar a 0,5% dele.
-5. Troque a média de foco para outra média visível; desligue essa média nos Indicadores: ela continua na lista como "(desligada)" e o cálculo usa outra.
+5. Troque a média de foco para outra média visível; desligue essa média nos Indicadores: ela continua na lista como "(desligada)" e o cálculo usa outra. Com o gráfico arrastado para trás do preço atual, ocultar e exibir as médias não move a tela.
 6. Troque o intervalo (1h, D, M): a projeção é refeita em velas daquele intervalo, e a caixa mostra o tempo aproximado.

@@ -522,6 +522,22 @@ export function createPriceChart(els, handlers = {}) {
     applyTwice(() => chart.timeScale().setVisibleRange(range));
   }
 
+  // A biblioteca mede a posição da tela a partir do último ponto de todas as séries, inclusive as velas futuras do
+  // projetor de médias: tirar ou refazer o projetor (ex.: ao ocultar uma média) andaria a tela para trás. Trecho
+  // visível (índices) quando esse último ponto está fora da tela, para o update devolver no fim; senão, null (no
+  // fim do gráfico, a tela acompanha o último ponto)
+  function rangeBeforeEnd() {
+    const scale = chart.timeScale();
+    return s.points?.length && scale.scrollPosition() < 0 ? scale.getVisibleLogicalRange() : null;
+  }
+
+  function restoreRange({ from, to }, prepended) {
+    const now = chart.timeScale().getVisibleLogicalRange();
+    if (!now || Math.abs(now.to - to - prepended) < 0.01) return; // não saiu do lugar
+    lastFrom = null; // não é um arrasto
+    chart.timeScale().setVisibleLogicalRange({ from: from + prepended, to: to + prepended });
+  }
+
   function setSeriesData(prepended, win) {
     const range = prepended ? chart.timeScale().getVisibleLogicalRange() : null;
     s.timeIndex = new Map();
@@ -931,6 +947,7 @@ export function createPriceChart(els, handlers = {}) {
     },
 
     update(opts) {
+      const kept = opts.window === undefined ? rangeBeforeEnd() : null;
       s.opts = opts;
       // antes de enquadrar a janela (revealProjection): quantas velas futuras o projetor desenha
       const proj = opts.maProjection;
@@ -958,6 +975,7 @@ export function createPriceChart(els, handlers = {}) {
       drawIndicators();
       drawMaProjection();
       drawMiningCost();
+      if (kept) restoreRange(kept, opts.prepended || 0);
       bringPriceToFront();
       setSummary(opts.summary);
       liquidation.setData(opts.liquidation || null, opts.liquidationSettings);
