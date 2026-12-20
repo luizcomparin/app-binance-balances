@@ -523,12 +523,14 @@ export function createPriceChart(els, handlers = {}) {
   }
 
   // A biblioteca mede a posição da tela a partir do último ponto de todas as séries, inclusive as velas futuras do
-  // projetor de médias: tirar ou refazer o projetor (ex.: ao ocultar uma média) andaria a tela para trás. Trecho
-  // visível (índices) quando esse último ponto está fora da tela, para o update devolver no fim; senão, null (no
-  // fim do gráfico, a tela acompanha o último ponto)
-  function rangeBeforeEnd() {
+  // projetor de médias: tirar ou refazer o projetor (ex.: ao ocultar uma média) andaria a tela. Trecho visível
+  // (índices) para o update devolver no fim; null quando a tela deve acompanhar o fim do gráfico: entrou ou saiu
+  // vela no fim (replay) e o último ponto está na tela
+  function rangeToKeep(points) {
+    if (!s.points?.length || !points?.length) return null;
     const scale = chart.timeScale();
-    return s.points?.length && scale.scrollPosition() < 0 ? scale.getVisibleLogicalRange() : null;
+    const sameLast = points.at(-1).time === s.points.at(-1).time;
+    return sameLast || scale.scrollPosition() < 0 ? scale.getVisibleLogicalRange() : null;
   }
 
   function restoreRange({ from, to }, prepended) {
@@ -721,7 +723,16 @@ export function createPriceChart(els, handlers = {}) {
       curve.setData(data.curve.map((c) => ({ time: toChartTime(c.time, s.interval), value: c.price })));
       series.push(curve);
     }
-    const path = line(data.price, { color: "rgba(229, 236, 255, 0.8)", lineStyle: LWC.LineStyle.Dotted });
+    const path = line(data.price, {
+      color: "rgba(229, 236, 255, 0.8)",
+      lineStyle: LWC.LineStyle.Dotted,
+      // sem a folga em pixels que a biblioteca reserva para o marcador do encontro: ela mudaria a escala de preço de
+      // todo o gráfico ao ligar ou ocultar a projeção
+      autoscaleInfoProvider: (original) => {
+        const res = original();
+        return res && { priceRange: res.priceRange };
+      },
+    });
     series.push(path);
     s.proj = { data, interval: s.interval, series, path, markers: LWC.createSeriesMarkers(path, []) };
     setProjectionMarker();
@@ -947,7 +958,7 @@ export function createPriceChart(els, handlers = {}) {
     },
 
     update(opts) {
-      const kept = opts.window === undefined ? rangeBeforeEnd() : null;
+      const kept = opts.window === undefined ? rangeToKeep(opts.points) : null;
       s.opts = opts;
       // antes de enquadrar a janela (revealProjection): quantas velas futuras o projetor desenha
       const proj = opts.maProjection;
