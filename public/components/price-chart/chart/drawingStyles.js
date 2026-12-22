@@ -86,6 +86,7 @@ export const DRAWING_STYLES = {
     normalize: normalizeChannelStyle,
     fields: [
       { kind: "section", label: "Linhas" },
+      { kind: "check", k: "lines", label: "Mostrar as linhas", title: "Desmarque para ocultar as duas linhas do canal (ficam o fundo e a linha do meio)" },
       { kind: "color", k: "color", label: "Cor", title: "Cor das duas linhas do canal" },
       { kind: "select", k: "width", label: "Espessura", title: "Espessura das linhas do canal", options: CHANNEL_WIDTHS.map(px) },
       { kind: "select", k: "lineStyle", label: "Traço", title: "Traço das linhas do canal", options: LINE_STYLES },

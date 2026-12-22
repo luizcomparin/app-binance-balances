@@ -11,6 +11,8 @@ test("normalizeChannelStyle: Padrão é estável e lixo volta ao Padrão", () =>
     CHANNEL_DEFAULT
   );
   assert.deepEqual(normalizeChannelStyle({ midline: false, fillOpacity: 2, width: "1" }), { ...CHANNEL_DEFAULT, midline: false, fillOpacity: 1, width: 1 });
+  assert.equal(normalizeChannelStyle({ lines: false }).lines, false);
+  assert.equal(normalizeChannelStyle({ lines: "não" }).lines, true);
 });
 
 test("channelShape: sem extensão, base, paralela, fundo e linha do meio entre os pontos", () => {

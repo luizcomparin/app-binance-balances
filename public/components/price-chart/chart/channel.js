@@ -7,6 +7,7 @@ const BLUE = "#2962ff";
 
 /** Estilo Padrão (o visual de antes das configurações: azul, 2 px, fundo a 15% e linha do meio tracejada) */
 export const CHANNEL_DEFAULT = {
+  lines: true,
   color: BLUE,
   width: 2,
   lineStyle: "solid",
@@ -32,6 +33,7 @@ export function normalizeChannelStyle(raw) {
   const color = (k) => (isHex(s[k]) ? s[k] : d[k]);
   const opacity = Number(s.fillOpacity ?? d.fillOpacity);
   return {
+    lines: bool("lines"),
     color: color("color"),
     width: CHANNEL_WIDTHS.includes(Number(s.width)) ? Number(s.width) : d.width,
     lineStyle: Object.hasOwn(DASH, s.lineStyle) ? s.lineStyle : d.lineStyle,
@@ -78,14 +80,16 @@ export function paintChannel(scope, shape, style) {
     ctx.lineTo(...P(shape.mid[1]));
     ctx.stroke();
   }
-  ctx.strokeStyle = style.color;
-  ctx.lineWidth = style.width * hr;
-  ctx.setLineDash(DASH[style.lineStyle].map((n) => n * hr));
-  ctx.beginPath();
-  for (const [p, q] of shape.segs) {
-    ctx.moveTo(...P(p));
-    ctx.lineTo(...P(q));
+  if (style.lines) {
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = style.width * hr;
+    ctx.setLineDash(DASH[style.lineStyle].map((n) => n * hr));
+    ctx.beginPath();
+    for (const [p, q] of shape.segs) {
+      ctx.moveTo(...P(p));
+      ctx.lineTo(...P(q));
+    }
+    ctx.stroke();
   }
-  ctx.stroke();
   ctx.setLineDash([]);
 }
