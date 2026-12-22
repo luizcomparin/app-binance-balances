@@ -152,6 +152,7 @@ export const DRAWING_STYLES = {
     normalize: normalizeRectStyle,
     fields: [
       { kind: "section", label: "Borda" },
+      { kind: "check", k: "border", label: "Mostrar a borda", title: "Desmarque para ocultar a borda (fica só o fundo)" },
       { kind: "color", k: "color", label: "Cor", title: "Cor da borda" },
       { kind: "select", k: "width", label: "Espessura", title: "Espessura da borda", options: RECT_WIDTHS.map(px) },
       { kind: "select", k: "lineStyle", label: "Traço", title: "Traço da borda", options: LINE_STYLES },

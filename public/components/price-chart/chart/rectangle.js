@@ -8,6 +8,7 @@ const BLUE = "#2962ff";
 
 /** Estilo Padrão (o visual de antes das configurações: borda azul de 2 px e fundo azul a 15%) */
 export const RECT_DEFAULT = {
+  border: true,
   color: BLUE,
   width: 2,
   lineStyle: "solid",
@@ -44,6 +45,7 @@ export function normalizeRectStyle(raw) {
   const opacity = Number(s.fillOpacity ?? d.fillOpacity);
   const pick = (k, list) => (list.includes(s[k]) ? s[k] : d[k]);
   return {
+    border: bool("border"),
     color: color("color"),
     width: RECT_WIDTHS.includes(Number(s.width)) ? Number(s.width) : d.width,
     lineStyle: Object.hasOwn(DASH, s.lineStyle) ? s.lineStyle : d.lineStyle,
@@ -115,15 +117,17 @@ export function paintRect(scope, shape, style, paneWidth) {
     ctx.lineTo(right, mid);
     ctx.stroke();
   }
-  ctx.strokeStyle = style.color;
-  ctx.lineWidth = style.width * hr;
-  ctx.setLineDash(DASH[style.lineStyle].map((n) => n * hr));
-  ctx.beginPath();
-  for (const [p, q] of shape.segs) {
-    ctx.moveTo(p.x * hr, p.y * vr);
-    ctx.lineTo(q.x * hr, q.y * vr);
+  if (style.border) {
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = style.width * hr;
+    ctx.setLineDash(DASH[style.lineStyle].map((n) => n * hr));
+    ctx.beginPath();
+    for (const [p, q] of shape.segs) {
+      ctx.moveTo(p.x * hr, p.y * vr);
+      ctx.lineTo(q.x * hr, q.y * vr);
+    }
+    ctx.stroke();
   }
-  ctx.stroke();
   ctx.setLineDash([]);
 
   const place = rectTextPlace(shape, paneWidth, style);

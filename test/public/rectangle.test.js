@@ -16,6 +16,8 @@ test("normalizeRectStyle: completa o que falta e limita a opacidade", () => {
   const s = normalizeRectStyle({ color: "#ff0000", width: "3", fillOpacity: 5, extendRight: true });
   assert.deepEqual(s, { ...RECT_DEFAULT, color: "#ff0000", width: 3, fillOpacity: 1, extendRight: true });
   assert.equal(normalizeRectStyle({ fillOpacity: 0 }).fillOpacity, 0.05);
+  assert.equal(normalizeRectStyle({ border: false }).border, false);
+  assert.equal(normalizeRectStyle({ border: "não" }).border, true);
 });
 
 test("rectShape: cantos em qualquer ordem, 4 arestas sem extensão", () => {
