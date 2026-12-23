@@ -55,4 +55,4 @@ storage: []
 | Volatilidade histórica | `sigmaDaily` | Desvio padrão dos retornos log diários (até 365 dias). |
 | Maker / Taker | `isMaker` | A ordem estava no livro / executou contra o livro. |
 | OCO | `orderListId !== -1` | Ordem que faz parte de uma lista (One-Cancels-the-Other). |
-| Earn (`LD*`) | `asset.startsWith("LD")` | Saldos do Simple Earn: valem como o ativo sem o prefixo e ficam fora do P&L. |
+| Earn (`LD*`) | `isEarnAsset(asset, symbolInfo)` (`lib/priceConversion.js`): prefixo `LD` e nenhum par spot com o ativo como base | Saldos do Simple Earn: valem como o ativo sem o prefixo e ficam fora do P&L. O prefixo sozinho não basta: LDO é uma moeda de verdade. |

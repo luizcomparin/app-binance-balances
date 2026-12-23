@@ -39,7 +39,7 @@ O **mesmo** P&L alimenta os gráficos de P&L ([graficos-de-distribuicao](grafico
 `GET /positions` → `services/positions.js` `buildPositions()` → `services/tradeHistory.js` `loadTradeHistory()` (`cached` de 15 s, que garante uma sincronização por vez dentro do serviço):
 
 1. Busca saldos, cotações e `exchangeInfo`.
-2. **Holdings:** moedas com `qty > 0`, **exceto** USDT/FDUSD/USDC/BUSD/BRL e `LD*`.
+2. **Holdings:** moedas com `qty > 0`, **exceto** USDT/FDUSD/USDC/BUSD/BRL e os saldos do Simple Earn (`LD*` sem par spot próprio, `isEarnAsset`; LDO, que tem par, entra).
 3. Para cada holding, cada par `<moeda>/<cotação>` existente com cotação em `PNL_QUOTES` (`USDT, FDUSD, USDC, BUSD, BRL, BTC, ETH, BNB`) → `getAllMyTrades(symbol)`, com `mapLimit` 4. Falhas por par vão para `errors`. 429/418 aborta tudo.
 4. Carrega os **fechamentos diários** de cada moeda de cotação e de taxa não estável, desde o primeiro trade (`loadDailyRates`), para `rateToUSDTAt(asset, time)` converter na data do trade.
 5. `computePosition` (em `positionMath.js`, função pura, testada em `test/server/positionMath.test.js`) percorre os trades ordenados por `(time, id)`. Recebe `quoteAssetOf(symbol)` e `rateAt(asset, time)`, que `positions.js` monta com `resolveSymbol` e `rateToUSDTAt`. O resultado de `/positions` está em [api.md](../referencia/api.md#get-positions).

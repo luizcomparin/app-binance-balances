@@ -4,6 +4,13 @@
 // Moedas usadas como "ponte" quando não existe par direto com USDT
 const BRIDGE_QUOTES = ["BTC", "ETH", "BNB", "FDUSD", "USDC"];
 
+// Saldo do Simple Earn (LDBTC, LDUSDT...)? O prefixo "LD" sozinho não basta: LDO é uma moeda de verdade.
+// É Earn só quando nenhum par spot tem o ativo como base (symbolInfo: SYMBOL -> { baseAsset, ... }).
+export function isEarnAsset(asset, symbolInfo) {
+	if (!asset.startsWith("LD") || asset.length <= 2) return false;
+	return !Object.values(symbolInfo || {}).some((info) => info.baseAsset === asset);
+}
+
 // Converte 1 unidade de `asset` para USDT usando o mapa de cotações.
 // Ordem: par direto (XUSDT) → par invertido (USDTX, ex.: BRL) → via moeda ponte
 // (X/BTC * BTC/USDT) → ativos do Simple Earn (LDBTC → BTC). Retorna null se não achar.

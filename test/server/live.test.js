@@ -17,7 +17,7 @@ import {
 	setTicker,
 } from "../../server/stream/marketStore.js";
 import { klineRowToPoint, mergeLivePoint } from "../../server/lib/klines.js";
-import { getPriceInUSDT, priceSymbolsInUSDT } from "../../server/lib/priceConversion.js";
+import { getPriceInUSDT, isEarnAsset, priceSymbolsInUSDT } from "../../server/lib/priceConversion.js";
 
 test("reconnectDelay: 1 s, 2 s, 4 s... até 30 s", () => {
 	assert.deepEqual([0, 1, 2, 3, 4, 5, 10].map(reconnectDelay), [1000, 2000, 4000, 8000, 16000, 30000, 30000]);
@@ -120,4 +120,12 @@ test("parseForceOrder: venda forçada = long liquidado; valor = preço médio ×
 	assert.deepEqual({ ...r, usd: Math.round(r.usd * 1e6) / 1e6 }, { symbol: "IOTXUSDT", t: 7, side: "long", usd: 0.3631, price: 0.003631 });
 	assert.equal(parseForceOrder({ ...d, o: { ...d.o, S: "BUY" } }).side, "short");
 	assert.equal(parseForceOrder({ e: "forceOrder", o: { s: "X", S: "SELL", ap: "0", p: "0", z: "1" } }), null);
+});
+
+test("isEarnAsset: LD* do Simple Earn sim; LDO (moeda com par spot) não", () => {
+	const symbolInfo = { LDOUSDT: { baseAsset: "LDO", quoteAsset: "USDT" }, BTCUSDT: { baseAsset: "BTC", quoteAsset: "USDT" } };
+	assert.equal(isEarnAsset("LDBTC", symbolInfo), true);
+	assert.equal(isEarnAsset("LDO", symbolInfo), false);
+	assert.equal(isEarnAsset("BTC", symbolInfo), false);
+	assert.equal(isEarnAsset("LD", symbolInfo), false);
 });

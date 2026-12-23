@@ -45,7 +45,7 @@ config.js            .env, chaves em memória, gravação no .env, constantes (B
 | `lib/klines.js` | Puras: linha de vela da Binance → ponto do gráfico (`klineRowToPoint`, par invertido e USDT/BRL) e encaixe da vela ao vivo (`mergeLivePoint`) | `klineRowToPoint`, `mergeLivePoint` |
 | `lib/accountSignature.js` | Puras do *polling* da conta: `balancesSignature`, `ordersSignature`, `changedAssets` (moedas com saldo diferente) | `balancesSignature`, `ordersSignature`, `changedAssets` |
 | `lib/marketAssets.js` | Puras da watchlist do gráfico: catálogo de moedas, cotações e leitura do `?watch=` do `/live` | `marketAssetRows`, `quotesFor`, `parseWatch`, `watchSymbol` |
-| `lib/priceConversion.js` | Puras: `getPriceInUSDT` e `priceSymbolsInUSDT` (reexportadas por `binance/market.js`) | `getPriceInUSDT`, `priceSymbolsInUSDT` |
+| `lib/priceConversion.js` | Puras: `getPriceInUSDT` e `priceSymbolsInUSDT` (reexportadas por `binance/market.js`) e `isEarnAsset` (saldo do Simple Earn, fora do P&L) | `getPriceInUSDT`, `priceSymbolsInUSDT`, `isEarnAsset` |
 | `mempool/client.js` | `mempoolGet(pathAndQuery)`: GET público na mempool.space, via `lib/rateLimit.js` (até 10 requisições por minuto). Resposta fora de 2xx vira erro com `status` | `mempoolGet` |
 
 ### Serviços

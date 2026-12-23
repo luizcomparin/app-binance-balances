@@ -6,6 +6,7 @@ import { accountKey } from "../lib/accountScope.js";
 import { getAccountBalances, getAllMyTrades } from "../binance/account.js";
 import { publicGet } from "../binance/client.js";
 import { getAllPrices, getPriceInUSDT, getSymbolInfo, resolveSymbol } from "../binance/market.js";
+import { isEarnAsset } from "../lib/priceConversion.js";
 
 // Moedas de cotação em que procuramos trades de cada ativo
 export const PNL_QUOTES = ["USDT", "FDUSD", "USDC", "BUSD", "BRL", "BTC", "ETH", "BNB"];
@@ -83,7 +84,7 @@ async function fetchTradeHistory() {
 	const holdings = balances
 		.map((b) => ({ asset: b.asset, qty: Number(b.free) + Number(b.locked) }))
 		.filter(
-			(b) => b.qty > 0 && !NO_PNL_ASSETS.has(b.asset) && !b.asset.startsWith("LD")
+			(b) => b.qty > 0 && !NO_PNL_ASSETS.has(b.asset) && !isEarnAsset(b.asset, symbolInfo)
 		);
 
 	// símbolos existentes para cada ativo nas cotações suportadas
