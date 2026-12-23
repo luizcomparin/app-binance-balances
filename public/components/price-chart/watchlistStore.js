@@ -95,6 +95,19 @@ export function searchCatalog(catalog, term, limit = 50) {
   return found.flat().slice(0, limit);
 }
 
+/**
+ * Filtro da barra de pesquisa da lista: as moedas da lista (`items`, com `asset`) cuja sigla contém o termo, na mesma
+ * ordem. Aceita também o par ("SOL/USDT", "SOLUSDT"); o USDT (USDT/BRL) é encontrado por "BRL". Termo vazio: todas.
+ */
+export function filterWatchlist(items, term) {
+  const t = String(term).toUpperCase().replace(/[\s/]/g, "");
+  if (!t) return items;
+  return items.filter(({ asset }) => {
+    const pair = pairLabel(asset, "");
+    return asset.includes(t) || pair.startsWith(t) || (asset === "USDT" && pair.includes(t));
+  });
+}
+
 // ---------------------------------------------------------------------------
 // estado (localStorage, cotações e catálogo)
 // ---------------------------------------------------------------------------

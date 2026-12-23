@@ -1,6 +1,6 @@
 ---
 titulo: Watchlist e seletor de moeda
-resumo: Lista lateral com as moedas da carteira e as adicionadas pela pessoa (botão + com busca na Binance, × para excluir, preço, 24h, cor de indicação, arrastar para reordenar) e seletor com busca no título do gráfico; mesma ordem e cores nos dois.
+resumo: Lista lateral com as moedas da carteira e as adicionadas pela pessoa (barra de pesquisa que filtra a lista, botão + com busca na Binance, × para excluir, preço, 24h, cor de indicação, arrastar para reordenar) e seletor com busca no título do gráfico; mesma ordem e cores nos dois.
 arquivos: [public/components/price-chart/watchlist.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, server/services/marketAssets.js, server/lib/marketAssets.js, public/components/price-chart/assetPicker.js, public/components/price-chart/chartQuote.js, public/components/price-chart/PriceChartPanel.js]
 rotas: [GET /balances, GET /market-assets, GET /live]
 eventos: [BALANCES_UPDATED, PRICES_UPDATED, WATCH_QUOTES_UPDATED]
@@ -15,6 +15,7 @@ storage: [priceChartWatchlistAssets, priceChartWatchlistOrder, priceChartWatchli
 - Cada linha mostra a moeda, `USDT`, o preço e a variação de 24h. A moeda aberta fica destacada.
 - Clicar abre a moeda. **Arrastar** reorganiza a lista (salva).
 - A **bolinha** abre o seletor de cor nativo (cor de indicação). O **botão direito** na bolinha tira a cor.
+- A **barra de pesquisa** no topo (`#price-chart-watchlist-filter`) filtra as moedas da lista a cada tecla, mantendo a ordem (`filterWatchlist`): sigla que contém o termo, par ("SOL/USDT") ou "BRL" para o USDT/BRL. Esc limpa (de novo, sai do campo). O termo não é salvo, e a barra some enquanto a busca do + está aberta. Sem resultado, mostra "Nenhuma moeda da lista com ...". Tempo real, cores e arraste seguem funcionando na lista filtrada.
 - O **+** do cabeçalho abre a busca para adicionar moedas e o **×** da linha (ao passar o mouse) exclui, com confirmação. Ver [Adicionar e excluir moedas](#adicionar-e-excluir-moedas).
 - `watchlistAssets()`: as moedas de `state.currentAssets` **sem USDT e sem BRL**, mais a entrada **USDT / BRL** e as adicionadas, menos as excluídas (`buildWatchlist`). Primeiro na ordem salva; depois as da carteira por valor e as adicionadas. `watchlistColors()`.
 - **USDT / BRL** (`usdtBrlEntry`): entra no lugar do antigo BRL/USDT. Tem `asset: "USDT"`, preço `state.usdtBrlPrice` e 24h `state.usdtBrlChange24hPct` (de `usdt_brl_change_24h_pct` em `/balances`). A participação e o valor vêm do saldo de USDT (ou do de BRL, se não houver USDT). Sem cotação USDT/BRL ou sem nenhum dos dois saldos, só aparece se tiver sido adicionada (com a cotação do catálogo).
@@ -59,6 +60,7 @@ Funções puras com a regra de qual moeda de cotação o gráfico usa:
 
 ## Como verificar
 
+1. Digite "so" na barra de pesquisa da lista: só as moedas com "SO" na sigla ficam, na mesma ordem, e os preços seguem mudando ao vivo; Esc volta a lista inteira.
 1. Abra a lista, arraste uma moeda, marque uma cor e recarregue: a ordem e a cor persistem.
 1. A lista mostra "USDT BRL" (e não BRL/USDT), com preço em reais. Clicar abre "USDT / BRL" com as velas do par, as ordens abertas e os marcadores das ordens executadas do `USDTBRL` nos preços em BRL.
 2. Com a moeda aberta, o preço dela na lista é igual ao último preço do eixo do gráfico; depois de **Atualizar**, os dois continuam iguais.

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildWatchlist,
+  filterWatchlist,
   MAX_ADDED,
   mergeOrder,
   parseWatchlistAssets,
@@ -80,4 +81,14 @@ test("searchCatalog: igual, começa com, contém; par e BRL também", () => {
   assert.deepEqual(names(searchCatalog(cat, "brl")), ["USDT"]);
   assert.deepEqual(names(searchCatalog(cat, "", 2)), ["USDT", "BTC"]);
   assert.deepEqual(searchCatalog(cat, "zzz"), []);
+});
+
+test("filterWatchlist: contém a sigla, na ordem da lista; par e BRL também", () => {
+  const list = ["BTC", "SOL", "USDT", "SOLV", "ETH"].map((asset) => ({ asset }));
+  assert.deepEqual(names(filterWatchlist(list, " sol")), ["SOL", "SOLV"]);
+  assert.deepEqual(names(filterWatchlist(list, "ol")), ["SOL", "SOLV"]);
+  assert.deepEqual(names(filterWatchlist(list, "sol/usdt")), ["SOL"]);
+  assert.deepEqual(names(filterWatchlist(list, "brl")), ["USDT"]);
+  assert.deepEqual(names(filterWatchlist(list, "")), ["BTC", "SOL", "USDT", "SOLV", "ETH"]);
+  assert.deepEqual(filterWatchlist(list, "zzz"), []);
 });

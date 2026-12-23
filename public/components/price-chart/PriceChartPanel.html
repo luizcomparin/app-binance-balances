@@ -524,6 +524,10 @@
       </div>
     </div>
     <aside class="pc-watchlist" id="price-chart-watchlist" hidden>
+      <!-- barra de pesquisa: filtra em tempo real as moedas da lista (some com a busca do "+" aberta) -->
+      <div class="wl-filter">
+        <input type="search" id="price-chart-watchlist-filter" placeholder="Pesquisar na lista..." aria-label="Pesquisar moeda na lista" aria-controls="price-chart-watchlist-list" autocomplete="off" spellcheck="false" />
+      </div>
       <div class="wl-head"><span></span><span>Símbolo</span><span>Preço</span><span>Var%</span>
         <button type="button" class="wl-add" id="price-chart-watchlist-add-btn" title="Adicionar moeda à lista" aria-label="Adicionar moeda à lista" aria-expanded="false" aria-controls="price-chart-watchlist-add">+</button>
       </div>

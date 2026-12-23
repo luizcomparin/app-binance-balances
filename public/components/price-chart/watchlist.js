@@ -6,10 +6,10 @@
 import { state } from "../../core/state.js";
 import { formatPrice, formatSigned, signClass } from "../../core/format.js";
 import { pairLabel, quoteOf } from "./chartQuote.js";
-import { patchKeyedList } from "../../core/dom.js";
+import { escapeHtml, patchKeyedList } from "../../core/dom.js";
 import { on, WATCH_QUOTES_UPDATED } from "../../core/events.js";
 import { setLiveWatch } from "../../core/live.js";
-import { applyWatchQuotes, buildWatchlist, loadCatalog, mergeOrder, removeFromWatchlist, watchlistChoices, watchlistQuotes } from "./watchlistStore.js";
+import { applyWatchQuotes, buildWatchlist, filterWatchlist, loadCatalog, mergeOrder, removeFromWatchlist, watchlistChoices, watchlistQuotes } from "./watchlistStore.js";
 import { initWatchlistSearch } from "./watchlistSearch.js";
 
 const ORDER_KEY = "priceChartWatchlistOrder";
@@ -97,6 +97,7 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
   const toggle = document.getElementById("price-chart-watchlist-btn");
   const panel = document.getElementById("price-chart-watchlist");
   const list = document.getElementById("price-chart-watchlist-list");
+  const filter = document.getElementById("price-chart-watchlist-filter"); // barra de pesquisa (filtra a lista)
   if (!toggle || !panel || !list) return { refresh() {}, reloadQuotes() {} };
 
   const saveColors = () => write(COLORS_KEY, JSON.stringify(colors));
@@ -110,9 +111,15 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
   // de um arraste e o seletor de cor fechar.
   function render() {
     if (panel.hidden) return;
-    const list_ = items();
-    if (!list_.length) {
+    const all = items();
+    if (!all.length) {
       list.innerHTML = `<li class="wl-empty">${state.currentAssets.length ? "Lista vazia: use o + para adicionar moedas" : "Saldos ainda carregando..."}</li>`;
+      return;
+    }
+    const term = filter?.value.trim() ?? "";
+    const list_ = filterWatchlist(all, term);
+    if (!list_.length) {
+      list.innerHTML = `<li class="wl-empty">Nenhuma moeda da lista com "${escapeHtml(term)}". Para adicionar, use o +</li>`;
       return;
     }
     const current = getCurrent();
@@ -248,7 +255,24 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
   const adder = initWatchlistSearch({
     isListed: (asset) => items().some((a) => a.asset === asset),
     onAdd: render,
-    onToggle: (open) => (list.hidden = open),
+    onToggle: (open) => {
+      list.hidden = open;
+      if (filter) filter.parentElement.hidden = open;
+    },
+  });
+
+  // barra de pesquisa: filtra a cada tecla; Esc limpa (com o campo vazio, sai dele)
+  filter?.addEventListener("input", () => {
+    render();
+    list.scrollTop = 0;
+  });
+  filter?.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!filter.value) return filter.blur();
+    filter.value = "";
+    render();
   });
 
   // cotações das moedas fora da carteira: uma foto agora e a cada carga dos saldos; ao vivo pelo /live
