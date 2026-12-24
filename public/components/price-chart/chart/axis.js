@@ -81,3 +81,12 @@ export function formatCountdown(ms) {
   const clock = h || days ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
   return days ? `${days}d ${clock}` : clock;
 }
+
+// Datas futuras no eixo de tempo: quantas velas vazias (só o tempo) entram depois da última vela, para o eixo
+// mostrar as datas à direita dela (a biblioteca só escreve datas onde há ponto). Ao menos 500 e até 5.000;
+// entre os dois, tantas quanto as velas carregadas, para o gráfico afastado também ter datas ao rolar para a direita.
+export const FUTURE_BARS_MIN = 500;
+export const FUTURE_BARS_MAX = 5000;
+export function futureBarCount(candles) {
+  return Math.min(FUTURE_BARS_MAX, Math.max(FUTURE_BARS_MIN, Math.round(candles) || 0));
+}

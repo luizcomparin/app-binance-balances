@@ -77,7 +77,7 @@ A lista de médias de foco mostra as médias visíveis nos Indicadores e é atua
 - `createChart.js`:
   - `opts.maProjection` desenha as séries em `drawMaProjection()`: linhas sem etiqueta no eixo, e o marcador entregue de novo no fim do `update`, como as bolinhas;
   - `s.projBars` (velas futuras) é definido no começo do `update`, antes de `showWindow`;
-  - as velas futuras contam como fim do gráfico para a biblioteca. O `update` guarda o trecho visível (`rangeToKeep`) e o devolve depois de desenhar (`restoreRange`), para a tela não andar quando a projeção some ou é refeita. A exceção é entrar ou sair vela no fim com ele na tela (replay): aí a tela acompanha o fim;
+  - as velas futuras contam como fim do gráfico para a biblioteca (como os tempos vazios das datas futuras do eixo, ver [velas-e-timeframe](velas-e-timeframe.md)). O `update` guarda o trecho visível (`rangeToKeep`) e o devolve depois de desenhar (`restoreRange`), para a tela não andar quando a projeção some ou é refeita. A exceção é entrar ou sair vela no fim com ele na tela (replay): aí o trecho guardado anda junto e a tela acompanha o fim;
   - o marcador do encontro não reserva folga na escala de preço (`autoscaleInfoProvider` do caminho). Os preços da projeção continuam entrando na escala automática.
 
 ## Como verificar

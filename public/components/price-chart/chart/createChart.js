@@ -1,7 +1,18 @@
 // Gráfico de preço com TradingView Lightweight Charts: linha ou velas, zoom/arrasto, janela de tempo
 // e histórico sob demanda. Sobreposições, legenda e tooltip ficam nos módulos vizinhos.
 import { isSimEnabled, simBox } from "../buySimulator.js";
-import { candleCloseMs, formatAxisPrice, formatChartTime, formatCountdown, fromChartTime, INTRADAY, priceFormatFor, toChartTime } from "./axis.js";
+import {
+  candleCloseMs,
+  formatAxisPrice,
+  formatChartTime,
+  formatCountdown,
+  fromChartTime,
+  futureBarCount,
+  INTRADAY,
+  priceFormatFor,
+  toChartTime,
+} from "./axis.js";
+import { futureTimes } from "../maProjection.js";
 import {
   AVG_HELP,
   buildMarkers,
@@ -35,6 +46,7 @@ import { breakevenFitsAxis } from "../holding.js";
 const LWC = window.LightweightCharts;
 // margens padrão do eixo de preço no Lightweight Charts (scaleMargins), usadas nos painéis de baixo
 const DEFAULT_MARGINS = { top: 0.2, bottom: 0.1 };
+const RIGHT_OFFSET = 4; // folga (velas) à direita da última vela
 
 /**
  * Cria o gráfico uma única vez; depois é só chamar update(opts) a cada mudança.
@@ -88,6 +100,7 @@ export function createPriceChart(els, handlers = {}) {
     mining: null, // faixa do custo de mineração: { series: [baixa, alta], fill, points, data }
     proj: null, // projetor de médias: { data, series: [...], path (série do caminho do preço), markers }
     projBars: 0, // velas futuras do projetor (para a tela mostrar até o encontro)
+    futureLast: null, // último tempo vazio das datas futuras do eixo (ms; setFuture)
   };
 
   const chart = LWC.createChart(container, {
@@ -108,7 +121,7 @@ export function createPriceChart(els, handlers = {}) {
     // mira livre (não gruda no fechamento): o simulador precisa do preço exato sob o mouse
     crosshair: { mode: LWC.CrosshairMode.Normal },
     rightPriceScale: { borderColor: "rgba(255, 255, 255, 0.08)" },
-    timeScale: { borderColor: "rgba(255, 255, 255, 0.08)", rightOffset: 4 },
+    timeScale: { borderColor: "rgba(255, 255, 255, 0.08)", rightOffset: RIGHT_OFFSET },
     localization: {
       locale: "pt-BR",
       timeFormatter: (t) => formatChartTime(t, INTRADAY.has(s.interval), s.interval === "1s"),
@@ -133,6 +146,11 @@ export function createPriceChart(els, handlers = {}) {
   }
 
   const tooltip = createTooltip(wrap, container);
+
+  // Datas futuras no eixo de tempo: a biblioteca só escreve datas onde há ponto, então esta série (sem desenho, no
+  // painel de preço) guarda só tempos vazios depois da última vela (setFuture). Ela faz o fim da escala de tempo
+  // ficar lá na frente: enquadrar usa fitCandles (não fitContent) e as velas novas mantêm a tela (rangeToKeep, tick).
+  const futureSeries = chart.addSeries(LWC.LineSeries, { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
 
   // mapa de liquidação estimado (anexado à série principal; reanexado quando ela é recriada)
   const liquidation = new LiquidationOverlay(timeToX);
@@ -287,8 +305,28 @@ export function createPriceChart(els, handlers = {}) {
   // enquadra todo o período carregado e volta a escala de preço para automática
   function fit() {
     lastFrom = null;
-    chart.timeScale().fitContent();
+    fitCandles();
     chart.priceScale("right").applyOptions({ autoScale: true });
+  }
+
+  // todo o período carregado na tela (e as velas futuras do projetor, se ligado), com a folga de sempre à direita;
+  // fitContent enquadraria também os tempos vazios das datas futuras
+  function fitCandles() {
+    const n = s.points?.length;
+    if (n) chart.timeScale().setVisibleLogicalRange({ from: 0, to: n - 1 + s.projBars + RIGHT_OFFSET });
+  }
+
+  // tempos vazios das datas futuras depois da última vela ([] sem velas); s.futureLast = o último deles (ms)
+  function setFuture() {
+    const last = s.points?.at(-1)?.time;
+    if (last === undefined) {
+      s.futureLast = null;
+      futureSeries.setData([]);
+      return;
+    }
+    const times = futureTimes(last, s.interval, futureBarCount(s.points.length));
+    s.futureLast = times.at(-1);
+    futureSeries.setData(times.map((t) => ({ time: toChartTime(t, s.interval) })));
   }
 
   // ---------------------------------------------------------------------------
@@ -512,7 +550,7 @@ export function createPriceChart(els, handlers = {}) {
     }
     if (!win || win.fromMs <= first) {
       if (toEnd) {
-        chart.timeScale().fitContent();
+        applyTwice(fitCandles);
         return;
       }
     }
@@ -522,15 +560,18 @@ export function createPriceChart(els, handlers = {}) {
     applyTwice(() => chart.timeScale().setVisibleRange(range));
   }
 
-  // A biblioteca mede a posição da tela a partir do último ponto de todas as séries, inclusive as velas futuras do
-  // projetor de médias: tirar ou refazer o projetor (ex.: ao ocultar uma média) andaria a tela. Trecho visível
-  // (índices) para o update devolver no fim; null quando a tela deve acompanhar o fim do gráfico: entrou ou saiu
-  // vela no fim (replay) e o último ponto está na tela
-  function rangeToKeep(points) {
+  // A biblioteca mede a posição da tela a partir do último ponto de todas as séries, inclusive os tempos vazios das
+  // datas futuras e as velas futuras do projetor de médias: refazer qualquer um deles andaria a tela. Trecho visível
+  // (índices) para o update devolver no fim. Entrou ou saiu vela no fim (replay) com a última vela na tela: o trecho
+  // anda junto, para a tela acompanhar o fim do gráfico. `prepended` = velas antigas que entraram no começo
+  function rangeToKeep(points, prepended) {
     if (!s.points?.length || !points?.length) return null;
-    const scale = chart.timeScale();
+    const range = chart.timeScale().getVisibleLogicalRange();
+    if (!range) return null;
     const sameLast = points.at(-1).time === s.points.at(-1).time;
-    return sameLast || scale.scrollPosition() < 0 ? scale.getVisibleLogicalRange() : null;
+    if (sameLast || range.to < s.points.length - 1) return range;
+    const moved = points.length - s.points.length - prepended;
+    return { from: range.from + moved, to: range.to + moved };
   }
 
   function restoreRange({ from, to }, prepended) {
@@ -556,6 +597,7 @@ export function createPriceChart(els, handlers = {}) {
     s.priceFormat = priceFormat;
     s.series.applyOptions({ priceFormat });
     s.series.setData(data);
+    setFuture();
 
     if (range) {
       lastFrom = null; // o deslocamento abaixo não é um arrasto
@@ -958,7 +1000,7 @@ export function createPriceChart(els, handlers = {}) {
     },
 
     update(opts) {
-      const kept = opts.window === undefined ? rangeToKeep(opts.points) : null;
+      const kept = opts.window === undefined ? rangeToKeep(opts.points, opts.prepended || 0) : null;
       s.opts = opts;
       // antes de enquadrar a janela (revealProjection): quantas velas futuras o projetor desenha
       const proj = opts.maProjection;
@@ -1031,7 +1073,15 @@ export function createPriceChart(els, handlers = {}) {
       s.points = points;
       s.opts = { ...s.opts, points };
       s.timeIndex?.set(time, points.length - 1);
+      // vela nova: a tela fica onde está, ou anda uma vela se a última estava na tela (ver rangeToKeep)
+      const range = appended ? chart.timeScale().getVisibleLogicalRange() : null;
       s.series.update(s.mode === "candle" ? { time, open: p.open, high: p.high, low: p.low, close: p.close } : { time, value: p.close });
+      if (appended && s.futureLast !== null && s.futureLast !== undefined) {
+        // as datas futuras andam uma vela (a primeira delas virou a vela nova)
+        s.futureLast = futureTimes(s.futureLast, s.interval, 1)[0];
+        futureSeries.update({ time: toChartTime(s.futureLast, s.interval) });
+      }
+      if (range) restoreRange(range.to >= points.length - 2 ? { from: range.from + 1, to: range.to + 1 } : range, 0);
 
       const value = (v) => (v === null || v === undefined ? { time } : { time, value: v });
       for (const m of (s.opts.indicators || []).filter((x) => x.visible)) {
@@ -1126,6 +1176,8 @@ export function createPriceChart(els, handlers = {}) {
         s.markersApi?.setMarkers([]);
         s.series.setData([]);
       }
+      futureSeries.setData([]);
+      s.futureLast = null;
       removeIndicators();
       removeMaProjection();
       removeMiningCost();

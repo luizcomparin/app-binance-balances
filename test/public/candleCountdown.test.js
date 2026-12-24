@@ -1,7 +1,7 @@
-// Contagem regressiva até o fechamento da vela (public/components/price-chart/chart/axis.js).
+// Eixo de tempo: contagem regressiva até o fechamento da vela e datas futuras (public/components/price-chart/chart/axis.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candleCloseMs, formatCountdown } from "../../public/components/price-chart/chart/axis.js";
+import { candleCloseMs, formatCountdown, futureBarCount, FUTURE_BARS_MAX, FUTURE_BARS_MIN } from "../../public/components/price-chart/chart/axis.js";
 
 const at = (iso) => Date.parse(iso);
 
@@ -42,4 +42,12 @@ test("formatCountdown: mm:ss, hh:mm:ss e dias", () => {
   assert.equal(formatCountdown(2 * 86400_000 + 3600_000), "2d 01:00:00");
   assert.equal(formatCountdown(999), "00:00", "frações de segundo arredondam para baixo");
   assert.equal(formatCountdown(-5), "00:00");
+});
+
+test("futureBarCount: velas vazias das datas futuras do eixo", () => {
+  assert.equal(futureBarCount(0), FUTURE_BARS_MIN);
+  assert.equal(futureBarCount(120), FUTURE_BARS_MIN, "poucas velas: o mínimo");
+  assert.equal(futureBarCount(1500), 1500, "tantas quanto as velas carregadas");
+  assert.equal(futureBarCount(9000), FUTURE_BARS_MAX, "teto");
+  assert.equal(futureBarCount(NaN), FUTURE_BARS_MIN);
 });
