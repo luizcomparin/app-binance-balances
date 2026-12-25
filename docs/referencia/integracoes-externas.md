@@ -1,7 +1,7 @@
 ---
 titulo: Integrações externas
-resumo: Endpoints da Binance spot, Binance Futures, Coinalyze e Alternative.me usados, limites, tratamento de erros e bibliotecas de CDN.
-arquivos: [server/lib/rateLimit.js, server/stream/streamClient.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, public/index.html]
+resumo: Endpoints da Binance spot, Binance Futures, Coinalyze, Alternative.me, mempool.space e Yahoo Finance usados, limites, tratamento de erros e bibliotecas de CDN.
+arquivos: [server/lib/rateLimit.js, server/stream/streamClient.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, server/yahoo/client.js, server/lib/yahoo.js, public/index.html]
 rotas: []
 eventos: []
 storage: []
@@ -123,6 +123,26 @@ Fonte do **hashrate** e da **altura dos blocos** da rede Bitcoin (camada custo d
 - `GET /api/v1/mining/hashrate/all`: todo o histórico, desde 2009 (cerca de 400 KB). `hashrates` traz um valor por dia (`timestamp` em segundos, `avgHashrate` em H/s); `difficulty` traz cada ajuste de dificuldade (`time` em segundos, `height`).
 - **Limite:** eles não publicam um limite fixo. `lib/rateLimit.js` segura em 10 requisições por minuto; em 429, espera o `Retry-After` e tenta de novo uma vez. Na prática o app faz no máximo 1 chamada a cada 6 h (cache do serviço).
 - Erros e respostas sem dados viram `{ available: false, reason }` na rota `/mining-cost` (ver [custo-de-mineracao](../funcionalidades/grafico-de-preco/custo-de-mineracao.md)).
+
+## Yahoo Finance (`https://query1.finance.yahoo.com`)
+
+Fonte das velas de **ativos fora da Binance** no gráfico de preço: ações, ETFs, índices, futuros de commodities e câmbio (ex.: MSTR, PETR4.SA, ^GSPC, GC=F, USDBRL=X). Os endpoints são **públicos, sem chave e não oficiais**: o Yahoo não documenta nem garante a API. O cliente é `yahooGet` em `server/yahoo/client.js`, e as conversões puras ficam em `server/lib/yahoo.js`. **Em construção:** plano, etapas e progresso em [specs/acoes-yahoo-finance.md](../specs/acoes-yahoo-finance.md). Até a E1 dessa spec, nenhuma rota usa o Yahoo.
+
+- **Id no app:** `Y:<símbolo>` (ex.: `Y:MSTR`), para nunca colidir com uma moeda da Binance (`parseYahooId`, `yahooId`).
+- `GET /v8/finance/chart/{símbolo}?interval&period1&period2&includePrePost=false`: velas OHLCV e o `meta` do ativo (moeda, nome, tipo, fuso, pregão de hoje). Nunca usar `range=max`: ele troca a vela diária por mensal. O histórico inteiro vem com `period1` em 1900 (`HISTORY_START`); com `period1=0` o Yahoo corta em 1970.
+- **Retenção por vela** (`YAHOO_INTERVALS`, medida em 24/12/2026): 1m nos últimos 30 dias e no máximo 8 por requisição; 5m/15m/30m nos últimos 60 dias; 1h (`60m`) e 4h nos últimos 730 dias; 1d, 1wk e 1mo desde o começo. O app usa um dia a menos que o limite, porque no limite exato o Yahoo responde 422.
+- **Conversão** (`chartToPoints`):
+  - tira as linhas com `null`;
+  - leva 1d/1w/1M para 00:00 UTC da data da bolsa (o Yahoo marca a abertura do pregão), pelo fuso `exchangeTimezoneName`, com horário de verão;
+  - junta a vela "de agora" que o Yahoo acrescenta no fim do 1wk/1mo;
+  - converte o volume (em ações) para dinheiro na moeda do ativo;
+  - deixa `buyVolume` nulo (sem CVD).
+- **Splits** já vêm ajustados no OHLC; dividendos não (correto para o gráfico).
+- **Planejados para a E4 da spec:** `GET /v1/finance/search?q` (busca) e `GET /v7/finance/spark?symbols` (cotação de vários símbolos). O `/v7/finance/quote` responde **401** sem cookie/crumb: não usar.
+- **User-Agent obrigatório:** sem ele o Yahoo responde 429. O cliente manda `Mozilla/5.0`.
+- **Limite:** desconhecido. Em 24/12/2026, 40 requisições seguidas passaram. `lib/rateLimit.js` segura em 60 por minuto; em 429, espera o `Retry-After` e tenta de novo uma vez. Timeout de 15 s.
+- **Erros** em PT-BR: 422 → "Período indisponível no Yahoo Finance: …"; 404 → "Ativo não encontrado no Yahoo Finance: …"; rede ou timeout → "Yahoo Finance indisponível: …".
+- **Riscos:** a API pode mudar de formato, passar a exigir cookie ou bloquear, e os termos do Yahoo não autorizam formalmente o uso automatizado. Por isso o uso é pessoal e local, com cache, e os dados nunca são redistribuídos. Plano B na spec.
 
 ## Bibliotecas por CDN (`public/index.html`)
 

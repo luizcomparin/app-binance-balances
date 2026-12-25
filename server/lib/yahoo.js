@@ -1,0 +1,199 @@
+// Yahoo Finance → gráfico de preço. Funções puras, sem chamadas ao Yahoo (quem busca é server/yahoo/client.js).
+// Ativos do Yahoo (ações, ETFs, índices, futuros, câmbio) têm id próprio, "Y:<símbolo>" (ex.: Y:MSTR, Y:PETR4.SA,
+// Y:^GSPC), para nunca se confundir com uma moeda da Binance. Plano completo em docs/specs/acoes-yahoo-finance.md.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Início das buscas do histórico inteiro: 01/01/1900. Com period1=0 o Yahoo corta em 1970 (o ^GSPC vai até 1927)
+export const HISTORY_START = -2208988800;
+
+// Símbolo do Yahoo: letras, números e . ^ = - (PETR4.SA, ^GSPC, GC=F, BRK-B), até 20 caracteres
+const SYMBOL = /^[A-Z0-9.^=-]{1,20}$/;
+const ID_PREFIX = "Y:";
+
+/** Símbolo do Yahoo de um id "Y:<símbolo>" (ex.: "Y:MSTR" → "MSTR"); null se não for um id Yahoo válido */
+export function parseYahooId(id) {
+	if (typeof id !== "string" || !id.startsWith(ID_PREFIX)) return null;
+	const symbol = id.slice(ID_PREFIX.length);
+	return SYMBOL.test(symbol) ? symbol : null;
+}
+
+/** id é de um ativo do Yahoo ("Y:<símbolo>" válido) */
+export const isYahooId = (id) => parseYahooId(id) !== null;
+
+/** id de um símbolo do Yahoo ("mstr" → "Y:MSTR"); null se o símbolo for inválido */
+export function yahooId(symbol) {
+	const s = typeof symbol === "string" ? symbol.trim().toUpperCase() : "";
+	return SYMBOL.test(s) ? `${ID_PREFIX}${s}` : null;
+}
+
+/**
+ * Tamanhos de vela do app que o Yahoo dá prontos → { yahoo: nome no Yahoo, retentionDays: até quantos dias atrás
+ * existe (null = tudo), maxSpanDays: maior período por requisição (null = sem limite) }.
+ * Limites medidos em 24/12/2026, um dia abaixo do que o Yahoo aceita (no limite exato ele responde 422).
+ */
+export const YAHOO_INTERVALS = {
+	"1m": { yahoo: "1m", retentionDays: 29, maxSpanDays: 7 },
+	"5m": { yahoo: "5m", retentionDays: 59, maxSpanDays: null },
+	"15m": { yahoo: "15m", retentionDays: 59, maxSpanDays: null },
+	"30m": { yahoo: "30m", retentionDays: 59, maxSpanDays: null },
+	"1h": { yahoo: "60m", retentionDays: 729, maxSpanDays: null },
+	"4h": { yahoo: "4h", retentionDays: 729, maxSpanDays: null },
+	"1d": { yahoo: "1d", retentionDays: null, maxSpanDays: null },
+	"1w": { yahoo: "1wk", retentionDays: null, maxSpanDays: null },
+	"1M": { yahoo: "1mo", retentionDays: null, maxSpanDays: null },
+};
+
+const DAILY_OR_MORE = new Set(["1d", "1w", "1M"]);
+
+/**
+ * Janelas { period1, period2 } (segundos) que cobrem todo o histórico disponível de `interval` até `nowMs`, da mais
+ * antiga para a mais nova. 1d/1w/1M: uma janela desde HISTORY_START (nunca `range=max`, que troca a vela por mensal).
+ * null se o Yahoo não tiver esse tamanho de vela.
+ */
+export function chartWindows(interval, nowMs) {
+	const spec = YAHOO_INTERVALS[interval];
+	if (!spec) return null;
+	const end = Math.floor(nowMs / 1000);
+	if (spec.retentionDays == null) return [{ period1: HISTORY_START, period2: end }];
+	const start = end - spec.retentionDays * 86400;
+	const span = (spec.maxSpanDays ?? spec.retentionDays) * 86400;
+	const windows = [];
+	for (let from = start; from < end; from += span) windows.push({ period1: from, period2: Math.min(from + span, end) });
+	return windows;
+}
+
+/** Caminho do /v8/finance/chart para `symbol` (já validado) numa janela de `chartWindows` */
+export function chartPath(symbol, interval, { period1, period2 }) {
+	const spec = YAHOO_INTERVALS[interval];
+	return `/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${spec.yahoo}&period1=${period1}&period2=${period2}&includePrePost=false`;
+}
+
+// "YYYY-MM-DD" do instante `ms` no fuso da bolsa (com horário de verão); sem fuso válido, pelo deslocamento fixo
+const dateFormatters = new Map();
+function localDate(ms, timezone, gmtoffset) {
+	if (timezone) {
+		let fmt = dateFormatters.get(timezone);
+		if (fmt === undefined) {
+			try {
+				fmt = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" });
+			} catch {
+				fmt = null; // fuso desconhecido
+			}
+			dateFormatters.set(timezone, fmt);
+		}
+		if (fmt) return fmt.format(new Date(ms));
+	}
+	return new Date(ms + (gmtoffset || 0) * 1000).toISOString().slice(0, 10);
+}
+
+// Vela de 1d/1w/1M → início do período às 00:00 UTC, como na Binance: dia da bolsa; semana a partir da segunda;
+// mês a partir do dia 1
+function periodStart(ms, interval, timezone, gmtoffset) {
+	const [y, m, d] = localDate(ms, timezone, gmtoffset).split("-").map(Number);
+	if (interval === "1M") return Date.UTC(y, m - 1, 1);
+	const day = Date.UTC(y, m - 1, d);
+	if (interval === "1d") return day;
+	const weekday = new Date(day).getUTCDay(); // 0 = domingo
+	return day - ((weekday + 6) % 7) * DAY_MS;
+}
+
+// Duas velas do mesmo período (o Yahoo acrescenta ao 1wk/1mo uma vela "de agora", além da do período corrente).
+// Se a do período já inclui a outra (mesmo fechamento, dentro da máxima e da mínima), fica com ela; senão junta as
+// duas (abertura da primeira, fechamento da segunda, volumes somados).
+function mergeSamePeriod(a, b) {
+	const included = a.close === b.close && b.high <= a.high && b.low >= a.low;
+	if (included) return a;
+	return {
+		time: a.time,
+		open: a.open,
+		high: Math.max(a.high, b.high),
+		low: Math.min(a.low, b.low),
+		close: b.close,
+		volume: a.volume + b.volume,
+		buyVolume: null,
+	};
+}
+
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Resultado do /v8/finance/chart (`chart.result[0]`) → pontos do gráfico { time (ms), open, high, low, close, volume,
+ * buyVolume }, em ordem de tempo, no mesmo formato de klineRowToPoint (server/lib/klines.js):
+ *   - linhas com OHLC faltando saem; só a última, se for a vela em andamento sem fechamento, é completada com o
+ *     preço de agora (meta.regularMarketPrice);
+ *   - 1d/1w/1M começam às 00:00 UTC da data da bolsa (o Yahoo marca a abertura do pregão); velas do mesmo
+ *     período são juntadas;
+ *   - volume em dinheiro, na moeda do ativo (ações × fechamento); sem volume (índice, câmbio) = 0;
+ *   - buyVolume: null (o Yahoo não informa as compras agressivas; sem CVD).
+ */
+export function chartToPoints(result, interval) {
+	const times = result?.timestamp || [];
+	const quote = result?.indicators?.quote?.[0] || {};
+	const meta = result?.meta || {};
+	const daily = DAILY_OR_MORE.has(interval);
+	const byTime = new Map();
+	for (let i = 0; i < times.length; i++) {
+		let open = quote.open?.[i];
+		let high = quote.high?.[i];
+		let low = quote.low?.[i];
+		let close = quote.close?.[i];
+		if (!isNum(close) && i === times.length - 1 && isNum(open) && isNum(meta.regularMarketPrice)) {
+			close = meta.regularMarketPrice;
+			high = Math.max(isNum(high) ? high : close, open, close);
+			low = Math.min(isNum(low) ? low : close, open, close);
+		}
+		if (![open, high, low, close].every(isNum) || !isNum(times[i])) continue;
+		const ms = times[i] * 1000;
+		const time = daily ? periodStart(ms, interval, meta.exchangeTimezoneName, meta.gmtoffset) : ms;
+		const shares = quote.volume?.[i];
+		const point = { time, open, high, low, close, volume: isNum(shares) ? shares * close : 0, buyVolume: null };
+		const prev = byTime.get(time);
+		byTime.set(time, prev ? mergeSamePeriod(prev, point) : point);
+	}
+	return [...byTime.values()].sort((a, b) => a.time - b.time);
+}
+
+/**
+ * Dados do ativo no `meta` do /v8/finance/chart: moeda, nome, tipo, fuso, casas decimais e o pregão regular de hoje
+ * (início e fim em ms, para saber se está aberto).
+ */
+export function chartMeta(result) {
+	const m = result?.meta || {};
+	const regular = m.currentTradingPeriod?.regular;
+	return {
+		symbol: m.symbol ?? null,
+		currency: m.currency ?? null,
+		name: m.longName || m.shortName || m.symbol || null,
+		instrumentType: m.instrumentType ?? null,
+		timezone: m.exchangeTimezoneName ?? null,
+		priceHint: isNum(m.priceHint) ? m.priceHint : null,
+		firstTradeMs: isNum(m.firstTradeDate) ? m.firstTradeDate * 1000 : null,
+		price: isNum(m.regularMarketPrice) ? m.regularMarketPrice : null,
+		previousClose: isNum(m.chartPreviousClose) ? m.chartPreviousClose : null,
+		session: regular && isNum(regular.start) && isNum(regular.end) ? { startMs: regular.start * 1000, endMs: regular.end * 1000 } : null,
+	};
+}
+
+/** Junta duas séries de pontos (ex.: histórico + velas recentes); no mesmo instante vale a de `newer` */
+export function mergeSeries(older, newer) {
+	const byTime = new Map();
+	for (const p of older || []) byTime.set(p.time, p);
+	for (const p of newer || []) byTime.set(p.time, p);
+	return [...byTime.values()].sort((a, b) => a.time - b.time);
+}
+
+/**
+ * Uma página de velas, como a Binance pagina: as `limit` mais recentes que começam antes de `before` (ms; null = as
+ * mais recentes de todas). Página com menos de `limit` = começo do histórico disponível.
+ */
+export function pageOf(points, { before = null, limit = 1000 } = {}) {
+	const upTo = before == null ? points : points.filter((p) => p.time < before);
+	return upTo.slice(Math.max(0, upTo.length - limit));
+}
+
+/** Mensagem de erro do /v8/finance/chart (`chart.error`), ou null */
+export function chartErrorMessage(body) {
+	const e = body?.chart?.error;
+	if (!e) return null;
+	return e.description || e.code || "erro desconhecido";
+}

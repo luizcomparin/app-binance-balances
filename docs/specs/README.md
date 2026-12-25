@@ -18,7 +18,10 @@ Os planos antigos em [`backlog/`](../backlog/) (tempo real, negociação Spot, s
 
 - Arquivo: `docs/specs/<nome-curto-em-kebab-case>.md` (ex.: `acoes-yahoo-finance.md`).
 - Uma linha para a spec na lista [Specs](#specs) abaixo, no índice [docs/README.md](../README.md) e na tabela do [AGENTS.md](../../AGENTS.md).
-- **Atualize a spec no mesmo commit de cada etapa:** marque o checklist, registre a entrada no histórico, anote achados e armadilhas novas. Ela é o "diário de bordo" da tarefa.
+- **Quem executa é sempre um agente, uma etapa por vez, e o próximo agente começa do zero.** Por isso, a cada progresso:
+  - **atualize a spec no mesmo commit da etapa:** marque o checklist, registre a entrada no histórico (com o que foi e o que não foi verificado), anote achados e armadilhas novas e deixe claro o **próximo passo** em "Situação" e em `etapa-atual`. Ela é o "diário de bordo" da tarefa;
+  - **atualize a memória do agente:** uma nota de projeto por spec, com a etapa atual, o próximo passo e o caminho da spec. A memória aponta; os detalhes ficam na spec.
+- Etapa interrompida no meio: registre no histórico o que ficou feito e o que falta, mesmo sem commit de código.
 - Quando a tarefa termina, a spec fica como registro (status `concluída`). O que vale para o dia a dia, ou seja, como a funcionalidade funciona, vai para o doc da funcionalidade em `funcionalidades/`, que aponta para a spec.
 - Decisões tomadas com a pessoa ficam na tabela de decisões, com o porquê. Decisões que ainda dependem dela ficam em "Perguntas em aberto" até serem respondidas.
 
@@ -58,4 +61,4 @@ As seções aparecem nesta ordem; quando uma não se aplica, ela é omitida.
 
 | Spec | Status | Resumo |
 |---|---|---|
-| [acoes-yahoo-finance.md](acoes-yahoo-finance.md) | planejada | Ações, ETFs, índices, commodities e câmbio no gráfico de preço, com velas do Yahoo Finance (ex.: MSTR) |
+| [acoes-yahoo-finance.md](acoes-yahoo-finance.md) | em andamento | Ações, ETFs, índices, commodities e câmbio no gráfico de preço, com velas do Yahoo Finance (ex.: MSTR) |

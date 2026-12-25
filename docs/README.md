@@ -113,7 +113,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 
 **Specs (tarefas grandes)**
 - [specs/README.md](specs/README.md): o padrão (quando criar, cabeçalho, modelo) e a lista de specs.
-- [specs/acoes-yahoo-finance.md](specs/acoes-yahoo-finance.md): ações, ETFs, índices, commodities e câmbio no gráfico de preço via Yahoo Finance (planejada).
+- [specs/acoes-yahoo-finance.md](specs/acoes-yahoo-finance.md): ações, ETFs, índices, commodities e câmbio no gráfico de preço via Yahoo Finance (em andamento).
 
 **Outros**
 - [decisoes.md](decisoes.md) · [debitos-tecnicos.md](debitos-tecnicos.md) · [backlog/ideias-futuras.md](backlog/ideias-futuras.md) · [backlog/tempo-real.md](backlog/tempo-real.md) (plano e progresso do tempo real) · [backlog/negociacao-spot.md](backlog/negociacao-spot.md) (plano de negociação Spot) · [backlog/subcontas.md](backlog/subcontas.md) (plano de subcontas) · [historico/analise-2026-11-18.md](historico/analise-2026-11-18.md) (desatualizado)
@@ -132,6 +132,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 | `server/binance/futures.js` | [paineis-de-futuros](funcionalidades/grafico-de-preco/paineis-de-futuros.md), [mapa-de-liquidacao](funcionalidades/grafico-de-preco/mapa-de-liquidacao.md) |
 | `server/coinalyze/client.js` | [liquidacoes-reais](funcionalidades/grafico-de-preco/liquidacoes-reais.md) |
 | `server/mempool/client.js` | [custo-de-mineracao](funcionalidades/grafico-de-preco/custo-de-mineracao.md), [integracoes-externas](referencia/integracoes-externas.md) |
+| `server/yahoo/client.js`, `server/lib/yahoo.js` | [integracoes-externas](referencia/integracoes-externas.md), [server](arquitetura/server.md), spec [acoes-yahoo-finance](specs/acoes-yahoo-finance.md) |
 | `server/alternativeme/client.js` | [fear-and-greed](funcionalidades/grafico-de-preco/fear-and-greed.md), [integracoes-externas](referencia/integracoes-externas.md) |
 | `server/services/wallet.js` | [carteira-e-cards](funcionalidades/carteira-e-cards.md) |
 | `server/services/live.js`, `server/stream/*`, `server/lib/klines.js`, `server/lib/priceConversion.js`, `server/lib/accountSignature.js` | [tempo-real](funcionalidades/tempo-real.md) |

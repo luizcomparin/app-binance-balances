@@ -1,7 +1,7 @@
 ---
 titulo: Arquitetura do server
 resumo: Camadas config → clientes externos → cache → serviços → rotas, e a responsabilidade de cada arquivo.
-arquivos: [server.js, server/config.js, server/routes.js, server/lib/cache.js, server/lib/rateLimit.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js]
+arquivos: [server.js, server/config.js, server/routes.js, server/lib/cache.js, server/lib/rateLimit.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, server/yahoo/client.js, server/lib/yahoo.js]
 rotas: []
 eventos: []
 storage: []
@@ -17,11 +17,12 @@ Cada camada só importa as que estão abaixo dela.
 routes.js            HTTP: valida a entrada, chama 1 serviço e formata o erro (handle, sameOriginJson)
 services/*.js        regra de negócio; um arquivo por funcionalidade/rota
 lib/cache.js         cached(), mapLimit(), clearCache()
-lib/rateLimit.js     limitador de requisições da fapi, da Coinalyze, da Alternative.me e da mempool.space
+lib/rateLimit.js     limitador de requisições da fapi, da Coinalyze, da Alternative.me, da mempool.space e do Yahoo Finance
 binance/*.js         clientes da Binance (spot assinado/público, futures público)
 coinalyze/client.js  cliente da Coinalyze
 alternativeme/client.js  cliente da Alternative.me (Fear & Greed Index)
 mempool/client.js    cliente da mempool.space (hashrate da rede Bitcoin)
+yahoo/client.js      cliente do Yahoo Finance (velas de ações, índices, futuros e câmbio; em construção)
 config.js            .env, chaves em memória, gravação no .env, constantes (BASE_URL, DAY_MS)
 ```
 
@@ -47,6 +48,8 @@ config.js            .env, chaves em memória, gravação no .env, constantes (B
 | `lib/marketAssets.js` | Puras da watchlist do gráfico: catálogo de moedas, cotações e leitura do `?watch=` do `/live` | `marketAssetRows`, `quotesFor`, `parseWatch`, `watchSymbol` |
 | `lib/priceConversion.js` | Puras: `getPriceInUSDT` e `priceSymbolsInUSDT` (reexportadas por `binance/market.js`) e `isEarnAsset` (saldo do Simple Earn, fora do P&L) | `getPriceInUSDT`, `priceSymbolsInUSDT`, `isEarnAsset` |
 | `mempool/client.js` | `mempoolGet(pathAndQuery)`: GET público na mempool.space, via `lib/rateLimit.js` (até 10 requisições por minuto). Resposta fora de 2xx vira erro com `status` | `mempoolGet` |
+| `yahoo/client.js` | `yahooGet(pathAndQuery)`: GET público no Yahoo Finance (API não oficial), com User-Agent, timeout de 15 s e `lib/rateLimit.js` (até 60 requisições por minuto). 422/404/rede viram erro em PT-BR com `status` | `yahooGet` |
+| `lib/yahoo.js` | Puras do Yahoo Finance: id `Y:<símbolo>`, velas aceitas e retenção, janelas de busca, resposta do `/v8/finance/chart` → pontos do gráfico, `meta` do ativo, paginação | `parseYahooId`, `isYahooId`, `yahooId`, `YAHOO_INTERVALS`, `chartWindows`, `chartPath`, `chartToPoints`, `chartMeta`, `mergeSeries`, `pageOf` |
 
 ### Serviços
 
