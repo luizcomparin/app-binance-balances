@@ -60,7 +60,7 @@ export function inputAsOf({ daily, weekly, fearGreed, funding, liquidations }, c
   return {
     daily: daily.slice(0, i + 1),
     weekly: weeklyAsOf(weekly || [], daily, i),
-    fearGreed: fearGreed && cut(fearGreed),
+    fearGreed: Array.isArray(fearGreed) ? cut(fearGreed) : fearGreed, // null ou { reason } passam como estão
     funding: cutSource(funding),
     liquidations: cutSource(liquidations),
     now,

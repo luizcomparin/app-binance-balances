@@ -7,6 +7,7 @@
 import { parsePosition, POSITION_STORAGE_KEY, positionPrices, positionWindow, samePlace } from "./chartPosition.js";
 import { chartTimeframeSettled, initChartTemplates, refreshTemplateButton } from "./chartTemplates.js";
 import { state } from "../../core/state.js";
+import { escapeHtml } from "../../core/dom.js";
 import { formatPrice, formatQty } from "../../core/format.js";
 import { ACCOUNT_CHANGED, BALANCES_UPDATED, CANDLE_UPDATED, CHART_ASSET_CHANGED, emit, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, COINALYZE_KEY_CHANGED, on, POSITIONS_UPDATED, PRICES_UPDATED, REPLAY_CHANGED, TAB_CHANGED, TRADING_MODE_CHANGED, ALERTS_UPDATED } from "../../core/events.js";
 import { isLiveEnabled, setLiveChart } from "../../core/live.js";
@@ -23,7 +24,8 @@ import { initWatchlist } from "./watchlist.js";
 import { endSignalsReplay, initSignalsPanel, loadSignals, showSignalsAt } from "./signals/signalsPanel.js";
 import { buysOf, dcaComparison } from "./dca.js";
 import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQuote.js";
-import { isYahooAsset, isYahooInterval, nearestYahooInterval, rememberYahooMeta } from "./yahooAsset.js";
+import { assetLabel, hasVolume, isYahooAsset, isYahooInterval, loadYahooMeta, nearestYahooInterval, rememberYahooMeta, yahooChange } from "./yahooAsset.js";
+import { binanceOnlyReason, binanceOnlyText, lockChip } from "./binanceOnly.js";
 import { breakevenPrice, holdingSummary, missingAvgStatus } from "./holding.js";
 import { initOpenOrdersTable, renderOpenOrdersTable } from "./openOrdersTable.js";
 import { getIndicators, getVolumeAverages, initIndicatorControls } from "./indicatorControls.js";
@@ -74,7 +76,7 @@ import { FUTURES_HELP, FUTURES_PANES, PANE_LOADING } from "./chart/futuresPanes.
 import { BUBBLE_MAX_RADII, BUBBLE_SOURCES, LIQ_STYLES, MAX_RADIUS, liquidationEvents, parseBubblesLimit, TOP_COUNTS } from "./chart/liquidationBubbles.js";
 import { initOrderHistory, setHistoryAsset, showHistory, reloadHistory } from "./orderHistoryTable.js";
 import { initTradeHistory, setTradesAsset, showTrades, reloadTrades } from "./tradeHistoryTable.js";
-import { annualizedPct, dailyVolatility, priceBand, touchProbability } from "./volatility.js";
+import { annualizedPct, CRYPTO_DAYS_PER_YEAR, dailyVolatility, priceBand, touchProbability, TRADING_DAYS_PER_YEAR } from "./volatility.js";
 import {
   clampWindow,
   DAY,
@@ -300,6 +302,46 @@ function saveTimeframe() {
 }
 
 // ---------------------------------------------------------------------------
+// ativo do Yahoo Finance aberto: o que é da conta, dos futuros ou só de cripto fica desligado, com o motivo
+// (binanceOnly.js). Nenhum pedido de conta, futuros, liquidações ou negociação sai com id "Y:"
+// ---------------------------------------------------------------------------
+
+const onYahoo = () => isYahooAsset(view.asset);
+// ativo do Yahoo sem volume (índices e câmbio vêm com volume 0): o painel de volume fica desligado
+const noVolume = () => onYahoo() && !!view.points?.length && !hasVolume(view.points);
+
+const chipEls = (id) => ({
+  label: document.getElementById(`${id}-label`),
+  input: document.getElementById(id),
+  text: document.getElementById(`${id}-text`),
+});
+
+// trava (ativo do Yahoo) ou destrava o checkbox `id`; true = travado (quem chama não mexe em mais nada)
+const lockForYahoo = (id, name) => lockChip(chipEls(id), onYahoo(), binanceOnlyText(name), binanceOnlyReason(view.asset));
+
+// Checkboxes sem estado próprio de carregamento: compra mensal fixa, mapa de liquidação, CVD (o Yahoo não informa
+// compras e vendas a mercado) e volume (ativo do Yahoo sem volume); a unidade da faixa estatística (dias ou pregões)
+function updateStaticAvailability() {
+  lockForYahoo("price-chart-dca", "Comparar com compra mensal fixa");
+  lockForYahoo("price-chart-liq", "Mapa de liquidação");
+  lockChip(chipEls("price-chart-cvd-pane"), onYahoo(), binanceOnlyText("CVD / Delta"), `${binanceOnlyReason(view.asset)} O Yahoo não informa as compras e vendas a mercado de cada vela.`);
+  lockChip(chipEls("price-chart-volume-pane"), noVolume(), "Volume: este ativo não tem volume", `${assetLabel(view.asset)} vem do Yahoo Finance sem volume (índices e câmbio não têm volume negociado).`);
+  const unit = document.getElementById("price-chart-stats-unit");
+  if (unit) unit.textContent = onYahoo() ? "pregões" : "dias";
+}
+
+// Todos os checkboxes que dependem da moeda aberta (na troca de moeda)
+function updateAssetAvailability() {
+  updateSimAvailability();
+  updateProjectedAvailability(); // também o preço médio e as ordens
+  updateStaticAvailability();
+  updateFuturesAvailability();
+  updateLiquidationsAvailability();
+  updateFearGreedAvailability();
+  updateMiningAvailability(); // a faixa do custo de mineração só existe no BTC
+}
+
+// ---------------------------------------------------------------------------
 // preço médio projetado
 // ---------------------------------------------------------------------------
 
@@ -333,8 +375,9 @@ function updateAvgAvailability() {
   const label = document.getElementById("price-chart-avg-label");
   const text = document.getElementById("price-chart-avg-text");
   if (!input || !label) return;
-  const loading = !!state.positionsLoading;
   input.checked = view.showAvg;
+  if (lockForYahoo("price-chart-avg", "Preço médio dinâmico")) return;
+  const loading = !!state.positionsLoading;
   input.disabled = loading;
   label.classList.toggle("is-loading", loading);
   if (text) text.textContent = loading ? "Calculando preço médio..." : "Preço médio dinâmico";
@@ -352,6 +395,7 @@ function updateOrdersAvailability() {
     const text = document.getElementById(`${id}-text`);
     if (!input || !label) continue;
     input.checked = view[flag];
+    if (lockForYahoo(id, idle)) continue;
     input.disabled = loading;
     label.classList.toggle("is-loading", loading);
     if (text) text.textContent = loading ? busy : idle;
@@ -370,6 +414,7 @@ function showMyOrdersLayer() {
 
 // Ordens executadas da moeda (bolinhas no gráfico): spinner no checkbox enquanto carregam; redesenha ao chegar
 function reloadMyOrders(asset) {
+  if (isYahooAsset(asset)) return Promise.resolve(); // ativo do Yahoo: sem ordens na conta
   view.myOrdersLoading = true;
   updateOrdersAvailability();
   return loadMyOrders().then(() => {
@@ -388,6 +433,8 @@ function updateProjectedAvailability() {
   const label = document.getElementById("price-chart-projected-label");
   const text = document.getElementById("price-chart-projected-text");
   if (!input || !label) return;
+  input.checked = view.showProjected;
+  if (lockForYahoo("price-chart-projected", "Preço médio após ordens abertas")) return;
 
   const loading = state.positionsLoading || !view.openOrders;
   const pos = positionOf(view.asset);
@@ -396,7 +443,6 @@ function updateProjectedAvailability() {
   const buyOk = !!(pos.avg && pos.qty) && hasBuys;
   const ok = !loading && (buyOk || hasSells);
 
-  input.checked = view.showProjected;
   input.disabled = !ok;
   label.classList.toggle("is-loading", loading);
   label.classList.toggle("disabled", !loading && !ok);
@@ -483,9 +529,10 @@ function render(extra = {}) {
     fixedAvg: view.showDca ? view.dca?.yourAvg ?? null : null,
     dcaAvg: view.showDca ? view.dca?.dcaAvg ?? null : null,
     indicators: getIndicators(),
-    volume: view.showVolume,
+    volume: view.showVolume && !noVolume(),
     volumeAverages: getVolumeAverages(),
-    cvd: view.showCvd ? getCvdSettings() : null,
+    // ativo do Yahoo: sem compras/vendas a mercado (buyVolume), não há CVD
+    cvd: view.showCvd && !onYahoo() ? getCvdSettings() : null,
     rsi: view.showRsi ? getRsiSettings() : null,
     macd: view.showMacd ? getMacdSettings() : null,
     summary: chartSummary(),
@@ -623,7 +670,8 @@ function renderMaProj() {
 // linhas ±1σ no gráfico (só com a faixa ligada e a volatilidade calculada)
 function statBand() {
   if (!view.showStats || !view.vol) return null;
-  return { ...priceBand(view.vol.price, view.vol.sigmaDaily, view.statsDays, 1), days: view.statsDays };
+  // ativo do Yahoo: a faixa é contada em pregões (etiqueta "30 preg.")
+  return { ...priceBand(view.vol.price, view.vol.sigmaDaily, view.statsDays, 1), days: view.statsDays, unit: onYahoo() ? " preg." : "d" };
 }
 
 // volatilidade vem das velas diárias do último ano, independente do tamanho de vela na tela
@@ -633,7 +681,8 @@ async function loadVolatility(asset) {
   try {
     const data = await getKlines(asset, "1d");
     if (view.asset !== asset) return;
-    view.vol = dailyVolatility(data.points || []);
+    // ativo do Yahoo: uma vela por pregão, ~252 por ano (cripto: 365)
+    view.vol = dailyVolatility(data.points || [], isYahooAsset(asset) ? TRADING_DAYS_PER_YEAR : CRYPTO_DAYS_PER_YEAR);
   } catch {
     if (view.asset !== asset) return;
     view.vol = null;
@@ -652,13 +701,16 @@ function renderStats() {
 
   const disclaimer =
     '<p class="stats-disclaimer">⚠ Estatística baseada em quanto a moeda oscilou no último ano, supondo que continue igual e sem tendência. <b>Não é previsão</b>: notícias e mudanças de mercado ignoram isso.</p>';
+  // ativo do Yahoo: contado em pregões (dias com negociação), não em dias corridos
+  const yahoo = onYahoo();
+  const dayWord = (k) => (yahoo ? (k === 1 ? "pregão" : "pregões") : k === 1 ? "dia" : "dias");
 
   if (view.vol === undefined) {
     box.innerHTML = '<span class="mini-spinner"></span> Calculando volatilidade...';
     return;
   }
   if (!view.vol) {
-    box.innerHTML = `Sem histórico diário suficiente (mínimo de 30 dias) para calcular a faixa.${disclaimer}`;
+    box.innerHTML = `Sem histórico diário suficiente (mínimo de 30 ${dayWord(30)}) para calcular a faixa.${disclaimer}`;
     return;
   }
 
@@ -671,8 +723,8 @@ function renderStats() {
   const band = (v) => formatPrice(Number(v.toPrecision(5)));
 
   const lines = [
-    `Volatilidade histórica (${view.vol.days} dias): <b>${annualizedPct(sigmaDaily).toFixed(0)}% ao ano</b> · ${(sigmaDaily * 100).toFixed(1).replace(".", ",")}% ao dia`,
-    `Em <b>${n} dia${n > 1 ? "s" : ""}</b>, faixa típica (~68% das vezes): <b>${band(typical.low)} a ${band(typical.high)}</b> <span class="muted">(${pct(typical.low)} / ${pct(typical.high)})</span>`,
+    `Volatilidade histórica (${view.vol.days} ${dayWord(view.vol.days)}): <b>${annualizedPct(sigmaDaily, view.vol.daysPerYear).toFixed(0)}% ao ano</b> · ${(sigmaDaily * 100).toFixed(1).replace(".", ",")}% ${yahoo ? "por pregão" : "ao dia"}`,
+    `Em <b>${n} ${dayWord(n)}</b>, faixa típica (~68% das vezes): <b>${band(typical.low)} a ${band(typical.high)}</b> <span class="muted">(${pct(typical.low)} / ${pct(typical.high)})</span>`,
     `Faixa ampla (~95% das vezes): ${band(wide.low)} a ${band(wide.high)} <span class="muted">(${pct(wide.low)} / ${pct(wide.high)})</span>`,
   ];
 
@@ -680,7 +732,7 @@ function renderStats() {
   const avg = positionOf(view.asset).avg;
   const proj = projectedAvg();
   const touch = (label, target) =>
-    `Chance aproximada de tocar ${label} (${formatPrice(target)}) em ${n} dias: <b>${pctText(touchProbability(price, target, sigmaDaily, n))}</b>`;
+    `Chance aproximada de tocar ${label} (${formatPrice(target)}) em ${n} ${dayWord(n)}: <b>${pctText(touchProbability(price, target, sigmaDaily, n))}</b>`;
   if (avg) lines.push(touch("seu preço médio", avg));
   if (proj) lines.push(touch("o médio após compras abertas", proj));
 
@@ -693,6 +745,7 @@ function renderStats() {
 
 // suas compras da moeda + velas diárias que cobrem desde a primeira compra
 async function loadDca(asset) {
+  if (isYahooAsset(asset)) return renderDca(); // ativo do Yahoo: sem compras na conta
   view.dca = undefined;
   renderDca();
   try {
@@ -726,8 +779,8 @@ async function loadDca(asset) {
 function renderDca() {
   const box = document.getElementById("price-chart-dca-box");
   if (!box) return;
-  box.hidden = !view.showDca;
-  if (!view.showDca) return;
+  box.hidden = !view.showDca || onYahoo(); // ativo do Yahoo: o checkbox já diz o motivo
+  if (box.hidden) return;
 
   const d = view.dca;
   const date = (ms) => new Date(ms).toLocaleDateString("pt-BR");
@@ -785,13 +838,14 @@ const futKey = () => `${view.asset}|${sourcePeriod(view.interval)}`;
 const futPanesOn = () => FUTURES_PANES.filter((k) => view.showFut[k]);
 
 function futuresForChart() {
-  if (!futPanesOn().length || !view.asset) return null;
+  if (!futPanesOn().length || !view.asset || onYahoo()) return null;
   if (view.fut?.key !== futKey()) loadFutures();
   if (view.fut?.loading) return PANE_LOADING;
   return view.fut?.data?.available ? view.fut.data : null;
 }
 
 async function loadFutures() {
+  if (onYahoo()) return; // ativo do Yahoo: sem futuros (o símbolo sem o prefixo acharia o perpétuo TradFi da Binance)
   const key = futKey();
   const [asset, period] = key.split("|");
   const hit = futCache.get(key);
@@ -821,6 +875,7 @@ function updateFuturesAvailability() {
     const label = document.getElementById(`${input}-label`);
     const text = document.getElementById(`${input}-text`);
     if (!label || !text) continue;
+    if (lockForYahoo(input, name)) continue;
     const on = view.showFut[key];
     const loading = on && !!view.fut?.loading;
     const unavailable = on && view.fut && !view.fut.loading && !view.fut.data?.available;
@@ -849,7 +904,7 @@ const liqRealWanted = () => view.showLiqReal || view.showLiqBubbles;
 
 // dados prontos, PANE_LOADING (carregando) ou null; se faltam para a moeda/vela atual, começa a carregar
 function liqRealData() {
-  if (!liqRealWanted() || !view.asset) return null;
+  if (!liqRealWanted() || !view.asset || onYahoo()) return null;
   if (view.liqReal?.key !== liqRealKey()) loadLiquidations();
   if (view.liqReal?.loading) return PANE_LOADING;
   // sem chave da Coinalyze e com o tempo real ligado: só as liquidações da Binance recebidas ao vivo (as já
@@ -927,6 +982,7 @@ function liquidationBubblesForChart() {
 // Liquidações de 1h (mesmo cache do painel em vela de 1h) e as velas de 1h que as cobrem (até
 // LIQ_HOURLY_PAGES páginas, das mais recentes para trás)
 async function loadLiqHourly(asset) {
+  if (isYahooAsset(asset)) return;
   view.liqHourly = { asset, loading: true };
   let data = null;
   try {
@@ -953,6 +1009,7 @@ async function loadLiqHourly(asset) {
 }
 
 async function loadLiquidations() {
+  if (onYahoo()) return; // ativo do Yahoo: sem liquidações
   const key = liqRealKey();
   const [asset, interval] = key.split("|");
   const hit = liqRealCache.get(key);
@@ -1000,6 +1057,7 @@ function updateLiqRealChip(id, shown, name, title) {
   const label = document.getElementById(`${id}-label`);
   const text = document.getElementById(`${id}-text`);
   if (!label || !text) return;
+  if (lockForYahoo(id, name)) return;
   const r = view.liqReal;
   const loading = shown && !!r?.loading;
   const unavailable = shown && r && !r.loading && !r.data?.available;
@@ -1040,7 +1098,7 @@ const fngReady = () => !!view.fng?.data?.available;
 
 // dados prontos, PANE_LOADING (painel fica com spinner) ou null; sem dados, ou com eles vencidos, carrega
 function fearGreedForChart() {
-  if (!view.showFng) return null;
+  if (!view.showFng || onYahoo()) return null; // índice do mercado cripto: não vale para ativo do Yahoo
   const f = view.fng;
   if (!f || (!f.loading && Date.now() - f.at >= FNG_CACHE_MS)) loadFearGreed();
   if (fngReady()) return view.fng.data;
@@ -1070,6 +1128,7 @@ function updateFearGreedAvailability() {
   const label = document.getElementById("price-chart-fng-label");
   const text = document.getElementById("price-chart-fng-text");
   if (!label || !text) return;
+  if (lockChip({ label, input: document.getElementById("price-chart-fng"), text }, onYahoo(), binanceOnlyText(FNG_NAME), `${binanceOnlyReason(view.asset)} O Fear & Greed Index é do mercado cripto.`)) return;
   const f = view.fng;
   const loading = view.showFng && !!f?.loading && !fngReady();
   const unavailable = view.showFng && !!f && !f.loading && !fngReady();
@@ -1144,6 +1203,7 @@ function updateMiningAvailability() {
 const liqCache = createClientCache(LIQ_CACHE_MS); // asset -> data
 
 async function loadLiquidation(asset) {
+  if (isYahooAsset(asset)) return renderLiq(); // ativo do Yahoo: sem futuros
   const hit = liqCache.get(asset);
   if (hit) {
     view.liq = hit;
@@ -1167,8 +1227,8 @@ async function loadLiquidation(asset) {
 function renderLiq() {
   const box = document.getElementById("price-chart-liq-box");
   if (!box) return;
-  box.hidden = !view.showLiq;
-  if (!view.showLiq) return;
+  box.hidden = !view.showLiq || onYahoo(); // ativo do Yahoo: o checkbox já diz o motivo
+  if (box.hidden) return;
 
   const d = view.liq;
   const disclaimer =
@@ -2061,9 +2121,7 @@ export function openPriceChart(asset) {
   chart?.clear(); // não mostrar (esmaecido) o gráfico da moeda anterior
   const info = document.getElementById("price-chart-info");
   if (info) info.innerHTML = "";
-  updateSimAvailability();
-  updateProjectedAvailability();
-  updateMiningAvailability(); // a faixa do custo de mineração só existe no BTC
+  updateAssetAvailability(); // ativo do Yahoo: camadas de conta e de cripto desligadas, com o motivo
   renderOrdersTable();
   setHistoryAsset(asset, ordersTab === "history");
   setTradesAsset(asset, ordersTab === "trades");
@@ -2173,6 +2231,10 @@ function initReplay() {
 async function loadReplayPosition() {
   const r = view.replay;
   const asset = view.asset;
+  if (isYahooAsset(asset)) {
+    r.position = { asset, steps: [] }; // ativo do Yahoo: sem posição na conta (o topo mostra só o preço)
+    return;
+  }
   const mine = (r.position = { asset, loading: true });
   let next;
   try {
@@ -2339,6 +2401,7 @@ async function loadReplay({ keepWindow = false } = {}) {
     view.points = all.slice(0, n);
     view.pointsVersion++;
     view.reachedStart = reachedStart;
+    updateStaticAvailability(); // ativo do Yahoo sem volume: painel de volume desligado
     render({ window: win.fromMs <= 0 ? null : win });
     if (win.toMs === null) {
       // folga à direita: é onde as próximas velas entram
@@ -2588,7 +2651,7 @@ function fullLiveRender() {
 // abertas (linhas no gráfico e aba) e, se o saldo mudou, as executadas (marcadores) e as abas de histórico
 function onAccountChanged({ balances, orders }) {
   const asset = view.asset;
-  if (!asset) return;
+  if (!asset || isYahooAsset(asset)) return; // ativo do Yahoo: nada da conta no gráfico
   invalidateAssetCache(asset);
   if (orders || balances) reloadOpenOrders(asset);
   if (!balances) return;
@@ -2659,7 +2722,7 @@ function refreshLayers(asset) {
   if (liqRealWanted()) tasks.push(loadLiquidations());
   else view.liqReal = null;
   // Fear & Greed (do mercado, não da moeda): ligado, recarrega mantendo o que está na tela
-  if (view.showFng) tasks.push(loadFearGreed({ fresh: true }));
+  if (view.showFng && !isYahooAsset(asset)) tasks.push(loadFearGreed({ fresh: true }));
   else view.fng = null;
   // custo de mineração (só BTC): ligado e no BTC, recarrega mantendo a faixa na tela
   if (view.showMining && asset === MINING_ASSET) tasks.push(loadMiningCost());
@@ -2669,6 +2732,7 @@ function refreshLayers(asset) {
 
 // carrega as ordens abertas da moeda (na troca de moeda, no "Tentar de novo" da tabela e no Atualizar do topo)
 function reloadOpenOrders(asset) {
+  if (isYahooAsset(asset)) return Promise.resolve(); // ativo do Yahoo: sem ordens (a aba diz o motivo)
   if (view.openOrders?.all === null) {
     view.openOrders = null; // tentando de novo depois de um erro: volta a mostrar "carregando"
     renderOrdersTable();
@@ -2728,6 +2792,13 @@ function editOrder(orderId, price) {
 
 // tabela de ordens abertas abaixo do gráfico (undefined = carregando)
 function renderOrdersTable() {
+  if (onYahoo()) {
+    const el = document.getElementById("pco-open");
+    const count = document.getElementById("pco-open-count");
+    if (el) el.innerHTML = `<p class="pco-empty">${binanceOnlyReason(view.asset)}</p>`;
+    if (count) count.textContent = "";
+    return;
+  }
   const orders = view.openOrders ? view.openOrders.all : undefined;
   renderOpenOrdersTable(
     document.getElementById("pco-open"),
@@ -2851,6 +2922,23 @@ function replayInfoHtml(lastPrice) {
   return blocks.join("");
 }
 
+// Topo num ativo do Yahoo: só o preço, a variação (no dia, na semana ou no mês, conforme a vela) e a fonte; posição, saldo
+// e P&L são da conta da Binance e não existem aqui
+function yahooInfoHtml(lastPrice) {
+  const quote = quoteOf(view.asset);
+  const stat = (label, value) => `<div class="pc-stat"><span class="pc-label">${label}</span><span class="pc-stat-value">${value}</span></div>`;
+  const blocks = [stat("Preço atual", `${infoPrice(lastPrice)} <small>${quote}</small>`)];
+  const change = yahooChange(view.points, view.interval);
+  if (change) {
+    const pct = `${change.pct >= 0 ? "+" : ""}${change.pct.toFixed(2).formatCurrency()}%`;
+    blocks.push(stat(`Variação ${change.label}`, `<span class="${change.pct >= 0 ? "pnl-pos" : "pnl-neg"}">${pct}</span>`));
+  }
+  const meta = loadYahooMeta()[view.asset];
+  const help = [meta?.name, meta?.type && `Tipo: ${meta.type}`, `Cotado em ${quote}.`, "Dados do Yahoo Finance: sem conta, ordens nem futuros da Binance.", "Algumas bolsas (como a B3) podem vir com atraso de ~15 min."].filter(Boolean).join("\n");
+  blocks.push(stat("Fonte", `<small class="help-tip" data-tip="${escapeHtml(help)}">Yahoo Finance</small>`));
+  return blocks.join("");
+}
+
 function renderInfo() {
   const info = document.getElementById("price-chart-info");
   if (!info || !view.points?.length) return;
@@ -2858,6 +2946,10 @@ function renderInfo() {
   const lastPrice = view.points.at(-1).close;
   if (view.replay) {
     info.innerHTML = replayInfoHtml(lastPrice);
+    return;
+  }
+  if (onYahoo()) {
+    info.innerHTML = yahooInfoHtml(lastPrice);
     return;
   }
   const avg = state.positions?.[view.asset]?.avgBuyPriceUSDT ?? null;
@@ -3025,6 +3117,7 @@ async function loadChart({ keepWindow = false, position = null } = {}) {
     setSimContext({ asset: view.asset, lastPrice: points.at(-1)?.close ?? null });
     watchlist?.refresh(); // preço da moeda na lista = último preço do gráfico
     updateSimAvailability();
+    updateStaticAvailability(); // ativo do Yahoo sem volume: painel de volume desligado
     render({ window: win.fromMs <= 0 ? null : win });
     const last = points.at(-1)?.close;
     const prices = position && positionPrices(position, view.asset, last);

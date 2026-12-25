@@ -105,6 +105,10 @@ Os [sinais de compra e venda](../../sinais/README.md) também leem `/fear-greed`
 - Mudou o encaixe nas velas ou as zonas: ajuste `test/public/fearGreed.test.js` e as tabelas deste doc.
 - Mudou o formato de `/fear-greed`: ajuste [api.md](../../referencia/api.md#get-fear-greed).
 
+## Ativo do Yahoo Finance
+
+O índice é do mercado cripto: num ativo do Yahoo o checkbox fica "Fear & Greed Index: só para moedas da Binance", o painel some (`fearGreedForChart` devolve `null`) e o Atualizar não o recarrega. Nos [sinais](../../sinais/README.md), o sinal de sentimento fica indisponível pelo mesmo motivo. Ver a [spec](../../specs/acoes-yahoo-finance.md).
+
 ## Como verificar
 
 1. Em BTC D, ligue "Fear & Greed Index": o painel aparece abaixo do Volume, com a linha colorida, o fundo das duas zonas extremas, quatro pontilhadas, os cinco nomes à direita e o título "Fear & Greed <valor> <zona> fonte: alternative.me". Compare o valor de hoje com o do site da Alternative.me.

@@ -128,3 +128,31 @@ export function rememberYahooMeta(id, data) {
 
 /** Moeda de cotação do ativo do Yahoo `id` (a do registro; USD se ainda não se sabe) */
 export const yahooCurrency = (id) => currencyIn(loadYahooMeta(), id);
+
+// ---------------------------------------------------------------------------
+// painel de informações e volume (E3)
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LONG_CANDLES = { "1d": "no dia", "1w": "na semana", "1M": "no mês" };
+
+/**
+ * Variação do último fechamento sobre a referência anterior: no diário, semanal e mensal, a vela anterior; nas velas
+ * intraday, a última vela de um dia (UTC) anterior ao da última vela (o fechamento do pregão anterior).
+ * Devolve { pct, label: "no dia" | "na semana" | "no mês", ref } ou null sem referência.
+ */
+export function yahooChange(points, interval) {
+  if (!points?.length) return null;
+  const last = points.at(-1);
+  let ref = null;
+  if (LONG_CANDLES[interval]) ref = points.at(-2) ?? null;
+  else {
+    const dayStart = last.time - (((last.time % DAY_MS) + DAY_MS) % DAY_MS); // velas antes de 1970 têm time negativo
+    ref = points.findLast((p) => p.time < dayStart) ?? null;
+  }
+  if (!(ref?.close > 0) || !(last.close > 0)) return null;
+  return { pct: (last.close / ref.close - 1) * 100, label: LONG_CANDLES[interval] ?? "no dia", ref: ref.close };
+}
+
+/** As velas têm volume? (índices e câmbio do Yahoo vêm com volume 0 em todas) */
+export const hasVolume = (points) => (points || []).some((p) => p.volume > 0);

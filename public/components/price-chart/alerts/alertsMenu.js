@@ -7,6 +7,8 @@ import { ALERTS_UPDATED, CHART_ASSET_CHANGED, emit, on } from "../../../core/eve
 import { formatDateTime, formatPrice } from "../../../core/format.js";
 import { VIEW_ACCOUNT_LABELS, viewAccount } from "../../../core/viewAccount.js";
 import { pairLabel } from "../chartQuote.js";
+import { assetLabel, isYahooAsset } from "../yahooAsset.js";
+import { binanceOnlyReason } from "../binanceOnly.js";
 import { ALERT_LINE_STYLES, ALERT_LINE_WIDTHS, normalizeAlertLineStyle } from "../chart/alertLines.js";
 import { alertBody, alertInput, alertStatus, INDICATOR_FIELDS, sideWarning, suggestedInterval, suggestedTarget } from "./alertForm.js";
 
@@ -44,6 +46,7 @@ export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, p
     pop.hidden = false;
     if (!pop.open) pop.showModal();
     refresh();
+    if (yahooBlocked()) message(binanceOnlyReason(getAsset()));
   }
   btn.addEventListener("click", () => {
     resetForm();
@@ -95,6 +98,9 @@ export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, p
 
   // ---- formulário ----
   const formAsset = () => editing?.asset ?? getAsset();
+  // ativo do Yahoo aberto no gráfico: o server só vigia moedas da Binance, então não dá para criar alerta (editar os
+  // que já existem, sim: eles têm a moeda deles)
+  const yahooBlocked = () => !editing && isYahooAsset(getAsset());
 
   function syncForm() {
     const kind = f.kind.value;
@@ -106,10 +112,16 @@ export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, p
     const asset = formAsset();
     $("target-label").textContent = `Preço${asset ? ` de ${pairLabel(asset)}` : ""}`;
     f.allAssets.disabled = !asset;
-    f.allAssets.parentElement.lastChild.textContent = ` Todas as moedas${asset ? ` (desmarque para só ${asset})` : ""}`;
+    f.allAssets.parentElement.lastChild.textContent = ` Todas as moedas${asset ? ` (desmarque para só ${assetLabel(asset)})` : ""}`;
     const account = VIEW_ACCOUNT_LABELS[editing?.account ?? viewAccount()];
-    $("form-title").textContent = `${editing ? "Editar alerta" : "Novo alerta"} · conta ${account}`;
+    const blocked = yahooBlocked();
+    $("form-title").textContent = blocked
+      ? `Novo alerta: só para moedas da Binance (${assetLabel(asset)} é do Yahoo Finance)`
+      : `${editing ? "Editar alerta" : "Novo alerta"} · conta ${account}`;
     $("save").textContent = editing ? "Salvar e ligar" : "Criar alerta";
+    $("save").disabled = blocked;
+    $("save").title = blocked ? binanceOnlyReason(asset) : "";
+    $("pick").disabled = blocked;
     $("cancel").hidden = !editing;
     syncSounds();
   }
@@ -206,6 +218,7 @@ export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, p
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const asset = formAsset();
+    if (yahooBlocked()) return message(binanceOnlyReason(asset), true);
     if (!asset && f.kind.value !== "order") return message("Abra uma moeda no gráfico antes de criar o alerta.", true);
     const fields = Object.fromEntries(
       ["kind", "direction", "side", "target", "note", "cooldownMin", "sound", "interval", "indicator", "indDirection", "maType", "period", "level", "fast", "slow", "mult", "factor"].map((k) => [k, f[k].value]).concat(["allAssets", "repeat", "insistent"].map((k) => [k, f[k].checked]))

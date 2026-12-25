@@ -20,6 +20,7 @@ import {
 import { formatQty } from "../../core/format.js";
 import { attachDecimalField, formatDecimal, parseDecimal } from "../../core/decimalField.js";
 import { cancelChartPricePick, getChartAsset, pickChartPrice, setChartOrderPreview, showPlacedOrder } from "../price-chart/PriceChartPanel.js";
+import { assetLabel, isYahooAsset } from "../price-chart/yahooAsset.js";
 import { balancePercent, fitTotal, floorToStep, parseFilters, roundToStep, sliderQuantity, sliderStep, stepBy, validateOrder } from "./orderFilters.js";
 import { estimateFee } from "./orderFees.js";
 import { initOrderBook, setOrderBookCollapsed, setOrderBookPair } from "./OrderBook.js";
@@ -107,8 +108,13 @@ export function initOrderTicket() {
     const asset = ticketAssetFor(chartAsset);
     renderPreview(); // o gráfico pode ter saído do par da boleta, ou voltado a ele
     if (!asset) {
-      // ex.: gráfico USDT/BRL: não existe <MOEDA>/USDT para negociar; a boleta fica no par que estava, e avisa
-      if (isTradingEnabled()) showMessages([{ kind: "info", text: `O gráfico está em ${chartAsset === "USDT" ? "USDT/BRL" : chartAsset}: a boleta continua em ${ticket.asset || DEFAULT_ASSET}/USDT.` }]);
+      // ex.: gráfico USDT/BRL: não existe <MOEDA>/USDT para negociar; a boleta fica no par que estava, e avisa. Ativo do
+      // Yahoo ("Y:MSTR"): fora da Binance, não negociável (nenhum pedido de negociação sai com esse id)
+      const pair = ticket.asset || DEFAULT_ASSET;
+      const text = isYahooAsset(chartAsset)
+        ? `Ativo fora da Binance: ${assetLabel(chartAsset)} (Yahoo Finance) não é negociável. A boleta continua em ${pair}/USDT.`
+        : `O gráfico está em ${chartAsset === "USDT" ? "USDT/BRL" : chartAsset}: a boleta continua em ${pair}/USDT.`;
+      if (isTradingEnabled()) showMessages([{ kind: "info", text }]);
       return;
     }
     if (asset === ticket.asset) return;

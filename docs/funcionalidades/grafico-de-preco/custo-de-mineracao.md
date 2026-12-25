@@ -91,6 +91,10 @@ low / high (US$/BTC) = energia/dia × KWH_LOW|KWH_HIGH ÷ BTC emitidos no dia
 - Mudou o encaixe nas velas: ajuste `test/public/miningCost.test.js`.
 - Mudou o formato de `/mining-cost`: ajuste [api.md](../../referencia/api.md#get-mining-cost).
 
+## Ativo do Yahoo Finance
+
+Nada muda: a faixa só existe no BTC, então num ativo do Yahoo o checkbox já fica "Custo de mineração: só no BTC". Ver a [spec](../../specs/acoes-yahoo-finance.md).
+
 ## Como verificar
 
 1. Em BTC, vela S, período Tudo, escala Log, ligue "Custo de mineração (BTC)": a faixa roxa aparece de 2017 até hoje, abaixo do preço na maior parte do tempo e encostando nele nos fundos (fim de 2018, mar/2020, nov/2022). A legenda mostra "Custo de mineração: <baixa> – <alta>".

@@ -1,6 +1,8 @@
 // Simulador "quanto comprar para o preço médio chegar na posição do mouse" + contas de preço médio.
 import { state } from "../../core/state.js";
 import { formatPrice, formatQty } from "../../core/format.js";
+import { isYahooAsset } from "./yahooAsset.js";
+import { binanceOnlyReason, binanceOnlyText, lockChip } from "./binanceOnly.js";
 
 const STORAGE_KEY = "priceChartSimulator"; // checkbox "Simular compra até o preço médio" marcado?
 // wanted = escolha da pessoa (salva); enabled = ativo de fato (marcado e com preço médio na moeda aberta)
@@ -114,6 +116,12 @@ export function updateSimAvailability() {
   const label = document.getElementById("price-chart-sim-label");
   const text = document.getElementById("price-chart-sim-text");
   if (!input || !label) return;
+  // ativo do Yahoo: sem preço médio na conta (binanceOnly.js); a escolha salva continua para as moedas da Binance
+  if (lockChip({ label, input, text }, isYahooAsset(context.asset), binanceOnlyText("Simular compra"), binanceOnlyReason(context.asset))) {
+    sim.enabled = false;
+    input.checked = false;
+    return;
+  }
   input.disabled = !ok;
   label.classList.toggle("is-loading", loading);
   label.classList.toggle("disabled", !loading && !ok);

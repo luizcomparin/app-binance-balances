@@ -41,6 +41,10 @@ Um único checkbox (`view.showProjected`) liga as duas linhas abaixo. No gráfic
 
 `priceChartProjectedAvg` (um valor para as duas linhas) e `priceChartSimulator` (simulador).
 
+## Ativo do Yahoo Finance
+
+Os dois dependem do seu preço médio e das suas ordens: num ativo do Yahoo ficam desligados, "Preço médio após ordens abertas: só para moedas da Binance" e "Simular compra: só para moedas da Binance" (`lockChip`). O simulador fica desmarcado (`sim.enabled = false`), mas a escolha salva continua. Ver a [spec](../../specs/acoes-yahoo-finance.md).
+
 ## Como verificar
 
 Numa moeda com posição e ordens de compra abertas:

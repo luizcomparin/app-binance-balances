@@ -1,7 +1,7 @@
 ---
 titulo: Sobreposições, legenda e tooltip do gráfico de preço
 resumo: Linhas de preço (médios, projetados, faixa, DCA, ordens abertas), marcadores das suas ordens executadas por tamanho de valor, resumo de ordens fora da tela, legenda com liga/desliga e tooltip.
-arquivos: [public/components/price-chart/chart/overlays.js, public/components/price-chart/chart/openOrderStyle.js, public/components/price-chart/paneSettings.js, public/components/price-chart/chart/legend.js, public/components/price-chart/chart/tooltip.js, public/components/price-chart/chartData.js, public/components/price-chart/openOrdersOnChart.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/holding.js]
+arquivos: [public/components/price-chart/chart/overlays.js, public/components/price-chart/chart/openOrderStyle.js, public/components/price-chart/paneSettings.js, public/components/price-chart/chart/legend.js, public/components/price-chart/chart/tooltip.js, public/components/price-chart/chartData.js, public/components/price-chart/openOrdersOnChart.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/holding.js, public/components/price-chart/binanceOnly.js]
 rotas: [GET /executed-orders, GET /orders/:asset, GET /positions]
 eventos: [POSITIONS_UPDATED]
 storage: [priceChartDynamicAvg, priceChartOpenOrders, priceChartOrderLines, priceChartMyOrders, priceChartLegendHidden]
@@ -76,6 +76,10 @@ Com o **simulador de compra ligado**, a caixa do simulador (`simTooltipHtml`) ap
 
 - As ordens executadas só existem para as moedas **em carteira** (mesma base do P&L).
 - Sem preço médio (moeda sem trades, ou P&L ainda carregando): nenhuma linha. O cabeçalho mostra "calculando..." só enquanto o P&L carrega; depois, "sem compras na posição atual" ou, se o cálculo falhou, "não foi possível calcular" (`missingAvgStatus()` em `holding.js`).
+
+## Ativo do Yahoo Finance
+
+Preço médio dinâmico, ordens abertas e ordens realizadas são da conta da Binance: num ativo do Yahoo os três checkboxes ficam desligados com o texto "…: só para moedas da Binance" e o motivo na dica (`lockChip`, em `binanceOnly.js`). A escolha salva não muda e volta a valer na próxima moeda da Binance. Nada é pedido (`reloadMyOrders`/`reloadOpenOrders` voltam logo para id `Y:`). O tooltip da vela mostra os preços na moeda do ativo (`quoteOf`). Ver a [spec](../../specs/acoes-yahoo-finance.md).
 
 ## Como verificar
 

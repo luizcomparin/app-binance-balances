@@ -94,6 +94,10 @@ As velas vêm da rota de sempre, com `before` à frente da data: ir a 2018 custa
 - O **empate** da data usa a quantidade explicada pelos trades. O de agora usa a da carteira, que inclui depósitos, Convert e Earn: com cobertura abaixo de 100%, os dois podem diferir um pouco.
 - `inputAsOf` corta as linhas com `t < now` (e não `<=`): a linha das 00:00 é a do dia seguinte e, nas liquidações, já traria o total dele. Por isso também devolve `sourcesNow` (o último instante do dia): com `now`, a soma de 7 dias das liquidações teria um dia vazio no fim.
 
+## Ativo do Yahoo Finance
+
+O replay funciona com as velas do Yahoo. Sem posição na conta: `loadReplayPosition` não chama `/position-history` com id `Y:` (marca `steps: []`), e o topo mostra só "Preço no replay". Ver a [spec](../../specs/acoes-yahoo-finance.md).
+
 ## Como verificar
 
 1. **Replay › Data aleatória**: o gráfico vai à data, o Ao vivo apaga e o topo mostra "Preço no replay".

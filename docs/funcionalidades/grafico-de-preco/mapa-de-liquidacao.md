@@ -75,6 +75,10 @@ O formato da resposta está em [api.md](../../referencia/api.md#get-liquidation-
 - O formulário da engrenagem é `paneSettings.mountLiqMapSettings` (os mesmos campos `data-k` das engrenagens de RSI e MACD). O botão fica dentro do `<label>` do checkbox, e o clique nele não marca nem desmarca a camada.
 - Os rótulos de valor usam `formatUsdShort` (≈ "100,6M"), de `core/format.js`.
 
+## Ativo do Yahoo Finance
+
+Sem futuros: o checkbox fica "Mapa de liquidação: só para moedas da Binance", a caixa e a engrenagem somem e `loadLiquidation` não chama `/liquidation-map` com id `Y:`. Nunca passe o símbolo sem o prefixo: `MSTR` acharia o perpétuo TradFi `MSTRUSDT` da Binance. Ver a [spec](../../specs/acoes-yahoo-finance.md).
+
 ## Como verificar
 
 1. Ligue a camada em BTC: aparece o mapa amarelado e o perfil à direita.

@@ -80,6 +80,13 @@ Cache de 2 min. O formato está em [api.md](../../referencia/api.md#get-futures-
 - Contratos em lote (`1000PEPE`): os valores são do contrato, enquanto o preço do gráfico é da moeda.
 - **Tempo real:** com o **Ao vivo** ligado, o funding previsto ("próxima ≈") e o OI da vela atual se atualizam sozinhos (stream `markPrice` e *polling* de `/fapi/v1/openInterest` a cada 30 s). O OI ao vivo entra como ponto `live` no fim de `oi` (`withLiveOi`). O título do funding ganha a contagem até a cobrança ("próxima ≈ +0,0100% em 2h13", `fundingCountdownText`) e o mark price do contrato ("mark 49.901,5", em `data.mark`). Long/short não tem dado ao vivo. Ver [tempo-real](../tempo-real.md).
 
+## Ativo do Yahoo Finance
+
+- **Volume:** em dinheiro, na moeda do ativo (ações × fechamento, convertido no server). O título vira "Volume (USD)", com dica própria, e os valores ganham "T" para os trilhões (`setVolumeQuote`, chamado pelo `createChart`). Ativo sem volume (câmbio e alguns índices vêm com volume 0 em todas as velas) deixa o checkbox "Volume: este ativo não tem volume" e o painel some (`noVolume` em `PriceChartPanel.js`, `hasVolume` em `yahooAsset.js`).
+- **CVD / Delta:** o Yahoo não informa compras e vendas a mercado (`buyVolume: null`): checkbox "CVD / Delta: só para moedas da Binance" e painel fora.
+- **Open interest, long/short e funding:** "…: só para moedas da Binance"; `loadFutures`/`futuresForChart` não chamam `/futures-data` com id `Y:`.
+- RSI e MACD funcionam igual. Ver a [spec](../../specs/acoes-yahoo-finance.md).
+
 ## Como verificar
 
 1. Em BTC 4h, ligue "Open interest (futuros)": aparece 1 painel. Ligue "Taxa de funding (futuros)" e depois "Long/short ratio (futuros)": os painéis ficam na ordem OI, Long/Short, Funding. Desligue o do meio: os outros continuam.

@@ -6,6 +6,8 @@ import { quoteAmount, triggerText, typeLabel } from "./openOrdersTable.js";
 import { createPeriodFilter } from "./periodFilter.js";
 import { loadErrorHtml, onLoadRetry } from "./loadError.js";
 import { createClientCache } from "../../core/clientCache.js";
+import { isYahooAsset } from "./yahooAsset.js";
+import { binanceOnlyReason } from "./binanceOnly.js";
 
 const CACHE_MS = 60 * 1000;
 const DEFAULT_PRESET = "90d"; // como na Binance: 3 meses
@@ -114,6 +116,10 @@ function render() {
   const el = hist.els?.list;
   if (!el) return;
   hist.period?.dataChanged();
+  if (isYahooAsset(hist.asset)) {
+    el.innerHTML = `<p class="pco-empty">${binanceOnlyReason(hist.asset)}</p>`;
+    return;
+  }
   if (hist.orders === undefined) {
     el.innerHTML = '<p class="pco-empty"><span class="mini-spinner"></span> Carregando histórico de ordens...</p>';
     return;
@@ -146,6 +152,7 @@ function render() {
 // ---------------------------------------------------------------------------
 
 async function load(asset) {
+  if (isYahooAsset(asset)) return render(); // ativo do Yahoo: nada na conta (render diz o motivo), nenhum pedido
   const hit = hist.cache.get(asset);
   if (hit) {
     hist.orders = hit;

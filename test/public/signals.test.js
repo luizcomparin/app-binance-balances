@@ -615,3 +615,20 @@ test("SIGNAL_DEFAULTS: limiares da v1", () => {
   assert.deepEqual([SIGNAL_DEFAULTS.fundingDays, SIGNAL_DEFAULTS.fundingLow, SIGNAL_DEFAULTS.fundingHigh], [7, 10, 90]);
   assert.deepEqual([SIGNAL_DEFAULTS.liqDays, SIGNAL_DEFAULTS.liqHigh, SIGNAL_DEFAULTS.liqLookbackDays], [7, 90, 730]);
 });
+
+test("ativo do Yahoo: Fear & Greed, funding e liquidações 'só para moedas da Binance'; os outros sinais seguem", () => {
+  const source = { reason: "binance-only" };
+  const fng = fearGreedSignal(source, 10 * DAY);
+  assert.equal(fng.available, false);
+  assert.equal(fng.reason, "binance-only");
+  assert.equal(fng.text, "Fear & Greed: só para moedas da Binance");
+  assert.equal(fundingSignal(source, 10 * DAY).text, "Funding: só para moedas da Binance");
+  assert.equal(liquidationSignal(source, 10 * DAY).text, "Liquidações: só para moedas da Binance");
+
+  const daily = pts(Array.from({ length: 400 }, (_, i) => 100 + i));
+  const r = analyzeSignals({ asset: "Y:MSTR", daily, weekly: [], fearGreed: source, funding: source, liquidations: source, now: endOf(daily) });
+  const byId = Object.fromEntries(r.signals.map((s) => [s.id, s]));
+  assert.equal(byId["trend-ma-d"].available, true);
+  assert.equal(byId["trend-ma-d"].side, "up");
+  for (const id of ["fng", "funding", "liq"]) assert.equal(byId[id].reason, "binance-only");
+});

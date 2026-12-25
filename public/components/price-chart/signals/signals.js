@@ -333,12 +333,15 @@ export function macdSignal(points, tf, now, cfg = SIGNAL_DEFAULTS) {
 
 /**
  * Fear & Greed Index (do mercado, igual para toda moeda): medo extremo conta como sinal de fundo e
- * ganância extrema, de topo. rows = [{ t (ms), v (0–100) }] em ordem de tempo, um valor por dia.
+ * ganância extrema, de topo. rows = [{ t (ms), v (0–100) }] em ordem de tempo, um valor por dia (ou { reason }, quando
+ * o índice não se aplica à moeda: ver SOURCE_PROBLEMS).
  * O valor do dia já sai fechado: aqui não existe "vela em formação".
  */
 export function fearGreedSignal(rows, now, cfg = SIGNAL_DEFAULTS) {
   const none = (reason, why) => unavailable("fng", "extreme", null, reason, `Fear & Greed: ${why}`);
-  const list = (rows || []).filter((r) => r.t <= now);
+  // { reason } no lugar das linhas: o índice não se aplica (ex.: "binance-only", ativo do Yahoo)
+  if (rows?.reason) return none(rows.reason, sourceProblem(rows.reason));
+  const list = (Array.isArray(rows) ? rows : []).filter((r) => r.t <= now);
   if (!list.length) return none("no-data", "sem dados da fonte");
   const last = list[list.length - 1];
   if (now - last.t > cfg.fngStaleMs) return none("stale", "a fonte está sem valores novos");
@@ -365,6 +368,7 @@ const SOURCE_PROBLEMS = {
   "invalid-key": "a chave da Coinalyze foi recusada",
   history: "histórico insuficiente para comparar",
   stale: "a fonte está sem valores novos",
+  "binance-only": "só para moedas da Binance",
 };
 const sourceProblem = (reason) => SOURCE_PROBLEMS[reason] || "fonte indisponível no momento";
 
@@ -525,7 +529,8 @@ export function regionOf(signals, cfg = SIGNAL_DEFAULTS) {
  * sourcesNow: instante em que Fear & Greed, funding e liquidações são lidos (padrão: now). Numa data passada, `now` é o fim
  * do dia, que já é 00:00 do dia seguinte: use o último instante do dia (now − 1), senão entra a linha do dia seguinte ou,
  * sem ela, a soma das liquidações fica com um dia vazio.
- * fearGreed: linhas do Fear & Greed Index ([{ t, v }]) ou null se a fonte não respondeu.
+ * fearGreed: linhas do Fear & Greed Index ([{ t, v }]), null se a fonte não respondeu ou { reason } se não se aplica
+ * (ativo do Yahoo: "binance-only", como funding e liquidações).
  * funding / liquidations: fontes opcionais dos futuros, { rows } ou { reason } (ver fundingSignal e liquidationSignal).
  * Devolve { asset, generatedAt, trend: { d, w }, region, signals } (serializável em JSON). Cada sinal sai
  * com `family` (a família dele no placar; null nos de tendência).

@@ -165,6 +165,10 @@ Formato do resultado de `analyzeSignals`:
 - **Clique no título da moeda** (seletor) não fecha a janela dos sinais: o botão do seletor interrompe a propagação do clique (`assetPicker.js`). O mesmo já acontece com os menus de Personalizado e Camadas.
 - A janela usa a classe `.pc-pop` (de `PriceChartPanel.css`) e sobrescreve a posição e a largura em `signals.css`.
 
+### Ativo do Yahoo Finance
+
+Num id `Y:<símbolo>` ([spec](../specs/acoes-yahoo-finance.md)), Fear & Greed (é do mercado cripto), funding e liquidações não se aplicam: `signalsPanel.js` passa `{ reason: "binance-only" }` no lugar das três fontes, sem pedir nada, e os sinais saem "…: só para moedas da Binance" (`SOURCE_PROBLEMS` em `signals.js`; `fearGreedSignal` aceita `{ reason }` como as fontes dos futuros). Os outros (tendência, MACD, RSI, divergência, esticagem) usam as velas diárias e semanais do Yahoo, uma por pregão: as médias de 50/200 velas ficam em pregões (a convenção do mercado de ações), e o placar conta só as 3 famílias disponíveis ("de 3 disponíveis"), então a região fica mais exigente do que numa cripto com as 5.
+
 ## Como verificar
 
 1. Abra `/site/grafico-de-preco` em BTC: à direita do cabeçalho aparece "Sinais" com "analisando..." e, em seguida, as pílulas D, S e a região.

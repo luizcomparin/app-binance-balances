@@ -172,7 +172,7 @@
               </label>
               <label class="price-chart-sim-toggle pc-chip" id="price-chart-dca-label" title="Seu preço médio de compra vs. comprar o mesmo total em parcelas mensais iguais desde a sua primeira compra">
                 <input type="checkbox" id="price-chart-dca" />
-                <span>Comparar com compra mensal fixa</span>
+                <span id="price-chart-dca-text">Comparar com compra mensal fixa</span>
               </label>
               <label class="price-chart-sim-toggle pc-chip" id="price-chart-sim-label">
                 <input type="checkbox" id="price-chart-sim" />
@@ -181,7 +181,7 @@
               </label>
               <label class="price-chart-sim-toggle pc-chip" id="price-chart-liq-label" title="Regiões onde posições alavancadas dos futuros seriam liquidadas, estimadas a partir do open interest e da razão long/short dos últimos 30 dias (não é dado real)">
                 <input type="checkbox" id="price-chart-liq" />
-                <span>Mapa de liquidação (estimado)</span>
+                <span id="price-chart-liq-text">Mapa de liquidação (estimado)</span>
                 <button type="button" class="pc-chip-gear" id="price-chart-liq-gear" title="Configurações do mapa de liquidação" aria-label="Configurações do mapa de liquidação" aria-expanded="false" aria-controls="price-chart-liq-settings">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                 </button>
@@ -227,7 +227,7 @@
               <label class="price-chart-sim-toggle pc-chip" id="price-chart-stats-label" title="Faixa de preço típica a partir da volatilidade do último ano (não é previsão)">
                 <input type="checkbox" id="price-chart-stats" />
                 <span>Faixa estatística</span>
-                <span class="pc-chip-extra">em <input type="number" id="price-chart-stats-days" class="stats-days" min="1" max="365" value="30" /> dias</span>
+                <span class="pc-chip-extra">em <input type="number" id="price-chart-stats-days" class="stats-days" min="1" max="365" value="30" /> <span id="price-chart-stats-unit">dias</span></span>
               </label>
               <label class="price-chart-sim-toggle pc-chip" id="price-chart-mining-label" title="Faixa do custo estimado de energia para minerar 1 BTC (hashrate da mempool.space): borda de baixo com energia a US$ 0,04/kWh e de cima a US$ 0,06/kWh. Só no BTC">
                 <input type="checkbox" id="price-chart-mining" />
@@ -244,13 +244,13 @@
               <!-- opções do projetor (engrenagem acima): formulário montado por paneSettings.mountMaProjectionSettings -->
               <div class="fp-settings pc-chip-settings" id="price-chart-maproj-settings" hidden></div>
               <span class="pc-label pc-layers-group pc-layers-group-sep">Painéis abaixo do gráfico</span>
-              <label class="price-chart-sim-toggle pc-chip" title="Painel do volume negociado em cada vela (USDT, mercado à vista). As médias móveis do volume ficam na engrenagem do título do painel">
+              <label class="price-chart-sim-toggle pc-chip" id="price-chart-volume-pane-label" title="Painel do volume negociado em cada vela (USDT, mercado à vista; num ativo do Yahoo, na moeda dele). As médias móveis do volume ficam na engrenagem do título do painel">
                 <input type="checkbox" id="price-chart-volume-pane" />
-                <span>Volume</span>
+                <span id="price-chart-volume-pane-text">Volume</span>
               </label>
-              <label class="price-chart-sim-toggle pc-chip" title="Painel do CVD / Delta de volume: compras a mercado − vendas a mercado (mercado à vista). Tipo, cor e opacidade ficam na engrenagem do título do painel">
+              <label class="price-chart-sim-toggle pc-chip" id="price-chart-cvd-pane-label" title="Painel do CVD / Delta de volume: compras a mercado − vendas a mercado (mercado à vista). Tipo, cor e opacidade ficam na engrenagem do título do painel">
                 <input type="checkbox" id="price-chart-cvd-pane" />
-                <span>CVD / Delta de volume</span>
+                <span id="price-chart-cvd-pane-text">CVD / Delta de volume</span>
               </label>
               <label class="price-chart-sim-toggle pc-chip" title="Painel do RSI (Índice de Força Relativa, 0 a 100) sobre o fechamento das velas. Período, níveis de sobrecompra/sobrevenda, cor e opacidade ficam na engrenagem do título do painel">
                 <input type="checkbox" id="price-chart-rsi-pane" />

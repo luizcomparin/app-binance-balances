@@ -198,6 +198,10 @@ storage: []
 - **Falha ao ler o status** não é tratada como "Negociação off": o interruptor mantém o **último estado conhecido** com um contorno tracejado vermelho e o erro no `title`.
 - A **conta principal** (Acumulação) continua com o *polling* do [tempo real](tempo-real.md): a chave dela é só leitura, por decisão.
 
+### Gráfico num ativo do Yahoo Finance
+
+Um id `Y:<símbolo>` (ex.: `Y:MSTR`, [spec](../specs/acoes-yahoo-finance.md)) não forma par na Binance: `ticketAssetFor` devolve `null`, a boleta continua no par que estava e, com a negociação ligada, avisa "Ativo fora da Binance: MSTR (Yahoo Finance) não é negociável. A boleta continua em BTC/USDT." (`CHART_ASSET_CHANGED` em `OrderTicket.js`). Nenhum `/trading/*` sai com esse id, e escolher o preço no gráfico pede para abrir o par da boleta.
+
 ## Configuração (`.env`)
 
 | Variável | Uso |

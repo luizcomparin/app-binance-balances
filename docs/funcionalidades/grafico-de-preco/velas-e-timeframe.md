@@ -21,7 +21,7 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 - **Ajustar zoom** (`#price-chart-fit`): enquadra todo o período carregado e volta a escala de preço para automática.
 - **Arrastar para o passado:** ao chegar perto do início dos dados, a página anterior de velas é carregada.
 - O resumo no canto do gráfico mostra, por exemplo, "BTC/USDT · Diário · 1 ano".
-- **Tempo até a vela fechar:** no eixo de preço, logo abaixo da etiqueta do último preço, uma contagem regressiva (`mm:ss`, `hh:mm:ss` ou `3d 04:05:06`) até o fechamento da vela atual, na cor da etiqueta (verde/vermelho nas velas, azul na linha). Some quando o último preço sai da faixa visível e enquanto a etiqueta de preço do ponteiro do mouse passa por cima dele (a etiqueta do ponteiro fica na frente).
+- **Tempo até a vela fechar:** no eixo de preço, logo abaixo da etiqueta do último preço, uma contagem regressiva (`mm:ss`, `hh:mm:ss` ou `3d 04:05:06`) até o fechamento da vela atual, na cor da etiqueta (verde/vermelho nas velas, azul na linha). Some quando o último preço sai da faixa visível e enquanto a etiqueta de preço do ponteiro do mouse passa por cima dele (a etiqueta do ponteiro fica na frente). Num ativo do Yahoo não aparece: a vela dele segue o pregão da bolsa, não o relógio UTC (`updateCountdown` em `createChart.js`).
 
 ## Server
 

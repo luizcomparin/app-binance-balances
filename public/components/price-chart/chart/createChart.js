@@ -41,6 +41,7 @@ import { createDrawingSettings } from "../drawingSettings.js";
 import { defaultStyle } from "../drawingStyleLibrary.js";
 import { candleTooltipHtml, createTooltip, lineHelpTooltipHtml, ordersTooltipHtml, simTooltipHtml } from "./tooltip.js";
 import { quoteOf } from "../chartQuote.js";
+import { isYahooAsset } from "../yahooAsset.js";
 import { breakevenFitsAxis } from "../holding.js";
 
 const LWC = window.LightweightCharts;
@@ -270,7 +271,8 @@ export function createPriceChart(els, handlers = {}) {
     const last = s.points?.at(-1);
     const height = last && s.series ? chart.paneSize(0)?.height : 0;
     const y = height ? s.series.priceToCoordinate(last.close) : null;
-    const closeMs = last && !s.opts?.replay ? candleCloseMs(Date.now(), s.interval) : null; // no replay a última vela já fechou
+    // no replay a última vela já fechou; num ativo do Yahoo a vela segue o pregão, não o relógio UTC: sem contador
+    const closeMs = last && !s.opts?.replay && !isYahooAsset(s.opts?.asset) ? candleCloseMs(Date.now(), s.interval) : null;
     // etiqueta do ponteiro (~20 px, centrada no mouse) sobre o contador (y+10 a y+24): esconde o contador,
     // que é HTML e ficaria por cima do canvas da biblioteca
     const underCrosshair = crosshairY !== null && y !== null && crosshairY > y && crosshairY < y + 34;
@@ -1048,6 +1050,7 @@ export function createPriceChart(els, handlers = {}) {
       futures.setLiquidationSettings(opts.liquidationPane || null); // antes do update: as Corretoras mudam a soma por vela
       futures.update(s.points, s.interval, opts.futures || null, opts.liquidations || null, futPanes, volume);
       futures.setVolumeAverages(volume ? (opts.volumeAverages || []).filter((m) => m.visible) : []);
+      futures.setVolumeQuote(isYahooAsset(opts.asset) ? quoteOf(opts.asset) : null); // volume na moeda do ativo do Yahoo
       futures.setCvd(cvd);
       futures.setRsi(rsi);
       futures.setMacd(macd);

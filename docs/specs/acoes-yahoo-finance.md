@@ -1,16 +1,16 @@
 ---
 titulo: Ações e outros ativos no gráfico de preço (Yahoo Finance)
 status: em andamento
-etapa-atual: E3
+etapa-atual: E4
 criada: 2026-12-24
 atualizada: 2026-12-25
 docs-relacionados: [docs/referencia/integracoes-externas.md, docs/referencia/api.md, docs/referencia/cache.md, docs/referencia/armazenamento-local.md, docs/funcionalidades/grafico-de-preco/velas-e-timeframe.md, docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/arquitetura/server.md, docs/decisoes.md]
-arquivos-previstos: [server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, test/server/yahooChart.test.js, server/services/yahooMarket.js, server/services/priceChart.js, server/routes.js, public/api/binance.js, public/components/price-chart/yahooAsset.js, public/components/price-chart/chartQuote.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, public/components/price-chart/watchlist.js, public/components/price-chart/assetPicker.js, public/components/price-chart/signals/signalsPanel.js, public/components/order-ticket/OrderTicket.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/chartTemplates.js, test/server/yahoo.test.js, test/public/yahooAsset.test.js]
+arquivos-previstos: [server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, test/server/yahooChart.test.js, server/services/yahooMarket.js, server/services/priceChart.js, server/routes.js, public/api/binance.js, public/components/price-chart/yahooAsset.js, public/components/price-chart/chartQuote.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, public/components/price-chart/watchlist.js, public/components/price-chart/assetPicker.js, public/components/price-chart/signals/signalsPanel.js, public/components/order-ticket/OrderTicket.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/chartTemplates.js, public/components/price-chart/binanceOnly.js, public/components/price-chart/volatility.js, test/server/yahoo.test.js, test/public/yahooAsset.test.js, test/public/binanceOnly.test.js]
 ---
 
 # Spec: ações e outros ativos no gráfico de preço (Yahoo Finance)
 
-> **Situação (25/12/2026):** **em andamento.** E0, E1 e E2 concluídas: a rota `GET /price-chart/Y%3AMSTR` serve as velas do Yahoo, e `openPriceChart("Y:MSTR")` (pelo console) abre o gráfico "MSTR / USD" com o menu só com as 9 velas do Yahoo, sem tempo real, até 1998 no diário (e o ^GSPC até 1927). **Próximo passo: E3**, desligar o que não se aplica: hoje as camadas de conta e de cripto ainda pedem dados com o id `Y:` e recebem 400 (ver "Achados da E2"). As perguntas em aberto foram respondidas: todas as sugestões aceitas. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `etapa-atual`) e a memória do projeto.
+> **Situação (25/12/2026):** **em andamento.** E0 a E3 concluídas: a rota `GET /price-chart/Y%3AMSTR` serve as velas do Yahoo, e `openPriceChart("Y:MSTR")` (pelo console) abre o gráfico "MSTR / USD" com o menu só com as 9 velas do Yahoo, sem tempo real, até 1998 no diário. Desde a E3, nenhum pedido de conta, futuros, liquidações ou negociação sai com id `Y:`: cada controle que não se aplica diz "só para moedas da Binance" (`binanceOnly.js`), a faixa estatística conta pregões (252/ano) e o volume vem na moeda do ativo. **Próximo passo: E4**, busca, watchlist (abas Binance Spot | Yahoo) e seletor; até lá, ativo do Yahoo só abre pelo console. As perguntas em aberto foram respondidas: todas as sugestões aceitas. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `etapa-atual`) e a memória do projeto.
 
 ## Objetivo
 
@@ -113,6 +113,15 @@ Testes feitos com `curl` direto nos endpoints, nesta data. Os limites não são 
 - **Também para a E3:** a contagem regressiva da vela aparece no ativo do Yahoo (conta até 00:00 UTC, não o pregão); a legenda do painel de volume mostra o total em notação de cripto (ex.: "113109,3B" no ^GSPC, volume em dinheiro); o painel de Fear & Greed (cripto) continua ligado.
 - **Registro de metadados fora dos layouts:** `priceChartYahooMeta` começa com `priceChart` e entraria nos layouts pela captura por prefixo (marcando o layout como modificado a cada ativo novo). Foi para `EXCLUDED_KEYS` (`chartTemplates.js`).
 - **Ciclo de importação a evitar:** `yahooAsset.js` não pode importar `timeframe.js` (`timeframe.js` → `chartData.js` → `chartQuote.js` → `yahooAsset.js`); a duração das velas para a "mais próxima" fica numa tabela própria, e um teste confere que toda vela de `INTERVAL_MS` tem correspondente.
+
+### Achados da E3 (25/12/2026, no Chrome contra o Yahoo de verdade)
+
+- **A boleta já estava protegida:** `ticketAssetFor("Y:MSTR")` devolve `null` (a regex não aceita `:`), então a boleta ficava no par anterior, como no USDT/BRL. Só a mensagem mudou.
+- **`loadMyOrders` não leva o id:** é a lista de todas as ordens executadas da conta. Mesmo assim, num ativo do Yahoo nem ela é pedida (`reloadMyOrders` volta logo).
+- **Replay:** `loadReplayPosition` pedia `/position-history/Y:MSTR`; e, sem nada no lugar, `r.position` ficaria com a posição da moeda anterior (e desenharia o médio dela). Agora marca `{ steps: [] }`.
+- **Sinais em velas de pregão:** tendência, MACD, RSI, divergência e esticagem usam `lastClosedIndex` (vela fechada = `time + 1 dia ≤ agora`), que vale para as velas diárias do Yahoo (00:00 UTC da data da bolsa); as médias de 50/200 ficam em pregões, a convenção das ações. O semanal do Yahoo começa na segunda, como o da Binance. O placar fica com 3 famílias disponíveis ("de 3 disponíveis") em vez de 5, o que deixa a região mais exigente; aceitável e documentado em `docs/sinais/README.md`.
+- **^BVSP veio com volume** no Yahoo (o achado de 24/12 dizia 0); o câmbio (`USDBRL=X`) vem com 0 em tudo e cai no "este ativo não tem volume". A regra é por dado (`hasVolume`), não por tipo.
+- **Variação do topo:** a resposta das velas não traz o fechamento anterior de forma confiável (`chartPreviousClose` depende do período pedido), então `yahooChange` usa as próprias velas: a anterior no 1d/1w/1M, ou a última de um dia (UTC) anterior nas intraday.
 
 ### O que no app já está pronto para isso
 
@@ -239,17 +248,20 @@ Como verificar (`npm run dev`):
 
 Objetivo: nenhuma parte do gráfico tenta buscar dado de conta ou de cripto para um ativo Yahoo, e cada controle desligado diz por quê ("Só para moedas da Binance").
 
-- [ ] Camadas e painéis: preço médio e linhas de ordem (`updateAvgAvailability`, `updateOrdersAvailability`), preços médios projetados e simulador de compra (`updateProjectedAvailability`, `updateSimAvailability`), DCA, mapa de liquidação, painéis de futuros OI/long-short/funding (`updateFuturesAvailability`), CVD (sem `buyVolume`), liquidações reais (`updateLiquidationsAvailability`), Fear & Greed (`updateFearGreedAvailability`), custo de mineração (já é "só no BTC")
-- [ ] Painel de informações (`renderInfo`): só preço, variação e moeda; sem posição/P&L
-- [ ] Abas abaixo do gráfico (ordens abertas, histórico, trades): mensagem "não se aplica" em vez de requisição
-- [ ] Boleta (`OrderTicket.js`, em `CHART_ASSET_CHANGED`): "Ativo fora da Binance: não negociável", sem chamar `/trading/ticket`
-- [ ] Alertas (`alertsMenu.js`): criar alerta desligado para ativo Yahoo, com o motivo
-- [ ] Sinais (`signalsPanel.js`): sem funding, liquidações e Fear & Greed (cripto) para ativo Yahoo; conferir que os sinais restantes fazem sentido em velas de pregão
-- [ ] Volatilidade (`volatility.js`): anualizar com **252 dias de pregão** e contar a faixa em pregões para ativo Yahoo (hoje é √365 e dias corridos) + testes
-- [ ] Volume: rótulo na moeda do ativo, não "USDT"; índice/câmbio com volume 0 → painel de volume indisponível
-- [ ] Docs: cada doc de camada afetada ganha a linha "ativo Yahoo: indisponível", e `decisoes.md` registra o porquê
+- [x] Camadas e painéis: preço médio e linhas de ordem (`updateAvgAvailability`, `updateOrdersAvailability`), preços médios projetados e simulador de compra (`updateProjectedAvailability`, `updateSimAvailability`), DCA, mapa de liquidação, painéis de futuros OI/long-short/funding (`updateFuturesAvailability`), CVD (sem `buyVolume`), liquidações reais (`updateLiquidationsAvailability`), Fear & Greed (`updateFearGreedAvailability`), custo de mineração (já é "só no BTC"). Todos por `lockChip` (`binanceOnly.js`), chamados juntos em `updateAssetAvailability()`; as cargas voltam logo para id `Y:`
+- [x] Painel de informações (`renderInfo` → `yahooInfoHtml`): preço, variação (`yahooChange`: no dia / na semana / no mês) e fonte "Yahoo Finance"; sem posição/P&L
+- [x] Abas abaixo do gráfico (ordens abertas, histórico, trades): o motivo (`binanceOnlyReason`) em vez de requisição
+- [x] Boleta (`OrderTicket.js`, em `CHART_ASSET_CHANGED`): "Ativo fora da Binance: MSTR (Yahoo Finance) não é negociável. A boleta continua em …/USDT." (`ticketAssetFor` já devolvia `null` para id `Y:`: nenhum `/trading/*` saía)
+- [x] Alertas (`alertsMenu.js`): criar alerta desligado para ativo Yahoo, com o motivo (`yahooBlocked`); editar/pausar/excluir os existentes continua
+- [x] Sinais (`signalsPanel.js`): sem funding, liquidações e Fear & Greed (cripto) para ativo Yahoo (`{ reason: "binance-only" }`, sem pedido); os restantes conferidos em velas de pregão (ver "Achados da E3")
+- [x] Volatilidade (`volatility.js`): anualizar com **252 dias de pregão** e contar a faixa em pregões para ativo Yahoo + testes
+- [x] Volume: rótulo na moeda do ativo ("Volume (USD)", com "T" nos trilhões); ativo com volume 0 → painel de volume indisponível ("Volume: este ativo não tem volume")
+- [x] Docs: cada doc de camada afetada ganha a seção "Ativo do Yahoo Finance", e `decisoes.md` registra o porquê
+- [x] Extra: contagem regressiva da vela escondida no ativo do Yahoo (`createChart.js`); replay sem `/position-history` com id `Y:` (`loadReplayPosition`)
 
 Como verificar: abrir a MSTR com todas as camadas ligadas; no DevTools → Rede, nenhuma chamada a `/futures-data`, `/liquidation-map`, `/liquidations`, `/order-history`, `/trade-history`, `/trading/*` com id `Y:`; voltar a uma cripto e tudo volta.
+
+**Concluída em 25/12/2026.** Para a E4: a disponibilidade já segue a moeda aberta (`updateAssetAvailability()` em `openPriceChart`), então abrir um ativo pela lista ou pelo seletor não precisa de mais nada para as camadas. O registro `priceChartYahooMeta` (moeda, nome, tipo) é onde a busca deve gravar o que achar (`rememberYahooMeta`), para a lista mostrar "PETR4 · BRL" antes de abrir. A watchlist ainda recusa id `Y:` (`CHART_ASSET` em `watchlistStore.js`) e as cotações dela vêm do `/live`, que ignora `Y:` sem erro.
 
 ### E4. Busca, watchlist e seletor
 
@@ -386,3 +398,20 @@ Como verificar: com o mercado dos EUA aberto, deixar a MSTR em 1m por 3 minutos 
   - app numa instância própria (porta 3917) aberto no Chrome headless por DevTools Protocol, com perfil novo: com a vela 2h salva, `openPriceChart("Y:MSTR")` mostrou "MSTR / USD", preço em USD, vela trocada para 1h (e gravada), menu só com as 9 velas, registro `{"Y:MSTR":{"currency":"USD","name":"Strategy Inc","type":"EQUITY"}}`; no diário, arrastando para o passado, as páginas desceram com `before` até a curta e o eixo chegou a 11/06/1998; ^GSPC semanal com `before` negativo até 30/12/1927 (17,66); voltando ao BTC, "BTC / USDT" e o menu inteiro; nenhum erro de JavaScript no console (só os 400 esperados da E3 e o favicon).
 - **Não verificado:** desenhos de verdade numa ação (o isolamento é estrutural: `price-chart-drawings` é guardado por id, e `Y:MSTR` não colide com moeda da Binance); RSI/MACD/Bollinger ligados um a um (as médias e o RSI apareceram nas capturas); PETR4.SA na interface (BRL no título depois da primeira resposta: coberto por teste); a interface do jeito da pessoa (perfil e servidor dela).
 - **Próximo passo: E3.**
+
+### 25/12/2026: E3 concluída
+
+- Feito:
+  - `public/components/price-chart/binanceOnly.js` (textos "só para moedas da Binance" e `lockChip`) e `test/public/binanceOnly.test.js`;
+  - `PriceChartPanel.js`: `onYahoo`, `noVolume`, `lockForYahoo`, `updateStaticAvailability`, `updateAssetAvailability`, `yahooInfoHtml`; guardas em `loadDca`, `loadLiquidation`, `loadFutures`, `futuresForChart`, `loadLiquidations`, `loadLiqHourly`, `liqRealData`, `fearGreedForChart`, `reloadMyOrders`, `reloadOpenOrders`, `renderOrdersTable`, `loadReplayPosition`, `onAccountChanged`, `refreshLayers`; CVD e volume em `render()`; volatilidade com 252 pregões e textos em pregões;
+  - `PriceChartPanel.html`: ids nos textos do DCA, do mapa, do volume e do CVD, e `#price-chart-stats-unit`; CSS esconde a engrenagem de um checkbox travado;
+  - `buySimulator.js`, `orderHistoryTable.js`, `tradeHistoryTable.js`, `alerts/alertsMenu.js`, `order-ticket/OrderTicket.js`, `signals/signalsPanel.js`, `signals/signals.js` (`fearGreedSignal` aceita `{ reason }`, `"binance-only"` em `SOURCE_PROBLEMS`), `signals/signalHistory.js` (`inputAsOf`);
+  - `volatility.js` (`CRYPTO_DAYS_PER_YEAR`, `TRADING_DAYS_PER_YEAR`, `daysPerYear`), `yahooAsset.js` (`yahooChange`, `hasVolume`), `chart/futuresPanes.js` (`setVolumeQuote`, "Volume (USD)", "T"), `chart/createChart.js` (sem contador no Yahoo), `chart/overlays.js` (etiqueta "Faixa N preg.");
+  - testes novos em `binanceOnly`, `yahooAsset`, `volatility`, `signals`, `signalHistory`;
+  - docs: README do gráfico (seção "Ativo do Yahoo Finance" e topo), `sobreposicoes-e-legenda`, `simulador-e-projecoes`, `comparacao-dca`, `mapa-de-liquidacao`, `paineis-de-futuros`, `liquidacoes-reais`, `fear-and-greed`, `custo-de-mineracao`, `faixa-estatistica`, `abas-de-ordens`, `alertas`, `replay`, `velas-e-timeframe`, `negociacao.md`, `sinais/README.md`, `decisoes.md`.
+- Achados: na seção "Achados da E3" acima.
+- **Verificado:**
+  - `npm test`: 823 testes ok; `node docs/verificar-cobertura.mjs`: ok; `node --check` nos módulos do front alterados;
+  - app numa instância própria (porta 3918) no Chrome headless por DevTools Protocol: com todas as camadas ligadas no BTC, `openPriceChart("Y:MSTR")` e depois as abas Histórico e Trades, o Atualizar do topo e a janela de Alertas → **nenhum pedido com `Y%3A` fora de `/price-chart`**; os 14 checkboxes de conta/cripto dizem "…: só para moedas da Binance" (mineração: "só no BTC"); topo "Preço atual 65,90 USD · Variação no dia +7,31% · Fonte Yahoo Finance"; faixa "252 pregões: 86% ao ano · 5,4% por pregão"; painéis só Volume (USD), RSI e MACD; contador escondido; as três abas e o formulário de alertas com o motivo e "Criar alerta" desligado; sinais com Fear & Greed/Funding/Liquidações "só para moedas da Binance" e os outros calculados; replay aleatório na MSTR sem `/position-history` e sem erro; `USDBRL=X` com "Volume: este ativo não tem volume"; PETR4.SA e ^BVSP em BRL; de volta ao BTC, todos os checkboxes, o saldo e o preço médio voltaram; nenhum erro de JavaScript (só o 404 do favicon).
+- **Não verificado:** a boleta com a negociação ligada (a mensagem nova só aparece com o modo Negociável; o caminho sem pedido já existia e está coberto pelo `ticketAssetFor`); a interface do jeito da pessoa (perfil e servidor dela).
+- **Próximo passo: E4.**

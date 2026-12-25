@@ -1763,3 +1763,8 @@
   opacity: 0.4;
   pointer-events: none;
 }
+
+/* checkbox desligado num ativo do Yahoo (binanceOnly.js): a engrenagem some junto */
+.price-chart-sim-toggle.binance-only .pc-chip-gear {
+  display: none;
+}

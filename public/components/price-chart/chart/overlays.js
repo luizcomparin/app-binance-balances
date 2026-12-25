@@ -55,8 +55,8 @@ export function drawPriceLines(series, previousLines, { avg, avgSell, breakeven,
   // faixa estatística típica (±1σ) em N dias
   if (statBand) {
     const style = { color: COLORS.band, lineWidth: 1, lineStyle: LWC.LineStyle.SparseDotted };
-    add({ ...style, price: statBand.high, title: `Faixa ${statBand.days}d (alta)` });
-    add({ ...style, price: statBand.low, title: `Faixa ${statBand.days}d (baixa)` });
+    add({ ...style, price: statBand.high, title: `Faixa ${statBand.days}${statBand.unit ?? "d"} (alta)` });
+    add({ ...style, price: statBand.low, title: `Faixa ${statBand.days}${statBand.unit ?? "d"} (baixa)` });
   }
 
   if (avg && !hidden.avg) add({ price: avg, color: COLORS.avg, lineWidth: 2, lineStyle: LWC.LineStyle.Dashed, title: AVG_HELP.avg.title });

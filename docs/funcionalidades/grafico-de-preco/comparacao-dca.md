@@ -42,6 +42,10 @@ O checkbox `#price-chart-dca` responde à pergunta: "se o total que investi nest
 - Só considera moedas em carteira, porque `/executed-orders` só cobre essas.
 - Compras dentro de menos de 1 mês: mostra a mensagem de "não dá para comparar".
 
+## Ativo do Yahoo Finance
+
+Sem compras na conta: o checkbox fica "Comparar com compra mensal fixa: só para moedas da Binance", a caixa some e `loadDca` não pede nada (nem as ordens executadas). Ver a [spec](../../specs/acoes-yahoo-finance.md).
+
 ## Como verificar
 
 Numa moeda com compras ao longo de vários meses, ligue a camada: aparecem duas linhas e o veredito.

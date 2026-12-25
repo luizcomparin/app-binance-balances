@@ -14,6 +14,7 @@ import { getKlines, KLINES_PAGE } from "../chartData.js";
 import { isLiveEnabled } from "../../../core/live.js";
 import { nextDailyCloseAt } from "../liveCandle.js";
 import { pairLabel } from "../chartQuote.js";
+import { isYahooAsset } from "../yahooAsset.js";
 import { analyzeSignals, SIGNAL_FAMILIES } from "./signals.js";
 import { baseText, daysUntil, inputAsOf, outcomeStats, outcomeText, REGION_KEY, signalHistory, STRONG_KEY } from "./signalHistory.js";
 
@@ -74,9 +75,16 @@ function loadOptional(kind, asset, fetcher, pick, fresh) {
   return optionalCache.load(`${kind}|${asset}`, fetchOne, { fresh, keep: (data) => !!data.rows || KEEP_REASONS.includes(data.reason) });
 }
 
-const loadFunding = (asset, fresh) => loadOptional("funding", asset, () => fetchFuturesData(asset, "1d"), (res) => res.funding, fresh);
+// Ativo do Yahoo (ações, índices...): sem futuros, liquidações nem o Fear & Greed (cripto). Nenhum pedido sai; os três
+// sinais ficam "só para moedas da Binance" e os outros (tendência, RSI, MACD, divergência, esticagem) usam as velas
+// diárias e semanais dele, de pregão
+const BINANCE_ONLY_SOURCE = Object.freeze({ reason: "binance-only" });
+
+const loadFunding = (asset, fresh) =>
+  isYahooAsset(asset) ? BINANCE_ONLY_SOURCE : loadOptional("funding", asset, () => fetchFuturesData(asset, "1d"), (res) => res.funding, fresh);
 const loadLiquidations = (asset, fresh) =>
-  loadOptional("liquidations", asset, () => fetchLiquidations(asset, "1d"), (res) => res.rows, fresh);
+  isYahooAsset(asset) ? BINANCE_ONLY_SOURCE : loadOptional("liquidations", asset, () => fetchLiquidations(asset, "1d"), (res) => res.rows, fresh);
+const loadMarketSentiment = (asset, fresh) => (isYahooAsset(asset) ? BINANCE_ONLY_SOURCE : loadFearGreedRows({ fresh }));
 
 // Histórico dos sinais ("o que aconteceu depois"): a conta percorre anos de velas e leva alguns segundos,
 // então roda em fatias, depois que os sinais já estão na tela. O passado muda pouco: fica 6 h em cache por
@@ -124,7 +132,7 @@ export async function loadSignals(asset, { fresh = false } = {}) {
     const [daily, weekly, fearGreed, funding, liquidations] = await Promise.all([
       loadDaily(asset),
       getKlines(asset, "1w").then((d) => d.points || []),
-      loadFearGreedRows({ fresh }),
+      loadMarketSentiment(asset, fresh),
       loadFunding(asset, fresh),
       loadLiquidations(asset, fresh),
     ]);
@@ -176,7 +184,7 @@ async function loadPast() {
     const [daily, weekly, fearGreed, funding, liquidations] = await Promise.all([
       loadDaily(p.asset, Infinity),
       getKlines(p.asset, "1w").then((d) => d.points || []),
-      loadFearGreedRows(),
+      loadMarketSentiment(p.asset),
       loadFunding(p.asset),
       loadLiquidations(p.asset),
     ]);

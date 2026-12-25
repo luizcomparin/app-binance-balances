@@ -104,6 +104,10 @@ Escolha o indicador e o tempo gráfico (15 min, 1h, 4h, Diário ou Semanal; vem 
 - **Muitas abas escondidas com alerta ativo:** cada uma mantém uma conexão, e o navegador aceita 6 por site. Feche as que não usa.
 - As ordens abertas dos alertas **não** usam `getOpenOrders`: ela guarda a assinatura que o tempo real compara, e a página deixaria de saber da mudança.
 
+## Ativo do Yahoo Finance
+
+O server só vigia moedas da Binance: com um ativo do Yahoo aberto, o formulário fica "Novo alerta: só para moedas da Binance (MSTR é do Yahoo Finance)", com "Criar alerta" e o botão de escolher o preço desligados e o motivo na mensagem (`yahooBlocked` em `alertsMenu.js`). Editar, pausar e excluir os alertas que já existem continua (cada um tem a sua moeda). Alertas para ativos do Yahoo são a etapa opcional E6 da [spec](../../specs/acoes-yahoo-finance.md).
+
 ## Como verificar
 
 1. Crie um alerta "Cruzar" a poucos dólares do preço do BTC: o botão vira "Alertas (1)" e, na passagem, aparece a notificação com som. O contador volta a 0.

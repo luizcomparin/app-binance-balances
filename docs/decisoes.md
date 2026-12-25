@@ -24,6 +24,7 @@ São comportamentos que **parecem** errados ou incompletos, mas são escolhas do
 | No replay, a vela em andamento do semanal e do mensal não aparece | Ela mostraria o resto da semana ou do mês, que ainda não aconteceu na data | `replay.js` (`visibleCount`) |
 | Filtro de período dos históricos é **local** (a lista vem inteira) | Uma requisição por moeda, e trocar o período é instantâneo | `periodFilter.js` |
 | Liquidações reais dependem de uma chave **opcional** da Coinalyze | Sem chave, o resto do app funciona igual | `liquidations.js` |
+| **Ativo do Yahoo Finance** (`Y:<símbolo>`) no gráfico: camadas de conta (preço médio, ordens, DCA, simulador), de futuros e só de cripto (mapa e liquidações, OI, long/short, funding, CVD, Fear & Greed), abas de ordens, boleta e criar alertas ficam **desligados com o motivo** ("só para moedas da Binance"), sem esconder o controle; a faixa estatística conta **pregões** (252 por ano) | O app só tem a conta e os futuros da Binance; desligar com o motivo mostra que a camada existe e por que não vale ali, e a escolha salva volta na próxima cripto. Ação tem ~252 pregões por ano: √365 exageraria a volatilidade em ~20% | `binanceOnly.js`, `PriceChartPanel.js`, `volatility.js`, [spec](specs/acoes-yahoo-finance.md) |
 
 ## Técnica
 

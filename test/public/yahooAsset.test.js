@@ -8,6 +8,7 @@ import {
   YAHOO_META_STORAGE_KEY,
   assetLabel,
   currencyIn,
+  hasVolume,
   isYahooAsset,
   isYahooInterval,
   loadYahooMeta,
@@ -16,6 +17,7 @@ import {
   parseYahooMeta,
   rememberYahooMeta,
   withYahooMeta,
+  yahooChange,
   yahooCurrency,
   yahooSymbol,
 } from "../../public/components/price-chart/yahooAsset.js";
@@ -114,4 +116,35 @@ test("quoteOf / pairLabel: ativo do Yahoo na moeda do registro e sem o prefixo; 
 test("registro de metadados fica fora dos layouts (é cache, não preferência)", () => {
   assert.equal(YAHOO_META_STORAGE_KEY, "priceChartYahooMeta");
   assert.equal(isTemplateKey(YAHOO_META_STORAGE_KEY), false);
+});
+
+test("yahooChange: variação sobre a vela anterior (1d/1w/1M) ou o fechamento do dia anterior (intraday)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const H = 60 * 60 * 1000;
+  const daily = [{ time: 0, close: 100 }, { time: DAY, close: 110 }];
+  assert.deepEqual(yahooChange(daily, "1d"), { pct: 10.000000000000009, label: "no dia", ref: 100 });
+  assert.equal(yahooChange(daily, "1w").label, "na semana");
+  assert.equal(yahooChange(daily, "1M").label, "no mês");
+  // intraday: a referência é a última vela do dia anterior, não a vela anterior
+  const hourly = [
+    { time: 2 * DAY + 14 * H, close: 50 },
+    { time: 2 * DAY + 20 * H, close: 40 },
+    { time: 3 * DAY + 14 * H, close: 42 },
+    { time: 3 * DAY + 15 * H, close: 44 },
+  ];
+  const c = yahooChange(hourly, "1h");
+  assert.equal(c.ref, 40);
+  assert.equal(c.label, "no dia");
+  assert.ok(Math.abs(c.pct - 10) < 1e-9);
+  // velas antes de 1970 (time negativo)
+  assert.equal(yahooChange([{ time: -2 * DAY + H, close: 10 }, { time: -DAY + H, close: 20 }], "15m").ref, 10);
+  assert.equal(yahooChange([{ time: 0, close: 1 }], "1d"), null, "sem referência");
+  assert.equal(yahooChange([{ time: DAY, close: 1 }, { time: DAY + H, close: 2 }], "1h"), null, "só um dia carregado");
+  assert.equal(yahooChange([], "1d"), null);
+});
+
+test("hasVolume: índices e câmbio do Yahoo vêm com volume 0", () => {
+  assert.equal(hasVolume([{ volume: 0 }, { volume: 0 }]), false);
+  assert.equal(hasVolume([{ volume: 0 }, { volume: 5 }]), true);
+  assert.equal(hasVolume(null), false);
 });

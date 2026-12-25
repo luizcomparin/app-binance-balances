@@ -1,7 +1,7 @@
 // Faixa estatística (public/components/price-chart/volatility.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { annualizedPct, dailyVolatility, priceBand, touchProbability } from "../../public/components/price-chart/volatility.js";
+import { annualizedPct, CRYPTO_DAYS_PER_YEAR, dailyVolatility, priceBand, touchProbability, TRADING_DAYS_PER_YEAR } from "../../public/components/price-chart/volatility.js";
 
 const close = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) < tol, `esperado ${b}, veio ${a}`);
 const points = (closes) => closes.map((c, i) => ({ time: i, close: c }));
@@ -51,4 +51,15 @@ test("touchProbability: princípio da reflexão", () => {
   close(touchProbability(100, 120, sigma, days), touchProbability(100, 100 / 1.2, sigma, days), 1e-12);
   assert.ok(touchProbability(100, 120, sigma, 30) > touchProbability(100, 120, sigma, 5), "mais tempo, mais chance");
   assert.equal(touchProbability(100, 120, 0, days), null, "sem volatilidade");
+});
+
+test("ativo do Yahoo: o último ano são 252 pregões e a anualização usa √252", () => {
+  assert.equal(CRYPTO_DAYS_PER_YEAR, 365);
+  assert.equal(TRADING_DAYS_PER_YEAR, 252);
+  const v = dailyVolatility(points(Array(500).fill(100)), TRADING_DAYS_PER_YEAR);
+  assert.equal(v.days, 252);
+  assert.equal(v.daysPerYear, 252);
+  assert.equal(dailyVolatility(points(Array(500).fill(100))).daysPerYear, 365, "padrão: cripto");
+  close(annualizedPct(0.01, TRADING_DAYS_PER_YEAR), Math.sqrt(252), 1e-12);
+  assert.ok(annualizedPct(0.01, 252) < annualizedPct(0.01), "o mesmo σ por vela rende menos ao ano com menos pregões");
 });

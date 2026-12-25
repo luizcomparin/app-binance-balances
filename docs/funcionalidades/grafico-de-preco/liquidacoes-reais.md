@@ -97,6 +97,10 @@ Cache de 5 min por `asset:interval`.
 - **Tempo real:** com o **Ao vivo** ligado, as liquidações da **Binance** (stream `forceOrder`, uma amostra de até 1 por segundo) são somadas às linhas da Coinalyze no período de cada uma (`addLiveLiquidations`), inclusive em `by.Binance` (fonte "Só Binance"). Só entram as posteriores ao `generatedAt` dos dados, para não contar duas vezes. Bybit e OKX só aparecem no próximo REST. **Sem chave da Coinalyze**, com o Ao vivo ligado, `liqRealData()` troca o "sem chave" por dados só ao vivo (`liveOnlyLiquidations`: só Binance, montados com as liquidações já recebidas para a moeda, guardadas em `liveLiqEvents`, e preenchidos pelo stream daí em diante; trocar de vela ou voltar à moeda não as perde); o checkbox diz "só Binance, ao vivo (sem chave da Coinalyze)" e o título do painel, "ao vivo desde <hora>". Ligar o painel continua oferecendo as Configurações. Ver [tempo-real](../tempo-real.md).
 - O limite gratuito é de cerca de 40 chamadas/min. Erros de limite aparecem como "indisponíveis", com a mensagem no `title`.
 
+## Ativo do Yahoo Finance
+
+Painel e liquidações no gráfico ficam "…: só para moedas da Binance" (engrenagem escondida); `loadLiquidations`, `loadLiqHourly` e `liqRealData` não pedem `/liquidations` com id `Y:`. Ver a [spec](../../specs/acoes-yahoo-finance.md).
+
 ## Como verificar
 
 1. Sem chave, ligue a camada: as Configurações abrem.

@@ -214,3 +214,11 @@ test("liquidações numa data passada: janela de 7 dias inteiros, sem um dia vaz
   assert.equal(liq.details.long, 70);
   assert.equal(liq.details.short, 140);
 });
+
+test("inputAsOf: Fear & Greed { reason } (ativo do Yahoo) passa como veio", () => {
+  const daily = candles([1, 2, 3]);
+  const source = { reason: "binance-only" };
+  const asOf = inputAsOf({ daily, weekly: [], fearGreed: source, funding: source, liquidations: source }, 2.5 * DAY);
+  assert.equal(asOf.fearGreed, source);
+  assert.equal(asOf.funding, source);
+});

@@ -1,7 +1,7 @@
 ---
 titulo: Abas abaixo do gráfico (ordens abertas, histórico de trades, histórico de ordens)
 resumo: Três abas no estilo da Binance para a moeda aberta; ordens abertas (de /orders/:asset), histórico de trades com taxa e maker/taker, e histórico de ordens encerradas expansíveis com as execuções.
-arquivos: [server/services/orderHistory.js, server/services/assetTrades.js, server/services/openOrders.js, server/binance/account.js, public/components/price-chart/openOrdersTable.js, public/components/price-chart/orderHistoryTable.js, public/components/price-chart/tradeHistoryTable.js, public/components/price-chart/periodFilter.js, public/components/price-chart/loadError.js, public/components/price-chart/PriceChartPanel.js]
+arquivos: [server/services/orderHistory.js, server/services/assetTrades.js, server/services/openOrders.js, server/binance/account.js, public/components/price-chart/openOrdersTable.js, public/components/price-chart/orderHistoryTable.js, public/components/price-chart/tradeHistoryTable.js, public/components/price-chart/periodFilter.js, public/components/price-chart/loadError.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/binanceOnly.js]
 rotas: [GET /orders/:asset, GET /order-history/:asset, GET /trade-history/:asset]
 eventos: []
 storage: [priceChartOrdersTab]
@@ -45,6 +45,10 @@ O botão "Atualizar" do topo chama `refreshPriceChart()` (PriceChartPanel), que 
 
 - O histórico de ordens só traz as últimas 1000 ordens **por par** (limite da Binance sem paginação no código).
 - As duas tabelas de histórico têm estrutura quase idêntica (ver débitos).
+
+## Ativo do Yahoo Finance
+
+As três abas são da conta da Binance: num ativo do Yahoo mostram o motivo ("Só para moedas da Binance: MSTR é um ativo do Yahoo Finance…", de `binanceOnlyReason`) e não pedem `/orders`, `/order-history` nem `/trade-history` com id `Y:` (`renderOrdersTable` e `reloadOpenOrders` em `PriceChartPanel.js`; `load`/`render` em `orderHistoryTable.js` e `tradeHistoryTable.js`). Ver a [spec](../../specs/acoes-yahoo-finance.md).
 
 ## Como verificar
 

@@ -42,6 +42,19 @@ const COLORS = {
   deltaDown: [255, 114, 114],
 };
 
+// Volume de um ativo do Yahoo: em dinheiro, na moeda dele (ações × fechamento), com "T" para os índices enormes
+// (ex.: o ^GSPC passa de 100 trilhões por vela no diário)
+const formatVolume = (v) => (v >= 1e12 ? `${(v / 1e12).toFixed(1).replace(".", ",")}T` : formatUsdShort(v));
+const yahooVolumeHelp = (quote) =>
+  [
+    `Quanto foi negociado em cada vela, em ${quote} (quantidade negociada × preço de fechamento, dados do Yahoo Finance).`,
+    "Verde: a vela fechou em alta. Vermelho: fechou em baixa.",
+    "",
+    "Leia junto com o preço:",
+    "• Movimento com volume alto: tem força, muita gente participando.",
+    "• Movimento com volume baixo: fraco, mais fácil de reverter.",
+  ].join("\n");
+
 // Dicas (hover no título de cada painel)
 export const FUTURES_HELP = {
   volume: [
@@ -231,6 +244,7 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
     fngData: null, // resposta de /fear-greed, PANE_LOADING ou null (desligado)
     fngVals: null, // { values, classes } por vela
     fngKey: null, // velas + dados + série já desenhados
+    volumeQuote: null, // moeda do volume de um ativo do Yahoo (setVolumeQuote); null nas moedas da Binance
     cvd: null, // série do CVD/Delta (painel logo depois do volume)
     cvdType: null, // "CVD" | "DELTA" da série atual
     cvdM: null, // configurações ({ type, color, opacity })
@@ -1054,16 +1068,20 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
     const tip = (key, label) => `<span class="help-tip" data-tip="${FUTURES_HELP[key]}">${label}</span>`;
     const pts = st.points;
     if (st.vol && pts?.length) {
+      // ativo do Yahoo (volumeQuote = moeda dele): unidade no título e "T" nos valores enormes
+      const q = st.volumeQuote;
+      const fmt = q ? formatVolume : formatUsdShort;
       const i = idx !== null && idx >= 0 && idx < pts.length ? idx : pts.length - 1;
       const p = pts[i];
       const v = p.volume;
       const avgs = [...st.vmas.values()]
         .map(({ m, values }) => {
           const a = values?.[i];
-          return `<span style="color:${maColor({ ...m, opacity: 1 })}">${maLabel(m)} ${a == null ? "--" : formatUsdShort(a)}</span>`;
+          return `<span style="color:${maColor({ ...m, opacity: 1 })}">${maLabel(m)} ${a == null ? "--" : fmt(a)}</span>`;
         })
         .join(" ");
-      texts.volume.innerHTML = `${tip("volume", "Volume")} <b class="${p.close >= p.open ? "pnl-pos" : "pnl-neg"}">${v == null ? "--" : formatUsdShort(v)}</b>${avgs ? ` ${avgs}` : ""}`;
+      const name = q ? `<span class="help-tip" data-tip="${yahooVolumeHelp(q)}">Volume (${q})</span>` : tip("volume", "Volume");
+      texts.volume.innerHTML = `${name} <b class="${p.close >= p.open ? "pnl-pos" : "pnl-neg"}">${v == null ? "--" : fmt(v)}</b>${avgs ? ` ${avgs}` : ""}`;
     }
     if (st.cvd && st.cvdVals && pts?.length) {
       const i = idx !== null && idx >= 0 && idx < pts.length ? idx : pts.length - 1;
@@ -1241,6 +1259,12 @@ export function createFuturesPanes(chart, wrap, handlers = {}) {
       if (st.points) renderTitles(idx);
     },
     setVolumeAverages,
+    /** moeda do volume de um ativo do Yahoo ("USD", "BRL"...) ou null (moeda da Binance: como sempre foi) */
+    setVolumeQuote(quote) {
+      if ((quote || null) === st.volumeQuote) return;
+      st.volumeQuote = quote || null;
+      renderTitles();
+    },
     setCvd,
     setRsi,
     setMacd,
