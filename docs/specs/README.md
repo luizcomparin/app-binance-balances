@@ -61,4 +61,4 @@ As seções aparecem nesta ordem; quando uma não se aplica, ela é omitida.
 
 | Spec | Status | Resumo |
 |---|---|---|
-| [acoes-yahoo-finance.md](acoes-yahoo-finance.md) | em andamento | Ações, ETFs, índices, commodities e câmbio no gráfico de preço, com velas do Yahoo Finance (ex.: MSTR) |
+| [acoes-yahoo-finance.md](acoes-yahoo-finance.md) | concluída | Ações, ETFs, índices, commodities e câmbio no gráfico de preço, com velas do Yahoo Finance (ex.: MSTR) |

@@ -36,9 +36,9 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 - `buyVolume` (compras agressivas, em USDT, para o CVD/Delta): `k[10]` (*taker buy* na cotação); no par invertido, `volume − k[9]`; no USDT/BRL, `k[9]` (USDT comprado).
 - Cache de 60 s por `símbolo:intervalo:limite:before`.
 
-### Ativo do Yahoo Finance (`Y:<símbolo>`, em construção)
+### Ativo do Yahoo Finance (`Y:<símbolo>`)
 
-Ações, ETFs, índices, futuros e câmbio do Yahoo (ex.: `Y:MSTR`) usam a mesma rota: `buildPriceChart` despacha para `buildYahooChart` (`services/yahooChart.js`) quando `isYahooId(asset)`. A página abre esses ativos pela aba Yahoo da lista de moedas ([watchlist-e-seletor](watchlist-e-seletor.md#aba-yahoo)), pelo seletor do título ou por `openPriceChart("Y:MSTR")` ([spec](../../specs/acoes-yahoo-finance.md)). Veja "Página → Ativo do Yahoo" abaixo.
+Ações, ETFs, índices, futuros e câmbio do Yahoo (ex.: `Y:MSTR`) usam a mesma rota: `buildPriceChart` despacha para `buildYahooChart` (`services/yahooChart.js`) quando `isYahooId(asset)`. A página abre esses ativos pela aba Yahoo da lista de moedas ([watchlist-e-seletor](watchlist-e-seletor.md#aba-yahoo)), pelo seletor do título ou por `openPriceChart("Y:MSTR")` (visão geral em [ativos-yahoo](ativos-yahoo.md); [spec](../../specs/acoes-yahoo-finance.md)). Veja "Página → Ativo do Yahoo" abaixo.
 
 - Só as velas que o Yahoo dá prontas: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w, 1M (`YAHOO_INTERVALS`, `server/lib/yahoo.js`). As outras dão 400 na rota.
 - Preços na moeda nativa (`quote` = `meta.currency`: MSTR em USD, PETR4.SA em BRL), mais `source: "yahoo"`, `name`, `instrumentType`, `timezone`, `priceHint` e `session` na resposta.
@@ -50,14 +50,14 @@ Ações, ETFs, índices, futuros e câmbio do Yahoo (ex.: `Y:MSTR`) usam a mesma
 
 ## Página
 
-### Ativo do Yahoo (`yahooAsset.js`, em construção)
+### Ativo do Yahoo (`yahooAsset.js`)
 
 - **Id:** `Y:<símbolo>` (`isYahooAsset`, mesma regex do server). O título e os textos mostram o símbolo sem o prefixo (`assetLabel`) e a moeda nativa: "MSTR / USD" (`pairLabel`/`quoteOf` em `chartQuote.js`).
 - **Moeda:** vem do registro de metadados (`priceChartYahooMeta`, `rememberYahooMeta`), alimentado pela resposta das velas (`quote`, `name`, `instrumentType`; `rememberYahooAsset` no `loadChart`). Ativo ainda desconhecido aparece em USD até a primeira resposta; se a moeda for outra (PETR4.SA → BRL), o título é refeito.
 - **Menu de velas:** só as 9 do Yahoo (`YAHOO_CHART_INTERVALS`). As outras linhas somem (`updateIntervalAvailability`, também nos Favoritos; o grupo Favoritos some se nenhuma favorita existir para o ativo). Vela salva ou recomendada que o Yahoo não tem (2h, 6h, 12h, 3d, 1s…) vira a mais próxima (`nearestYahooInterval`, chamado por `fitIntervalToAsset` no começo do `loadChart`) e é gravada. Voltar a uma cripto mostra o menu inteiro de novo.
 - **Sem stream, com atualização periódica:** `loadChart` chama `setLiveChart(null, …)` para ativo do Yahoo (o stream deixa de mandar vela de gráfico) e guarda o pregão da resposta (`view.yahooSession`). Com o "Ao vivo" ligado e o pregão aberto, `refreshYahooLatest()` recarrega a página mais recente a cada 60 s ([tempo-real](../tempo-real.md#ativo-do-yahoo-finance-atualização-periódica), `yahooRefresh.js`).
 - **Velas antes de 1970:** o Lightweight Charts 5.0.8 aceita `time` negativo (conferido: `timestampConverter` não valida o sinal; testado no Chrome com velas desde 1927, eixo com "1928"). No front, nada testa `time > 0`; só `before` igual a 0 exato seria lido como "sem before" (`getKlines`/`fetchKlines`), o que não acontece com velas reais.
-- **Ainda não desligado (E3):** camadas e painéis de conta e de cripto continuam pedindo dados com o id `Y:` e recebem 400 (ordens abertas, futuros, liquidações), sem erro de JavaScript.
+- **Camadas de conta e de cripto:** desligadas com o motivo e sem pedido com id `Y:` (ver [README](README.md#ativo-do-yahoo-finance)).
 
 ### Regras período × vela (`timeframe.js`, funções puras)
 

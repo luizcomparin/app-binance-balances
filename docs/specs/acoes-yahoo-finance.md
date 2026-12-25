@@ -1,16 +1,16 @@
 ---
 titulo: Ações e outros ativos no gráfico de preço (Yahoo Finance)
-status: em andamento
-etapa-atual: E7
+status: concluída
+etapa-atual: —
 criada: 2026-12-24
 atualizada: 2026-12-25
-docs-relacionados: [docs/referencia/integracoes-externas.md, docs/referencia/api.md, docs/referencia/cache.md, docs/referencia/armazenamento-local.md, docs/funcionalidades/grafico-de-preco/velas-e-timeframe.md, docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/arquitetura/server.md, docs/decisoes.md]
+docs-relacionados: [docs/funcionalidades/grafico-de-preco/ativos-yahoo.md, docs/referencia/integracoes-externas.md, docs/referencia/api.md, docs/referencia/cache.md, docs/referencia/armazenamento-local.md, docs/funcionalidades/grafico-de-preco/velas-e-timeframe.md, docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/arquitetura/server.md, docs/decisoes.md]
 arquivos-previstos: [server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, test/server/yahooChart.test.js, server/services/yahooMarket.js, server/services/priceChart.js, server/routes.js, public/api/binance.js, public/components/price-chart/yahooAsset.js, public/components/price-chart/chartQuote.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, public/components/price-chart/watchlist.js, public/components/price-chart/assetPicker.js, public/components/price-chart/signals/signalsPanel.js, public/components/order-ticket/OrderTicket.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/chartTemplates.js, public/components/price-chart/binanceOnly.js, public/components/price-chart/volatility.js, test/server/yahoo.test.js, test/server/yahooMarket.test.js, test/public/yahooAsset.test.js, test/public/binanceOnly.test.js, test/public/watchlistStore.test.js, public/components/price-chart/chart/chart.css, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/yahooRefresh.js, test/public/yahooRefresh.test.js]
 ---
 
 # Spec: ações e outros ativos no gráfico de preço (Yahoo Finance)
 
-> **Situação (25/12/2026):** **em andamento.** E0 a E5 concluídas. Na E5, a última vela do ativo do Yahoo aberto passou a se atualizar a cada 60 s com o pregão aberto, o "Ao vivo" ligado, a aba do gráfico visível e fora do replay (`refreshYahooLatest` + `yahooRefresh.js`). Das etapas anteriores: a lista de moedas tem as abas **Binance Spot** | **Yahoo**: na aba Yahoo, o "+" busca no Yahoo (`/yahoo/search`), os ativos adicionados ficam salvos (campo `yahoo` de `priceChartWatchlistAssets`, entra nos layouts) com ordem, cor e pesquisa na lista, e as cotações vêm de `/yahoo/quotes` a cada 60 s (nunca do `/live`); o seletor do título mostra os dois grupos. Abrir um ativo do Yahoo dá o gráfico com tudo que é de conta, futuros ou cripto desligado com o motivo (E3). **Próximo passo: E7** (fechamento da primeira entrega: doc da funcionalidade, AGENTS.md, status `concluída`); a E6 (alertas) é opcional e fica para depois, se a pessoa pedir. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `etapa-atual`) e a memória do projeto.
+> **Situação (25/12/2026):** **concluída** (primeira entrega: E0 a E5 e E7). Ações, ETFs, índices, futuros e câmbio do Yahoo Finance abrem no gráfico de preço pela aba **Yahoo** da lista de moedas (ou pelo seletor do título), com histórico longo, moeda nativa, só as 9 velas do Yahoo, tudo que é de conta, futuros ou cripto desligado com o motivo e a última vela atualizada a cada 60 s com o pregão aberto. Como funciona no dia a dia: [ativos-yahoo.md](../funcionalidades/grafico-de-preco/ativos-yahoo.md). **Pendências:** conferir num dia de pregão a MSTR em 1m contra outra fonte e o atraso da B3 (ver "Riscos"; 25/12 foi feriado). **Próximo passo, se a pessoa pedir:** E6 (alertas de preço para ativos do Yahoo), opcional. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
 
 ## Objetivo
 
@@ -320,10 +320,14 @@ Como verificar: com o mercado dos EUA aberto, deixar a MSTR em 1m por 3 minutos 
 
 ### E7. Fechamento
 
-- [ ] Doc da funcionalidade `docs/funcionalidades/grafico-de-preco/ativos-yahoo.md` (modelo do docs/README.md), apontando para esta spec
-- [ ] Linha na tabela do AGENTS.md e no docs/README.md
-- [ ] `node docs/verificar-cobertura.mjs` OK, `npm test` OK
-- [ ] Esta spec: status `concluída`, histórico final
+- [x] Doc da funcionalidade `docs/funcionalidades/grafico-de-preco/ativos-yahoo.md` (modelo do docs/README.md), apontando para esta spec
+- [x] Linha na tabela do AGENTS.md e no docs/README.md
+- [x] `node docs/verificar-cobertura.mjs` OK, `npm test` OK
+- [x] Esta spec: status `concluída`, histórico final
+- [x] Extra: marcas "em construção"/"em andamento" tiradas dos docs (`velas-e-timeframe.md`, `integracoes-externas.md`, README do gráfico, AGENTS.md, `docs/README.md`, `specs/README.md`) e a nota velha "Ainda não desligado (E3)" de `velas-e-timeframe.md` trocada pelo estado atual
+- [ ] Num dia de pregão: MSTR em 1m contra outra fonte e atraso da B3 (não deu: 25/12/2026 foi feriado; fica como pendência, sem código)
+
+**Concluída em 25/12/2026.** Para a E6 (se a pessoa pedir): ver o "para a E6" no fim da E5; o motor de alertas está em `server/alerts/*` ([alertas.md](../funcionalidades/grafico-de-preco/alertas.md)) e hoje o front desliga "Criar alerta" para id `Y:` (`yahooBlocked` em `alertsMenu.js`).
 
 ## Critérios de aceite
 
@@ -359,7 +363,7 @@ Como verificar: com o mercado dos EUA aberto, deixar a MSTR em 1m por 3 minutos 
 
 - **API não oficial:** o Yahoo pode mudar o formato, exigir cookie/crumb (como já faz no `/v7/finance/quote`) ou bloquear. Mitigação: tudo isolado em `server/yahoo/` e `server/lib/yahoo.js`, testes com respostas gravadas, erro claro na tela. Plano B: Twelve Data (oficial, chave grátis, ~800 chamadas/dia, histórico menor no plano grátis) ou, só para cripto-ações, os perpétuos TradFi da Binance.
 - **Termos de uso:** o Yahoo não autoriza formalmente o uso automatizado. Aceitável para um dashboard local e pessoal, com cache e limitador; nunca redistribuir os dados.
-- **Atraso:** ações dos EUA costumam vir em tempo real no Yahoo; B3 e outras bolsas podem ter ~15 min de atraso. Mostrar "dados do Yahoo Finance" no painel de informações. *(Não conferido na E5: o mercado estava fechado no feriado de 25/12; fica para a verificação da E7 num dia de pregão.)*
+- **Atraso:** ações dos EUA costumam vir em tempo real no Yahoo; B3 e outras bolsas podem ter ~15 min de atraso. Mostrar "dados do Yahoo Finance" no painel de informações. *(Não conferido na E5 nem na E7: as duas foram feitas no feriado de 25/12/2026, com os mercados fechados. Fica como pendência para um dia de pregão: na E7, a última vela 1m da PETR4.SA era a das 19:59 UTC de 23/12, o fim do pregão, o que não diz nada sobre o atraso durante o pregão.)*
 
 ## Histórico de progresso
 
@@ -465,3 +469,16 @@ Como verificar: com o mercado dos EUA aberto, deixar a MSTR em 1m por 3 minutos 
   - app numa instância própria (porta 3920) no Chrome headless por DevTools Protocol, às 04:00 UTC de 25/12 (EUA fechados, câmbio "aberto"): `Y:USDBRL=X` em 1m → `/price-chart/…?interval=1m` de novo aos 114 s e aos 174 s (um por minuto; o primeiro tique caiu antes dos 55 s da carga); `Y:MSTR` em 1m por 150 s → nenhuma recarga; `Y:USDBRL=X` com o "Ao vivo" desligado por 150 s → nenhuma recarga; com a resposta da recarga interceptada (uma vela nova com fechamento 9,99), o topo foi de "Preço atual 5,64 BRL" para "9,99 BRL" sem recarregar o gráfico; nenhum pedido com `Y:` fora de `/price-chart` e `/yahoo/`, nenhum erro de JavaScript.
 - **Não verificado:** a MSTR com o mercado dos EUA aberto comparada com outra fonte (feriado; vale fazer na E7 num dia de pregão); a recarga no replay e com a aba do gráfico escondida (as guardas são as do código: `view.replay`, `isOpen()`, `visibilityState`); a conferência do pregão novo no dia seguinte (coberta por teste); a interface do jeito da pessoa (perfil e servidor dela).
 - **Próximo passo: E7** (fechamento). E6 (alertas) só se a pessoa pedir.
+
+### 25/12/2026: E7 concluída (fechamento da primeira entrega)
+
+- Feito:
+  - `docs/funcionalidades/grafico-de-preco/ativos-yahoo.md` (novo, modelo do docs/README.md): o que faz, página, server, fluxo, regras, cache e estado, casos de borda, checklist, como verificar; aponta para os docs de cada parte e para esta spec;
+  - linha no AGENTS.md (tabela "quero mexer em…" e mapa do repositório) e no `docs/README.md` (lista de docs, spec concluída, arquivo → doc); `docs/specs/README.md` com a spec concluída;
+  - marcas "em construção" tiradas de `velas-e-timeframe.md`, `integracoes-externas.md` e do README do gráfico, que agora apontam para o doc novo;
+  - esta spec: status `concluída`, `etapa-atual: —`.
+- **Verificado:**
+  - `npm test`: 845 testes ok; `node docs/verificar-cobertura.mjs`: ok (222 arquivos);
+  - rotas numa instância própria (porta 3921) contra o Yahoo de verdade, às 04:15 UTC de 25/12: `/price-chart/Y%3AMSTR` 1d (USD, 1000 velas, última de 24/12 a 65,90, com `session`), `/price-chart/Y%3APETR4.SA` 1m (BRL), `/yahoo/search?q=MSTR` (Strategy Inc em primeiro), `/yahoo/quotes` com MSTR, PETR4.SA e USDBRL=X.
+- **Não verificado:** a MSTR em 1m com o pregão aberto contra outra fonte e o atraso da B3 (feriado de Natal: mercados fechados); a interface (a E7 só mexeu em docs; a interface foi verificada nas E2 a E5).
+- **Próximo passo:** nenhum obrigatório. A E6 (alertas para ativos do Yahoo) só se a pessoa pedir; a conferência num dia de pregão pode ser feita a qualquer momento, sem código.
