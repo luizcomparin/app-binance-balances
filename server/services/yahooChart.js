@@ -59,6 +59,18 @@ function loadTail(get, symbol, interval, nowMs) {
 }
 
 /**
+ * Velas recentes de um ativo do Yahoo, sem o histórico: a mesma cauda do gráfico (no intraday, os últimos 5 dias;
+ * em cache por 60 s, dividido com o gráfico) → { points, meta }. Usada pelos alertas de preço (server/alerts/yahooFeed.js).
+ * deps (testes): { get = yahooGet, now = Date.now }.
+ */
+export async function yahooRecentCandles(id, interval, { get = yahooGet, now = Date.now } = {}) {
+	const symbol = parseYahooId(id);
+	if (!symbol) throw new Error("Ativo do Yahoo inválido");
+	if (!isYahooInterval(interval) || DAILY_OR_MORE.has(interval)) throw new Error("Tamanho de vela indisponível para este ativo");
+	return loadTail(get, symbol, interval, now());
+}
+
+/**
  * Série inteira (histórico + cauda) e meta do ativo. Em 1w/1M, as velas montadas das diárias só substituem as
  * do histórico a partir do período da última vela dele (o corrente), e nunca a primeira montada (pode estar
  * incompleta).

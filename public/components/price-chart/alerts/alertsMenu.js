@@ -8,9 +8,8 @@ import { formatDateTime, formatPrice } from "../../../core/format.js";
 import { VIEW_ACCOUNT_LABELS, viewAccount } from "../../../core/viewAccount.js";
 import { pairLabel } from "../chartQuote.js";
 import { assetLabel, isYahooAsset } from "../yahooAsset.js";
-import { binanceOnlyReason } from "../binanceOnly.js";
 import { ALERT_LINE_STYLES, ALERT_LINE_WIDTHS, normalizeAlertLineStyle } from "../chart/alertLines.js";
-import { alertBody, alertInput, alertStatus, INDICATOR_FIELDS, sideWarning, suggestedInterval, suggestedTarget } from "./alertForm.js";
+import { alertBody, alertInput, alertStatus, INDICATOR_FIELDS, sideWarning, suggestedInterval, suggestedTarget, YAHOO_ALERT_KINDS, yahooAlertNote } from "./alertForm.js";
 
 const $ = (id) => document.getElementById(`price-chart-alerts-${id}`);
 
@@ -46,7 +45,7 @@ export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, p
     pop.hidden = false;
     if (!pop.open) pop.showModal();
     refresh();
-    if (yahooBlocked()) message(binanceOnlyReason(getAsset()));
+    if (yahooPriceOnly()) message(yahooAlertNote(getAsset()));
   }
   btn.addEventListener("click", () => {
     resetForm();
@@ -98,11 +97,14 @@ export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, p
 
   // ---- formulário ----
   const formAsset = () => editing?.asset ?? getAsset();
-  // ativo do Yahoo aberto no gráfico: o server só vigia moedas da Binance, então não dá para criar alerta (editar os
-  // que já existem, sim: eles têm a moeda deles)
-  const yahooBlocked = () => !editing && isYahooAsset(getAsset());
+  // ativo do Yahoo aberto no gráfico: só alerta de preço (o server lê as velas de 1 min do Yahoo a cada minuto, com o
+  // pregão aberto); indicador e ordem executada são só das moedas da Binance. Editar os que já existem segue normal.
+  const yahooPriceOnly = () => !editing && isYahooAsset(getAsset());
 
   function syncForm() {
+    const priceOnly = yahooPriceOnly();
+    for (const opt of f.kind.options) opt.disabled = priceOnly && !YAHOO_ALERT_KINDS.includes(opt.value);
+    if (priceOnly && !YAHOO_ALERT_KINDS.includes(f.kind.value)) f.kind.value = "price";
     const kind = f.kind.value;
     for (const el of form.querySelectorAll("[data-kind]")) el.hidden = el.dataset.kind !== kind;
     syncIndicator();
@@ -114,14 +116,8 @@ export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, p
     f.allAssets.disabled = !asset;
     f.allAssets.parentElement.lastChild.textContent = ` Todas as moedas${asset ? ` (desmarque para só ${assetLabel(asset)})` : ""}`;
     const account = VIEW_ACCOUNT_LABELS[editing?.account ?? viewAccount()];
-    const blocked = yahooBlocked();
-    $("form-title").textContent = blocked
-      ? `Novo alerta: só para moedas da Binance (${assetLabel(asset)} é do Yahoo Finance)`
-      : `${editing ? "Editar alerta" : "Novo alerta"} · conta ${account}`;
+    $("form-title").textContent = `${editing ? "Editar alerta" : priceOnly ? "Novo alerta de preço" : "Novo alerta"} · conta ${account}`;
     $("save").textContent = editing ? "Salvar e ligar" : "Criar alerta";
-    $("save").disabled = blocked;
-    $("save").title = blocked ? binanceOnlyReason(asset) : "";
-    $("pick").disabled = blocked;
     $("cancel").hidden = !editing;
     syncSounds();
   }
@@ -218,7 +214,7 @@ export function initAlertsMenu({ getAsset, getPrice, getInterval = () => null, p
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const asset = formAsset();
-    if (yahooBlocked()) return message(binanceOnlyReason(asset), true);
+    if (yahooPriceOnly() && !YAHOO_ALERT_KINDS.includes(f.kind.value)) return message(yahooAlertNote(asset), true);
     if (!asset && f.kind.value !== "order") return message("Abra uma moeda no gráfico antes de criar o alerta.", true);
     const fields = Object.fromEntries(
       ["kind", "direction", "side", "target", "note", "cooldownMin", "sound", "interval", "indicator", "indDirection", "maType", "period", "level", "fast", "slow", "mult", "factor"].map((k) => [k, f[k].value]).concat(["allAssets", "repeat", "insistent"].map((k) => [k, f[k].checked]))

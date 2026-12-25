@@ -1,5 +1,6 @@
 // Alertas: validação do que a página manda, sons disponíveis e textos (funções puras).
 import { ACCOUNT_LABELS } from "../lib/accountScope.js";
+import { isYahooId, parseYahooId } from "../lib/yahoo.js";
 import { formatPrice, formatQty } from "../../public/core/format.js";
 import { describeIndicator, parseIndicatorCondition, showIndicatorValue } from "./indicatorRule.js";
 
@@ -45,7 +46,10 @@ export function parseAlertInput(body) {
 	if (!body || typeof body !== "object") throw alertError("Alerta inválido.");
 	const kind = oneOf(body.kind, ["price", "order", "indicator"], "Tipo de alerta inválido.");
 	const allAssets = kind === "order" && body.asset === null; // ordem: null = qualquer moeda
-	if (!allAssets && !(typeof body.asset === "string" && /^[A-Z0-9]{1,20}$/.test(body.asset))) throw alertError("Moeda inválida.");
+	// ativo do Yahoo Finance ("Y:MSTR"): só alerta de preço (sem conta na Binance e sem as velas dos indicadores)
+	if (kind !== "price" && isYahooId(body.asset)) throw alertError(`Alerta de ${kind === "order" ? "ordem executada" : "indicador"} só para moedas da Binance: ${parseYahooId(body.asset)} é do Yahoo Finance.`);
+	const validAsset = typeof body.asset === "string" && (/^[A-Z0-9]{1,20}$/.test(body.asset) || isYahooId(body.asset));
+	if (!allAssets && !validAsset) throw alertError("Moeda inválida.");
 	const note = body.note ?? "";
 	if (typeof note !== "string") throw alertError("Observação inválida.");
 	const common = {
@@ -68,21 +72,25 @@ export function parseAlertInput(body) {
 	};
 }
 
-const pairLabel = (asset) => (asset === "USDT" ? "USDT/BRL" : `${asset}/USDT`);
+// par como no gráfico; ativo do Yahoo na moeda dele (market.quote, de quando o alerta foi ligado): "MSTR/USD"
+function pairLabel(asset, market) {
+	if (isYahooId(asset)) return market?.quote ? `${parseYahooId(asset)}/${market.quote}` : parseYahooId(asset);
+	return asset === "USDT" ? "USDT/BRL" : `${asset}/USDT`;
+}
 
 export const accountLabel = (account) => `Conta ${ACCOUNT_LABELS[account]}`;
 
 /** O que o alerta vigia: "BTC/USDT cair até 60.000,00" / "Ordem executada: BTC, venda" / "BTC/USDT: RSI 14 cruzar acima de 70 · 1h" */
 export function describeAlert(a) {
 	if (a.kind === "indicator") return `${pairLabel(a.asset)}: ${describeIndicator(a)}`;
-	if (a.kind === "price") return `${pairLabel(a.asset)} ${DIRECTIONS[a.direction]} ${formatPrice(a.target)}`;
+	if (a.kind === "price") return `${pairLabel(a.asset, a.market)} ${DIRECTIONS[a.direction]} ${formatPrice(a.target)}`;
 	return `Ordem executada: ${a.asset ?? "todas as moedas"}, ${SIDES[a.side]}`;
 }
 
 /** Texto do disparo de preço: { title, text } */
 export function priceEventText(alert, { fired, price }) {
 	const verb = fired === "up" ? "subiu até" : "caiu até";
-	return { title: `${pairLabel(alert.asset)} ${verb} ${formatPrice(alert.target)}`, text: `Preço: ${formatPrice(price)}` };
+	return { title: `${pairLabel(alert.asset, alert.market)} ${verb} ${formatPrice(alert.target)}`, text: `Preço: ${formatPrice(price)}` };
 }
 
 /** Texto do disparo de indicador: { title, text }; value = valor do indicador, price = preço naquele momento */

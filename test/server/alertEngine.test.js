@@ -1,7 +1,7 @@
 // Motor dos alertas (server/alerts/engine.js) com Binance, arquivo, relógio e notificação falsos.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createAlertEngine, ORDERS_POLL_MS } from "../../server/alerts/engine.js";
+import { createAlertEngine, ORDERS_POLL_MS, POLL_MS } from "../../server/alerts/engine.js";
 import { emptyData } from "../../server/alerts/store.js";
 
 const MIN = 60_000;
@@ -9,7 +9,7 @@ const T0 = 1_000 * MIN;
 const flush = () => new Promise((r) => setImmediate(r));
 const candle = (time, close, high = close, low = close) => ({ time, high, low, close });
 
-function setup(t, { data = emptyData() } = {}) {
+function setup(t, { data = emptyData(), deps = {} } = {}) {
 	t.mock.method(console, "log", () => {});
 	t.mock.method(console, "warn", () => {});
 	const s = {
@@ -65,6 +65,7 @@ function setup(t, { data = emptyData() } = {}) {
 		},
 		getSymbolInfo: async () => ({ BTCUSDT: { baseAsset: "BTC", quoteAsset: "USDT" }, ETHUSDT: { baseAsset: "ETH", quoteAsset: "USDT" } }),
 		now: () => s.clock,
+		...deps,
 	});
 	s.tick = (point, closed = false, symbol = "BTCUSDT", interval = "1m") => s.stream.onCandle(symbol, interval, () => point, closed);
 	return s;
@@ -385,6 +386,65 @@ test("indicador: falha ao buscar as velas aparece como problema e é tentada de 
 	s.seriesError = null;
 	s.clock += 10_000;
 	s.tick({ time: T0, open: 5, high: 5, low: 5, close: 5, volume: 1 }, false, "BTCUSDT", "1h");
+	await flush();
+	assert.deepEqual(s.engine.state().problems, []);
+});
+
+// ativo do Yahoo Finance: mercado sem stream, lido a cada POLL_MS quando pollDue deixa (pregão aberto)
+test("preço (Yahoo): sem stream, lê as velas a cada minuto só quando é hora, dispara e para", async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	let due = true;
+	const s = setup(t, {
+		deps: {
+			resolveMarket: async (asset) => ({ symbol: asset, polled: true, quote: "USD" }),
+			pollDue: () => due,
+		},
+	});
+	s.engine.start();
+	t.after(() => s.engine.stop());
+	const st = await s.engine.create("main", { ...PRICE, asset: "Y:MSTR" });
+	assert.equal(st.alerts[0].label, "MSTR/USD subir até 110,00");
+	assert.deepEqual(s.symbols, []); // nenhuma conexão com a Binance
+	assert.equal(s.candleCalls.length, 1);
+
+	due = false; // pregão fechado: nada sai
+	t.mock.timers.tick(POLL_MS);
+	await flush();
+	assert.equal(s.candleCalls.length, 1);
+
+	due = true;
+	s.candles = [candle(T0, 100), candle(T0 + MIN, 108, 111, 100)];
+	s.clock = T0 + MIN + 1000;
+	t.mock.timers.tick(POLL_MS);
+	await flush();
+	assert.equal(s.candleCalls.at(-1), T0); // desde a última vela lida
+	assert.deepEqual(titles(s), ["MSTR/USD subiu até 110,00"]);
+	assert.equal(s.toasts[0].asset, "Y:MSTR");
+	assert.equal(s.engine.state().activeCount, 0);
+
+	t.mock.timers.tick(POLL_MS); // disparou e desligou: não lê mais
+	await flush();
+	assert.equal(s.candleCalls.length, 2);
+});
+
+test("preço (Yahoo): falha na leitura vira problema e só é tentada de novo depois de um minuto", async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const s = setup(t, { deps: { resolveMarket: async (asset) => ({ symbol: asset, polled: true, quote: "USD" }) } });
+	s.engine.start();
+	t.after(() => s.engine.stop());
+	await s.engine.create("main", { ...PRICE, asset: "Y:MSTR" });
+	s.candleError = "Yahoo Finance indisponível";
+	t.mock.timers.tick(POLL_MS);
+	await flush();
+	assert.match(s.engine.state().problems[0], /Y:MSTR.*Yahoo Finance indisponível/);
+	const calls = s.candleCalls.length;
+	s.clock += 10_000;
+	t.mock.timers.tick(10_000); // o timer das novas tentativas roda, mas ainda não é hora
+	await flush();
+	assert.equal(s.candleCalls.length, calls);
+	s.candleError = null;
+	s.clock += POLL_MS;
+	t.mock.timers.tick(POLL_MS);
 	await flush();
 	assert.deepEqual(s.engine.state().problems, []);
 });

@@ -102,7 +102,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [grafico-de-preco/replay.md](funcionalidades/grafico-de-preco/replay.md): replay do gráfico (voltar a uma data e avançar vela a vela).
 - [grafico-de-preco/alertas.md](funcionalidades/grafico-de-preco/alertas.md): alertas de preço e de ordem executada, com som e notificação do Windows.
 - [grafico-de-preco/templates.md](funcionalidades/grafico-de-preco/templates.md): layouts do gráfico (perfis salvos de configurações, exportar/importar).
-- [grafico-de-preco/ativos-yahoo.md](funcionalidades/grafico-de-preco/ativos-yahoo.md): ações, ETFs, índices, futuros e câmbio do Yahoo Finance no gráfico (id `Y:<símbolo>`, aba Yahoo, `/yahoo/*`, atualização a cada 60 s).
+- [grafico-de-preco/ativos-yahoo.md](funcionalidades/grafico-de-preco/ativos-yahoo.md): ações, ETFs, índices, futuros e câmbio do Yahoo Finance no gráfico (id `Y:<símbolo>`, aba Yahoo, `/yahoo/*`, atualização a cada 60 s, alertas de preço).
 - [grafico-de-preco/watchlist-e-seletor.md](funcionalidades/grafico-de-preco/watchlist-e-seletor.md): lista lateral e seletor do título.
 - [grafico-de-preco/abas-de-ordens.md](funcionalidades/grafico-de-preco/abas-de-ordens.md): ordens abertas, histórico de ordens e de trades.
 
@@ -114,7 +114,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 
 **Specs (tarefas grandes)**
 - [specs/README.md](specs/README.md): o padrão (quando criar, cabeçalho, modelo) e a lista de specs.
-- [specs/acoes-yahoo-finance.md](specs/acoes-yahoo-finance.md): ações, ETFs, índices, commodities e câmbio no gráfico de preço via Yahoo Finance (concluída; E6, alertas, opcional).
+- [specs/acoes-yahoo-finance.md](specs/acoes-yahoo-finance.md): ações, ETFs, índices, commodities e câmbio no gráfico de preço via Yahoo Finance (concluída, com a E6: alertas de preço).
 
 **Outros**
 - [decisoes.md](decisoes.md) · [debitos-tecnicos.md](debitos-tecnicos.md) · [backlog/ideias-futuras.md](backlog/ideias-futuras.md) · [backlog/tempo-real.md](backlog/tempo-real.md) (plano e progresso do tempo real) · [backlog/negociacao-spot.md](backlog/negociacao-spot.md) (plano de negociação Spot) · [backlog/subcontas.md](backlog/subcontas.md) (plano de subcontas) · [historico/analise-2026-11-18.md](historico/analise-2026-11-18.md) (desatualizado)

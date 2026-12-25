@@ -1,8 +1,10 @@
 // Alertas configuráveis (rotas /alerts): liga o motor (server/alerts/engine.js) à Binance, ao arquivo e às
 // notificações do Windows. Roda no server, então funciona com a página fechada. Só lê a conta e só avisa.
+// Ativo do Yahoo Finance (id "Y:<símbolo>"): só alerta de preço, com as velas de 1 min lidas por polling (yahooFeed.js).
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAlertEngine } from "../alerts/engine.js";
+import { createYahooFeed } from "../alerts/yahooFeed.js";
 import { showToast } from "../alerts/notifier.js";
 import { openStore } from "../alerts/store.js";
 import { buildToastXml } from "../alerts/toast.js";
@@ -13,11 +15,13 @@ import { hasCredentials, PORT } from "../config.js";
 import { tradeUnavailableReason } from "../lib/accountCredentials.js";
 import { withAccount } from "../lib/accountScope.js";
 import { klineRowToPoint } from "../lib/klines.js";
+import { isYahooId } from "../lib/yahoo.js";
 import { parseKline } from "../stream/marketStore.js";
 import { createStreamClient } from "../stream/streamClient.js";
 import { getTradingContext } from "../trading/settings.js";
 import { resolveChartSymbol } from "./priceChart.js";
 import { nonZeroBalances } from "./wallet.js";
+import { buildYahooChart, yahooRecentCandles } from "./yahooChart.js";
 
 // ALERTS_FILE: outro arquivo, para testar sem mexer nos alertas de verdade
 const FILE = process.env.ALERTS_FILE || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../data/alerts.json");
@@ -40,6 +44,12 @@ async function fetchCandles(market, from) {
 	}
 }
 
+// ativo do Yahoo: velas de 1 min pelos caches do gráfico (cauda de 60 s; a série inteira só para um buraco longo)
+const yahoo = createYahooFeed({
+	recent: (id) => yahooRecentCandles(id, "1m"),
+	page: (id, before) => buildYahooChart(id, { interval: "1m", limit: 1000, before }),
+});
+
 // últimas velas do tempo gráfico de um alerta de indicador (a última é a em andamento)
 async function fetchSeries(market, interval) {
 	const rows = await publicGet(`/api/v3/klines?symbol=${market.symbol}&interval=${interval}&limit=${PAGE}`);
@@ -55,8 +65,9 @@ function pageUrl(asset, account) {
 export const alerts = createAlertEngine({
 	store: openStore(FILE),
 	notify: ({ asset, account, ...toast }) => showToast(buildToastXml({ ...toast, url: pageUrl(asset, account) })),
-	resolveMarket: resolveChartSymbol,
-	fetchCandles,
+	resolveMarket: (asset) => (isYahooId(asset) ? yahoo.resolveMarket(asset) : resolveChartSymbol(asset)),
+	fetchCandles: (market, from) => (market.polled ? yahoo.fetchCandles(market, from) : fetchCandles(market, from)),
+	pollDue: (market) => yahoo.pollDue(market),
 	fetchSeries,
 	createStream({ onCandle, onStatus }) {
 		const client = createStreamClient({

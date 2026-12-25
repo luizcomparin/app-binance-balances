@@ -2,6 +2,8 @@
 // Não lê .env nem rede por conta própria: tudo vem de fora (server/services/alerts.js), e por isso é testado em
 // test/server/alertEngine.test.js. Só avisa: nunca cria nem cancela ordens.
 //   - Preço: velas de 1 min pelo WebSocket; qualquer buraco (queda, suspensão, server desligado) é buscado no REST.
+//     Mercado sem stream (`market.polled`, ativo do Yahoo Finance): as velas de 1 min são lidas a cada POLL_MS,
+//     quando deps.pollDue(market) diz que é hora (pregão aberto), pelo mesmo caminho da recuperação (catchUp).
 //   - Indicadores: as últimas SERIES_MAX velas do tempo gráfico do alerta pelo REST, e a vela em formação pelo WebSocket.
 //   - Ordens: a conta é lida a cada ORDERS_POLL_MS.
 import crypto from "node:crypto";
@@ -13,6 +15,7 @@ import { isExecuted, matchesOrder, orderKey, symbolsToCheck } from "./orderRule.
 import { evaluatePrice, isContiguous, mergeCandle, newRange, positionOf } from "./priceRule.js";
 
 export const ORDERS_POLL_MS = 45_000;
+export const POLL_MS = 60_000; // mercado sem stream (Yahoo): leitura das velas de 1 min
 const BAR_MS = 60_000;
 const SAVE_MS = 60_000; // grava até onde conferiu
 const RETRY_MS = 10_000; // nova busca de velas depois de uma falha
@@ -27,8 +30,9 @@ const TOASTS_PER_POLL = 3; // ordens demais de uma vez: o resto vai numa notific
 /**
  * deps: { store,
  *   notify({ lines, asset, account, sound, insistent, muted }): Promise,
- *   resolveMarket(asset): Promise<{ symbol, inverted, usdtQuoted }>,
+ *   resolveMarket(asset): Promise<{ symbol, inverted, usdtQuoted }> (mercado sem stream, Yahoo: { symbol, polled: true, quote }),
  *   fetchCandles(market, fromMs | null): Promise<[{ time, high, low, close }]> (a última é a em andamento; null = só as últimas),
+ *   pollDue(market): boolean (mercado sem stream: hora de ler de novo?),
  *   fetchSeries(market, interval): Promise<velas> (as últimas SERIES_MAX; a última é a em andamento),
  *   createStream({ onCandle(symbol, interval, market => vela, closed), onStatus(status) }): { setStreams([{ symbol, interval }]) },
  *   checkAccount(account): motivo de não poder ler a conta, ou null,
@@ -37,7 +41,7 @@ const TOASTS_PER_POLL = 3; // ordens demais de uma vez: o resto vai numa notific
  *   getSymbolInfo(): Promise<{ [par]: { baseAsset, quoteAsset } }>, onChange(), now() }
  */
 export function createAlertEngine(deps) {
-	const { store, notify, onChange = () => {}, now = Date.now } = deps;
+	const { store, notify, onChange = () => {}, now = Date.now, pollDue = () => true } = deps;
 	const { data } = store;
 	const catching = new Map(); // par -> busca de velas em andamento
 	const retryAt = new Map(); // par -> a partir de quando tentar de novo (a última busca falhou)
@@ -53,13 +57,15 @@ export function createAlertEngine(deps) {
 		onStatus(status) {
 			if (status !== "live") return;
 			// o que passou sem conexão
-			for (const symbol of priceMarkets().keys()) quietly(catchUp(symbol));
+			for (const symbol of streamedMarkets()) quietly(catchUp(symbol));
 			for (const key of indicatorSeries().keys()) quietly(loadSeries(key));
 		},
 	});
 
 	const activeAlerts = (kind) => data.alerts.filter((a) => a.active && a.kind === kind);
 	const priceMarkets = () => new Map(activeAlerts("price").map((a) => [a.market.symbol, a.market]));
+	const streamedMarkets = () => [...priceMarkets().values()].filter((m) => !m.polled).map((m) => m.symbol);
+	const polledMarkets = () => [...priceMarkets().values()].filter((m) => m.polled);
 	const seriesKey = (a) => `${a.market.symbol}|${a.interval}`;
 	// par e tempo gráfico de cada alerta de indicador ativo: chave -> { market, interval }
 	const indicatorSeries = () => new Map(activeAlerts("indicator").map((a) => [seriesKey(a), { market: a.market, interval: a.interval }]));
@@ -109,7 +115,7 @@ export function createAlertEngine(deps) {
 		}
 		if (!started) return;
 		stream.setStreams([
-			...[...markets.keys()].map((symbol) => ({ symbol, interval: "1m" })),
+			...streamedMarkets().map((symbol) => ({ symbol, interval: "1m" })),
 			...[...wantedSeries.values()].map(({ market, interval }) => ({ symbol: market.symbol, interval })),
 		]);
 		if (accounts.length) ordersTimer ??= setInterval(() => orderAccounts().forEach((a) => quietly(pollOrders(a))), ORDERS_POLL_MS);
@@ -177,7 +183,7 @@ export function createAlertEngine(deps) {
 				(err) => {
 					// par ainda sem alerta ligado (criação): quem pediu recebe o erro
 					if (priceMarkets().has(symbol)) {
-						retryAt.set(symbol, now() + RETRY_MS);
+						retryAt.set(symbol, now() + (market.polled ? POLL_MS : RETRY_MS));
 						setProblem("preço", `Alertas de preço sem dados de ${symbol} no momento (tentando de novo): ${err.message}`);
 					}
 					throw err;
@@ -191,7 +197,7 @@ export function createAlertEngine(deps) {
 	async function readCandles(symbol, market) {
 		const last = data.candles[symbol];
 		const points = await deps.fetchCandles(market, last ? Math.max(last.time, now() - MAX_CATCH_UP_MS) : null);
-		if (!points.length) throw new Error("a Binance não devolveu velas");
+		if (!points.length) throw new Error(`${market.polled ? "o Yahoo Finance" : "a Binance"} não devolveu velas`);
 		const fired = new Map();
 		points.forEach((p, i) => {
 			const open = i === points.length - 1; // a última ainda está em andamento
@@ -200,6 +206,14 @@ export function createAlertEngine(deps) {
 		});
 		for (const [a, e] of fired) announcePrice(a, e);
 		if (fired.size) changed();
+	}
+
+	// mercado sem stream: lê as velas quando é hora (pregão aberto); falha = retryAt, tentada no timer de RETRY_MS
+	function pollPrices() {
+		for (const market of polledMarkets()) {
+			if (retryAt.has(market.symbol) || catching.has(market.symbol) || !pollDue(market)) continue;
+			quietly(catchUp(market.symbol, market));
+		}
 	}
 
 	function announcePrice(alert, event) {
@@ -427,7 +441,7 @@ export function createAlertEngine(deps) {
 			sounds: SOUNDS,
 			problems: [...problems.values()],
 			history: data.history,
-			alerts: data.alerts.map(({ market, position, since, on, checkedBar, lastBar, ...a }) => ({ ...a, label: describeAlert(a) })),
+			alerts: data.alerts.map(({ market, position, since, on, checkedBar, lastBar, ...a }) => ({ ...a, label: describeAlert({ ...a, market }) })),
 		};
 	}
 
@@ -447,6 +461,7 @@ export function createAlertEngine(deps) {
 					for (const [symbol, at] of retryAt) if (now() >= at) quietly(catchUp(symbol));
 					for (const [key, at] of seriesRetryAt) if (now() >= at) quietly(loadSeries(key));
 				}, RETRY_MS),
+				setInterval(pollPrices, POLL_MS),
 			];
 		},
 

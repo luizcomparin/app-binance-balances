@@ -217,3 +217,13 @@ test("scanIndicator: dispara na passagem, uma vez por vela, e recupera velas fec
 	// sem catchUp, as fechadas não contam
 	assert.deepEqual(scanIndicator({ on: false, checkedBar: 0, lastBar: null }, points, S(false, true, false, false)).events, []);
 });
+
+test("ativo do Yahoo: só alerta de preço, com a moeda dele no texto", () => {
+	const p = parseAlertInput({ ...PRICE, asset: "Y:PETR4.SA" });
+	assert.equal(p.asset, "Y:PETR4.SA");
+	assert.equal(describeAlert({ ...p, market: { symbol: "Y:PETR4.SA", polled: true, quote: "BRL" } }), "PETR4.SA/BRL cair até 60.000,00");
+	assert.equal(describeAlert(p), "PETR4.SA cair até 60.000,00"); // sem a moeda (não deveria acontecer)
+	assert.throws(() => parseAlertInput({ kind: "order", asset: "Y:MSTR" }), /ordem executada só para moedas da Binance: MSTR/);
+	assert.throws(() => parseAlertInput({ kind: "indicator", asset: "Y:MSTR", interval: "1h", indicator: "rsi", direction: "up", period: 14, level: 70 }), /indicador só para moedas da Binance/);
+	for (const asset of ["Y:", "Y:mstr", "Y:../x", "Y:A B"]) assert.throws(() => parseAlertInput({ ...PRICE, asset }), /Moeda inválida/);
+});

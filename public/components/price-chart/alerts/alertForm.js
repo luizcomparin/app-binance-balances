@@ -24,6 +24,13 @@ export function alertBody(f, asset) {
   return { ...common, asset, direction: f.direction, target: Number(f.target), cooldownMin: Number(f.cooldownMin) };
 }
 
+// Ativo do Yahoo Finance: só alerta de preço (o server não tem a conta nem as velas dos indicadores dele)
+export const YAHOO_ALERT_KINDS = ["price"];
+
+/** Aviso do formulário com um ativo do Yahoo aberto (id "Y:MSTR") */
+export const yahooAlertNote = (id) =>
+  `${id.slice(2)} é do Yahoo Finance: só alerta de preço, conferido a cada minuto com o pregão aberto (indicador e ordem executada são só para moedas da Binance).`;
+
 /** Preço sugerido no campo: o atual, sem as casas sem sentido de um par invertido (1/preço) */
 export const suggestedTarget = (price) => (price > 0 ? String(Number(price.toPrecision(8))) : "");
 

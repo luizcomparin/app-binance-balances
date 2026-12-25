@@ -1,7 +1,7 @@
 ---
 titulo: Ativos do Yahoo Finance no gráfico de preço
-resumo: Ações, ETFs, índices, futuros de commodities e câmbio fora da Binance (ex.: MSTR, PETR4.SA, ^GSPC, GC=F, USDBRL=X) abertos no gráfico de preço com velas do Yahoo Finance, histórico longo, moeda nativa, aba Yahoo na lista de moedas e última vela atualizada a cada 60 s com o pregão aberto; o que é de conta, futuros ou cripto fica desligado com o motivo.
-arquivos: [server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, server/services/yahooMarket.js, server/services/priceChart.js, public/components/price-chart/yahooAsset.js, public/components/price-chart/yahooRefresh.js, public/components/price-chart/binanceOnly.js, public/components/price-chart/chartQuote.js, public/components/price-chart/watchlist.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, public/components/price-chart/assetPicker.js, public/components/price-chart/PriceChartPanel.js]
+resumo: Ações, ETFs, índices, futuros de commodities e câmbio fora da Binance (ex.: MSTR, PETR4.SA, ^GSPC, GC=F, USDBRL=X) abertos no gráfico de preço com velas do Yahoo Finance, histórico longo, moeda nativa, aba Yahoo na lista de moedas e última vela atualizada a cada 60 s com o pregão aberto e alertas de preço vigiados pelo server; o que é de conta, futuros ou cripto fica desligado com o motivo.
+arquivos: [server/alerts/yahooFeed.js, server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, server/services/yahooMarket.js, server/services/priceChart.js, public/components/price-chart/yahooAsset.js, public/components/price-chart/yahooRefresh.js, public/components/price-chart/binanceOnly.js, public/components/price-chart/chartQuote.js, public/components/price-chart/watchlist.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, public/components/price-chart/assetPicker.js, public/components/price-chart/PriceChartPanel.js]
 rotas: [GET /price-chart/:asset, GET /yahoo/search, GET /yahoo/quotes]
 eventos: [TAB_CHANGED]
 storage: [priceChartWatchlistAssets, priceChartWatchlistTab, priceChartYahooMeta, priceChartAsset]
@@ -9,7 +9,7 @@ storage: [priceChartWatchlistAssets, priceChartWatchlistTab, priceChartYahooMeta
 
 # Ativos do Yahoo Finance no gráfico de preço
 
-Este doc é a porta de entrada da funcionalidade. Os detalhes ficam nos docs de cada parte, linkados em cada seção. Plano, decisões, achados contra o Yahoo de verdade e histórico: [spec acoes-yahoo-finance](../../specs/acoes-yahoo-finance.md) (primeira entrega concluída; a E6, alertas, é opcional e não foi feita).
+Este doc é a porta de entrada da funcionalidade. Os detalhes ficam nos docs de cada parte, linkados em cada seção. Plano, decisões, achados contra o Yahoo de verdade e histórico: [spec acoes-yahoo-finance](../../specs/acoes-yahoo-finance.md) (concluída: primeira entrega e a E6, alertas de preço).
 
 ## O que faz
 
@@ -18,7 +18,8 @@ Este doc é a porta de entrada da funcionalidade. Os detalhes ficam nos docs de 
 - **Histórico longo:** a MSTR no diário vai até 11/06/1998, o ^GSPC até 1927. Splits já vêm ajustados.
 - **Velas:** só as que o Yahoo dá prontas: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w e 1M. As outras somem do menu, e uma vela salva que não existe vira a mais próxima.
 - Funcionam como nas criptos: médias móveis, Bollinger, média do volume, RSI, MACD, volume (em dinheiro, na moeda do ativo), desenhos, régua, replay, layouts, faixa estatística (em pregões) e projetor de médias.
-- **Desligado com o motivo** ("só para moedas da Binance"): preço médio, ordens, DCA, simulador, médios projetados, mapa de liquidação, OI, long/short, funding, CVD, liquidações reais, Fear & Greed, abas de ordens, boleta e criar alertas. O custo de mineração continua "só no BTC".
+- **Desligado com o motivo** ("só para moedas da Binance"): preço médio, ordens, DCA, simulador, médios projetados, mapa de liquidação, OI, long/short, funding, CVD, liquidações reais, Fear & Greed, abas de ordens e boleta. O custo de mineração continua "só no BTC".
+- **Alertas de preço** (sobe até, cai até, cruza), com linha no gráfico, som e notificação do Windows, como nas criptos: o server lê as velas de 1 min do Yahoo a cada minuto, só com o pregão aberto. Alertas de indicador e de ordem executada ficam só para moedas da Binance ([alertas](alertas.md#ativo-do-yahoo-finance)).
 - Com o pregão aberto e o "Ao vivo" ligado, a **última vela se atualiza a cada 60 s**. Não é stream: anda de minuto em minuto.
 - O topo mostra o preço atual, a variação (no dia, na semana ou no mês, conforme a vela) e a fonte "Yahoo Finance". Não há saldo nem P&L: o app só tem a conta da Binance.
 
@@ -40,6 +41,7 @@ Ids do DOM: os mesmos do gráfico e da lista; as abas da lista e os grupos do se
 - `GET /price-chart/:asset` com `:asset` = `Y:<símbolo>` (`validChartAsset`) → `buildPriceChart` → `buildYahooChart` (`services/yahooChart.js`) → `yahooGet` (`server/yahoo/client.js`) → `/v8/finance/chart`. Conversão em `server/lib/yahoo.js` (`chartToPoints`, `chartMeta`, `aggregateDaily`, `pageOf`).
 - `GET /yahoo/search?q=` → `searchYahoo` (`services/yahooMarket.js`) → `/v1/finance/search` (+ `/v7/finance/spark` para conferir um ticker que a busca não trouxe).
 - `GET /yahoo/quotes?ids=` → `yahooQuotes` → `/v7/finance/spark`, em grupos de 20.
+- Alertas de preço (`POST /alerts` com `asset: "Y:…"`, só `kind: "price"`) → `alerts/yahooFeed.js` → `yahooRecentCandles` (a cauda de 1 min do gráfico, 60 s) a cada minuto com o pregão aberto (`pollDue` → `yahooRefreshDue`). Ver [alertas](alertas.md#ativo-do-yahoo-finance).
 - As demais rotas com `:asset` (conta, futuros, liquidações, negociação) **recusam** id `Y:` com 400, de propósito: rede de segurança caso o front peça.
 
 Parâmetros e respostas: [api.md](../../referencia/api.md). Endpoints, limites conhecidos, User-Agent e riscos do Yahoo: [integracoes-externas](../../referencia/integracoes-externas.md#yahoo-finance-httpsquery1financeyahoocom).
@@ -78,7 +80,7 @@ Parâmetros e respostas: [api.md](../../referencia/api.md). Endpoints, limites c
 - **Datas futuras no eixo e projetor de médias** andam em passos corridos, com fins de semana. Aceito na primeira entrega.
 - **Busca por nome antigo** ("micro strategy") não acha nada; a dica sugere o ticker. `USDBRL=X` não vem na busca, mas é conferido no spark.
 - **Nunca passar o símbolo sem o prefixo para os serviços de futuros:** `getPerpetualFor("MSTR")` acharia o perpétuo TradFi `MSTRUSDT` da Binance.
-- **Alertas:** não existem para ativos do Yahoo (criar fica desligado com o motivo). É a E6 da spec, opcional.
+- **Alertas:** só de preço, lidos a cada minuto com o pregão aberto (atraso de até ~1 min, mais o do Yahoo). Indicador e ordem executada: `400` no server e desligados no formulário.
 
 ## Checklist ao alterar
 
@@ -97,3 +99,4 @@ Parâmetros e respostas: [api.md](../../referencia/api.md). Endpoints, limites c
 5. Adicionar PETR4.SA (BRL), ^GSPC, GC=F e USDBRL=X ("este ativo não tem volume"); cor, arrastar, pesquisar, recarregar a página (tudo fica).
 6. Num dia de pregão, MSTR em 1m por alguns minutos: a última vela anda a cada 60 s e bate com outra fonte. Com o mercado fechado, nenhuma recarga.
 7. Voltar a uma cripto: aba Binance Spot, menu de velas inteiro, camadas e saldo de volta.
+8. Com a MSTR aberta, Alertas → o tipo só tem Preço; criar um alerta: "MSTR/USD …" na lista e a linha no gráfico ([alertas](alertas.md#como-verificar), item 9).

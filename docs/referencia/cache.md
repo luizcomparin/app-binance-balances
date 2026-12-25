@@ -33,7 +33,7 @@ O app tem **duas camadas de cache**: memória do server, que se perde ao reinici
 | Posição depois de cada trade (replay) | `positionHistory:<ASSET>` | 30 s | `services/positionHistory.js` |
 | Velas | `chart:<SYMBOL>:<interval>:<limit>:<before>` | 60 s | `services/priceChart.js` |
 | Velas do Yahoo: série inteira | `yahoo:history:<símbolo>:<interval>` | 1 h (1d/1w/1M); 15 min (intraday) | `services/yahooChart.js` |
-| Velas do Yahoo: velas recentes (fundidas por cima da série) | `yahoo:tail:<símbolo>:<1d ou interval>` (1d/1w/1M dividem a mesma, de velas diárias) | 60 s | `services/yahooChart.js` |
+| Velas do Yahoo: velas recentes (fundidas por cima da série) | `yahoo:tail:<símbolo>:<1d ou interval>` (1d/1w/1M dividem a mesma, de velas diárias) | 60 s | `services/yahooChart.js` (também a de 1 min dos alertas de preço, `yahooRecentCandles`) |
 | Busca do Yahoo (`/yahoo/search`) | `yahoo:search:<termo em minúsculas>` | 10 min | `services/yahooMarket.js` |
 | Cotações do Yahoo (`/yahoo/quotes`) | `yahoo:spark:<até 20 símbolos, em ordem>` | 60 s | `services/yahooMarket.js` |
 | Dados de futuros | `futures:<ASSET>:<period>` | 2 min | `services/futuresData.js` |

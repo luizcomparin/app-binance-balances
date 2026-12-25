@@ -1,7 +1,7 @@
 // Alertas na página: corpo do formulário, estado na lista e link da notificação.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alertBody, alertInput, alertStatus, chartAlertLines, INDICATOR_FIELDS, sideWarning, suggestedInterval, suggestedTarget } from "../../public/components/price-chart/alerts/alertForm.js";
+import { alertBody, alertInput, alertStatus, chartAlertLines, INDICATOR_FIELDS, sideWarning, suggestedInterval, suggestedTarget, YAHOO_ALERT_KINDS, yahooAlertNote } from "../../public/components/price-chart/alerts/alertForm.js";
 import { lineAt, normalizeAlertLineStyle } from "../../public/components/price-chart/chart/alertLines.js";
 import { parseAlertLink } from "../../public/core/alertLink.js";
 import { parseAlertInput } from "../../server/alerts/model.js";
@@ -32,6 +32,8 @@ test("alertStatus", () => {
 test("parseAlertLink: só moeda e conta válidas", () => {
   assert.deepEqual(parseAlertLink("?moeda=BTC&conta=trade"), { asset: "BTC", account: "trade" });
   assert.deepEqual(parseAlertLink("?moeda=<b>&conta=x"), { asset: null, account: null });
+  assert.deepEqual(parseAlertLink("?moeda=Y%3APETR4.SA&conta=main"), { asset: "Y:PETR4.SA", account: "main" });
+  assert.deepEqual(parseAlertLink("?moeda=Y%3A%3Cb%3E"), { asset: null, account: null });
   assert.deepEqual(parseAlertLink(""), { asset: null, account: null });
 });
 
@@ -109,4 +111,10 @@ test("normalizeAlertLineStyle: padrão para o que faltar ou for inválido", () =
 test("lineAt: tolerância maior para linha grossa", () => {
   assert.equal(lineAt([{ id: "a", y: 100 }], 107), null);
   assert.equal(lineAt([{ id: "a", y: 100 }], 107, 5 + 4 / 2), "a");
+});
+
+test("ativo do Yahoo: só alerta de preço; o server aceita o corpo; o aviso diz o porquê", () => {
+  assert.deepEqual(YAHOO_ALERT_KINDS, ["price"]);
+  assert.equal(parseAlertInput(alertBody(FIELDS, "Y:MSTR")).asset, "Y:MSTR");
+  assert.match(yahooAlertNote("Y:MSTR"), /^MSTR é do Yahoo Finance: só alerta de preço/);
 });

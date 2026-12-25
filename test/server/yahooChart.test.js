@@ -3,7 +3,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { clearCache } from "../../server/lib/cache.js";
-import { buildYahooChart, isYahooInterval, joinTail } from "../../server/services/yahooChart.js";
+import { buildYahooChart, isYahooInterval, joinTail, yahooRecentCandles } from "../../server/services/yahooChart.js";
 
 const NOW = Date.parse("2026-12-24T19:00:00Z");
 const FIRST_DAY = Date.parse("2020-01-02T14:30:00Z") / 1000; // primeiro pregão do ativo sintético
@@ -161,4 +161,17 @@ test("buildYahooChart: erro do Yahoo chega a quem chamou e não fica em cache", 
 	fail = false;
 	const page = await buildYahooChart("Y:MSTR", { interval: "1h", limit: 10 }, { get, now: () => NOW });
 	assert.equal(page.points.length, 10);
+});
+
+test("yahooRecentCandles (alertas): só a cauda de 1 min, no mesmo cache do gráfico; sem vela diária", async () => {
+	const fake = fakeYahoo();
+	const { points, meta } = await yahooRecentCandles("Y:MSTR", "1m", deps(fake));
+	assert.equal(fake.calls.length, 1);
+	assert.match(fake.calls[0], /interval=1m/);
+	assert.equal(meta.currency, "USD");
+	assert.ok(points.length > 0 && points.at(-1).time <= NOW);
+	await buildYahooChart("Y:MSTR", { interval: "1m", limit: 1000 }, deps(fake));
+	assert.equal(fake.calls.length, 1 + 5); // só as 5 janelas do histórico: a cauda veio do cache
+	await assert.rejects(yahooRecentCandles("Y:MSTR", "1d", deps(fake)), /indisponível/);
+	await assert.rejects(yahooRecentCandles("MSTR", "1m", deps(fake)), /inválido/);
 });

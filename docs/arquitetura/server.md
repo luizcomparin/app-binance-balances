@@ -50,7 +50,7 @@ config.js            .env, chaves em memória, gravação no .env, constantes (B
 | `mempool/client.js` | `mempoolGet(pathAndQuery)`: GET público na mempool.space, via `lib/rateLimit.js` (até 10 requisições por minuto). Resposta fora de 2xx vira erro com `status` | `mempoolGet` |
 | `yahoo/client.js` | `yahooGet(pathAndQuery)`: GET público no Yahoo Finance (API não oficial), com User-Agent, timeout de 15 s e `lib/rateLimit.js` (até 60 requisições por minuto). 422/404/rede viram erro em PT-BR com `status` | `yahooGet` |
 | `lib/yahoo.js` | Puras do Yahoo Finance: id `Y:<símbolo>`, velas aceitas e retenção, janelas de busca, resposta do `/v8/finance/chart` → pontos do gráfico, `meta` do ativo, diárias → semanas/meses, paginação | `parseYahooId`, `isYahooId`, `yahooId`, `YAHOO_INTERVALS`, `chartWindows`, `chartPath`, `chartToPoints`, `chartMeta`, `aggregateDaily`, `mergeSeries`, `pageOf`, `parseSearchTerm`, `searchResults`, `tickerResult`, `parseYahooIds`, `sparkQuotes` |
-| `services/yahooChart.js` | Velas de um ativo do Yahoo para `/price-chart/:asset` (chamado por `buildPriceChart`): série inteira em cache + velas recentes (60 s), cortada em páginas | `buildYahooChart`, `isYahooInterval`, `joinTail` |
+| `services/yahooChart.js` | Velas de um ativo do Yahoo para `/price-chart/:asset` (chamado por `buildPriceChart`): série inteira em cache + velas recentes (60 s), cortada em páginas; as recentes de 1 min também para os alertas de preço | `buildYahooChart`, `isYahooInterval`, `joinTail`, `yahooRecentCandles` |
 | `services/yahooMarket.js` | Busca (`/yahoo/search`, 10 min por termo, com conferência do ticker digitado) e cotações (`/yahoo/quotes`, grupos de 20 no spark, 60 s) para a aba Yahoo da watchlist | `searchYahoo`, `yahooQuotes` |
 
 ### Serviços
