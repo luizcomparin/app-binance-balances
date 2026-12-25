@@ -15,6 +15,7 @@ import { createClientCache } from "../../core/clientCache.js";
 import { mergeLivePoint } from "./liveCandle.js";
 import { addLiveLiquidations, liveOnlyLiquidations, rememberLiquidations, withLiveOi } from "./liveFutures.js";
 import { isTabActive, showTab } from "../tabs/Tabs.js";
+import { mergeLatestPage, YAHOO_REFRESH_MS, yahooRefreshDue } from "./yahooRefresh.js";
 import { addPlacedOrder, replaceOpenOrder, getKlines, KLINES_PAGE, executedOrdersOnChart, loadMyOrders, loadOpenOrders, loadPositionHistory, ordersOnChart, invalidateAssetCache, invalidateLatestKlines } from "./chartData.js";
 import { createPriceChart } from "./chart/createChart.js";
 import { avgAfterBuys, avgAfterSells, initBuySimulator, setSimBlocked, setSimContext, updateSimAvailability } from "./buySimulator.js";
@@ -215,6 +216,10 @@ const view = {
   maProj: null, // { key, version, result, chart }
   // muda só quando as velas são carregadas (moeda, vela, Atualizar, histórico antigo), não a cada vela do tempo real
   pointsVersion: 0,
+  // ativo do Yahoo: pregão regular de hoje ({ startMs, endMs }, da página mais recente) e quando ela foi buscada
+  // (atualização periódica da última vela, yahooRefresh.js)
+  yahooSession: null,
+  yahooFetchedAt: 0,
   // replay (seção "replay"): null ou { cursor, all, reachedEnd, loadingAhead, playing, restore, paused, position }; `points` é o
   // trecho de `all` já revelado
   replay: null,
@@ -1626,6 +1631,9 @@ export function initPriceChartPanel() {
   on(ACCOUNT_CHANGED, onAccountChanged);
   on(FUTURES_UPDATED, onLiveFutures);
   on(LIQUIDATIONS_UPDATED, onLiveLiquidations);
+  // ativo do Yahoo (sem stream): a página mais recente de velas é recarregada a cada 60 s com o pregão aberto
+  setInterval(refreshYahooLatest, YAHOO_REFRESH_MS);
+  document.addEventListener("visibilitychange", refreshYahooLatest);
 
   const container = document.getElementById("priceChartContainer");
   const wrap = document.getElementById("price-chart-canvas-wrap");
@@ -2042,6 +2050,7 @@ export function initPriceChartPanel() {
       render();
       renderInfo();
     }
+    refreshYahooLatest(); // ativo do Yahoo com o pregão aberto: a última vela pode ter andado fora da aba
   });
 
   // templates do gráfico: no fim, depois que os módulos leram e fixaram as próprias chaves
@@ -2675,6 +2684,47 @@ function resyncLatest() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// ativo do Yahoo: atualização periódica da última vela (o Yahoo não tem stream; regras em yahooRefresh.js)
+// ---------------------------------------------------------------------------
+
+let yahooRefreshing = false;
+
+function rememberYahooSession(data) {
+  view.yahooSession = data.session ?? null;
+  view.yahooFetchedAt = Date.now();
+}
+
+// Com o "Ao vivo" ligado, a aba do gráfico na tela, fora do replay e na hora (pregão aberto: a cada 60 s; encerrado:
+// a vela final e, no horário do pregão dos dias seguintes, a conferência do pregão novo), recarrega só a página mais
+// recente de velas e a encaixa nas carregadas, mantendo o trecho na tela.
+function refreshYahooLatest() {
+  if (yahooRefreshing || !onYahoo() || !isLiveEnabled() || !isOpen() || document.visibilityState !== "visible") return;
+  if (view.replay || view.loading || !view.points?.length) return;
+  if (!yahooRefreshDue(view.yahooSession, Date.now(), view.yahooFetchedAt)) return;
+  yahooRefreshing = true;
+  const { requestId, asset, interval } = view;
+  invalidateLatestKlines(asset, interval);
+  getKlines(asset, interval)
+    .then((data) => {
+      if (requestId !== view.requestId || view.replay || view.loading) return; // trocou de moeda/vela ou entrou no replay
+      rememberYahooAsset(asset, data);
+      rememberYahooSession(data);
+      const merged = mergeLatestPage(view.points, data.points);
+      if (merged === null) return resyncLatest(); // a página não emenda nas carregadas (computador suspenso)
+      if (merged === view.points) return;
+      view.points = merged;
+      view.pointsVersion++;
+      watchlist?.refresh(); // preço do ativo na lista = último preço do gráfico
+      fullLiveRender();
+    })
+    .catch((err) => {
+      view.yahooFetchedAt = Date.now(); // tenta de novo no próximo minuto, sem insistir antes
+      console.warn(`[gráfico do Yahoo] a última vela não atualizou: ${err.message}`);
+    })
+    .finally(() => (yahooRefreshing = false));
+}
+
 // Botão Atualizar do topo: busca de novo, da moeda aberta, as ordens abertas, as executadas (pontos no
 // gráfico), as abas de histórico, as camadas ligadas e, com a aba visível, as velas (mantendo o trecho
 // que está na tela).
@@ -3098,7 +3148,10 @@ async function loadChart({ keepWindow = false, position = null } = {}) {
     while (true) {
       const data = await getKlines(view.asset, interval, before);
       if (requestId !== view.requestId) return; // usuário trocou de moeda/período/vela no meio
-      if (!before && data.source === "yahoo") rememberYahooAsset(view.asset, data);
+      if (!before && data.source === "yahoo") {
+        rememberYahooAsset(view.asset, data);
+        rememberYahooSession(data);
+      }
       const page = (data.points || []).filter((p) => !points.length || p.time < points[0].time);
       points = [...page, ...points];
       if (page.length < KLINES_PAGE) {

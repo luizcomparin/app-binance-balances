@@ -1,8 +1,8 @@
 ---
 titulo: Tempo real (preços, P&L e vela do gráfico)
 resumo: Ponte SSE (GET /live) entre os streams públicos da Binance e a página. Preços da carteira, P&L e a vela em andamento do gráfico se atualizam sozinhos; interruptor "Ao vivo" no topo.
-arquivos: [public/components/price-chart/liveFutures.js, server/stream/streamClient.js, server/stream/marketStore.js, server/services/live.js, server/lib/klines.js, server/lib/priceConversion.js, server/lib/accountSignature.js, public/core/live.js, public/core/wallet.js, public/components/price-chart/liveCandle.js]
-rotas: [GET /live]
+arquivos: [public/components/price-chart/liveFutures.js, server/stream/streamClient.js, server/stream/marketStore.js, server/services/live.js, server/lib/klines.js, server/lib/priceConversion.js, server/lib/accountSignature.js, public/core/live.js, public/core/wallet.js, public/components/price-chart/liveCandle.js, public/components/price-chart/yahooRefresh.js]
+rotas: [GET /live, GET /price-chart/:asset]
 eventos: [ALERTS_UPDATED, PRICES_UPDATED, CANDLE_UPDATED, ACCOUNT_CHANGED, FUTURES_UPDATED, LIQUIDATIONS_UPDATED, WATCH_QUOTES_UPDATED, LIVE_STATUS]
 storage: [liveMode]
 ---
@@ -42,6 +42,8 @@ Também acompanham o tempo real:
 - título do funding com a contagem até a cobrança e o mark price;
 - liquidações sem a chave da Coinalyze: só as da Binance, desde que o painel foi ligado.
 
+**Ativo do Yahoo Finance** (`Y:…`): não há stream. Com o "Ao vivo" ligado e o pregão aberto, a última vela se atualiza **a cada 60 s** por recarga da página mais recente de velas (ver [Ativo do Yahoo Finance](#ativo-do-yahoo-finance-atualização-periódica)).
+
 **Não ficam ao vivo:** long/short (a Binance só publica em períodos de 5 min), Fear & Greed (diário), custo de mineração, mapa de liquidação e Bybit/OKX nas liquidações (só no Atualizar).
 
 ## Página (front)
@@ -64,6 +66,7 @@ Também acompanham o tempo real:
   - `fullLiveRender()` refaz o resto no máximo a cada `LIVE_FULL_RENDER_MS` (5 s) e na hora quando nasce uma vela nova.
   - Faltando velas (`"gap"`), `resyncLatest()` descarta a página mais recente do cache (`invalidateLatestKlines`) e recarrega mantendo a posição.
   - Com a aba do gráfico fora da tela, só `view.points` é atualizado; o `TAB_CHANGED` redesenha ao voltar.
+  - Ativo do Yahoo: `refreshYahooLatest()` (seção "ativo do Yahoo" do PriceChartPanel), ver abaixo.
 - Quem escuta `ACCOUNT_CHANGED`:
   - BalancesPanel (`balances` → `loadBalances({ quiet: true })`, que também refaz o P&L e emite `BALANCES_UPDATED`);
   - OrdersPanel (`orders` → `loadOrders({ quiet: true })`);
@@ -76,6 +79,19 @@ Também acompanham o tempo real:
   - os dois pedem `scheduleLiveRender()` (o mesmo redesenho de no máximo a cada 5 s da vela).
 - Topbar: `.live-toggle` (`.live-dot`, classes `is-live` / `is-waiting`, `aria-pressed`) e `renderLiveToggle(status)`.
 - Watchlist: não redesenha no meio de um arraste nem com o seletor de cor focado (a cor escolhida tira o foco).
+
+## Ativo do Yahoo Finance: atualização periódica
+
+O Yahoo não tem stream, e o `/live` ignora ids `Y:` (o `loadChart` manda `setLiveChart(null, …)`). Em vez da vela ao vivo, o PriceChartPanel recarrega a **página mais recente** de velas (`invalidateLatestKlines` + `getKlines`, a mesma `GET /price-chart/:asset`) e a encaixa nas velas carregadas, mantendo o trecho na tela. Spec: [acoes-yahoo-finance.md](../specs/acoes-yahoo-finance.md) (E5).
+
+- **Quando:** `refreshYahooLatest()` roda num `setInterval` de 60 s (`YAHOO_REFRESH_MS`), no `visibilitychange` e ao voltar à aba do gráfico (`TAB_CHANGED`). Só segue com ativo do Yahoo aberto, **"Ao vivo" ligado**, aba do gráfico na tela, navegador em primeiro plano, **fora do replay** e sem carga em andamento; e quando `yahooRefreshDue(session, agora, última busca)` (`yahooRefresh.js`) diz que é hora:
+  - **pregão aberto** (`session` = `{ startMs, endMs }` do pregão regular, que vem em toda resposta de velas do Yahoo e fica em `view.yahooSession`): a cada 60 s;
+  - **pregão encerrado:** uma última vez um minuto depois do fim (a vela final; antes disso a cauda do server, de 60 s, ainda seria a mesma). Depois, nada, a não ser no **horário do pregão dos dias seguintes**, a cada 15 min (`YAHOO_PROBE_MS`), para descobrir o pregão novo: o Yahoo mantém o `currentTradingPeriod` do último dia até o próximo começar. Fim de semana e feriado dão algumas dessas conferências sem velas novas;
+  - **antes de abrir** ou sem `session`: nada.
+- **Encaixe:** `mergeLatestPage(points, page)` mantém as velas anteriores à página e troca o resto pelas dela (o Yahoo consolida as velas recentes). Nada mudou → nenhum redesenho. A página não emenda nas carregadas (computador suspenso) → `resyncLatest()`. Mudou → `view.points`, `pointsVersion`, a lista de moedas (`watchlist.refresh()`) e `fullLiveRender()` (gráfico, painéis, "Preço atual").
+- **Custo:** 1 pedido local por minuto com o pregão aberto; o server guarda a cauda por 60 s (`yahoo:tail:*`), então chega ao Yahoo no máximo 1 requisição por minuto por ativo e vela. Erro na recarga: aviso no console e nova tentativa no minuto seguinte.
+- **Atraso:** a vela é a do Yahoo (ações dos EUA quase em tempo real; outras bolsas podem vir com ~15 min de atraso) e anda de minuto em minuto, não a cada negócio.
+- As cotações da aba Yahoo da lista de moedas têm o timer delas (60 s, `reloadYahooQuotes` em `watchlist.js`), independente do "Ao vivo".
 
 ## Server
 
@@ -133,6 +149,7 @@ Nada novo: o tempo real usa as mesmas funções da foto (`computeWallet`, `price
 - **Computador suspenso / aba escondida por muito tempo:** ao voltar, a primeira vela do stream pode estar várias velas à frente → `"gap"` → recarga da página mais recente.
 - **Projetor de médias:** fica com o ponto de partida da carga (não acompanha a vela ao vivo), para o redesenho de 5 s não mexer na tela. Ver [projetor-de-medias](grafico-de-preco/projetor-de-medias.md).
 - **Buraco de velas e recarga:** `resyncLatest` recarrega no máximo a cada 30 s (`RESYNC_MIN_GAP_MS`), e o server não encaixa a vela ao vivo na página REST quando faltam velas entre as duas (`mergeLivePoint` de `lib/klines.js`).
+- **Ativo do Yahoo com a página aberta de um dia para o outro:** a `session` guardada é a do último pregão; a conferência no horário dele, nos dias seguintes, traz a nova. Pregão em outro horário (horário de verão) ainda se sobrepõe à janela conferida.
 - **nodemon reiniciando o server:** o `EventSource` reconecta sozinho (`retry: 3000`).
 - **Moeda nova na carteira** passa a ter stream no *polling* seguinte (até 45 s).
 - **P&L depois de um trade:** o *polling* faz a página buscar o `/positions` de novo, e os pares das moedas que mudaram sincronizam os trades nessa consulta.
@@ -157,4 +174,5 @@ Nada novo: o tempo real usa as mesmas funções da foto (`computeWallet`, `price
 5. Troque para outra aba do navegador por alguns segundos e volte: a bolinha passa por âmbar e volta a verde.
 6. DevTools → Network → `live`: chegam eventos `prices` (1 por segundo) e `candle`.
 7. Gráfico do BTC com os painéis de OI e funding ligados: em até 5 s, o título do funding mostra a "próxima ≈" atual e o OI da vela atual se atualiza a cada ~30 s (DevTools: eventos `futures`). Com a chave da Coinalyze e as liquidações ligadas, as barras da vela atual crescem quando chegam eventos `liquidations`.
-8. Com a página aberta, crie ou cancele uma ordem pelo app da Binance: em até ~45 s, a aba Ordens Abertas, o saldo bloqueado na aba Saldos e a linha da ordem no gráfico mudam sozinhos (DevTools: evento `account`).
+8. Ativo do Yahoo com o pregão aberto (ex.: `Y:MSTR` em 1m com o mercado dos EUA aberto, ou `Y:USDBRL=X`): DevTools → Network mostra um `/price-chart/Y%3A…?interval=1m` por minuto e a última vela anda; com o mercado fechado (ou o "Ao vivo" desligado, ou no replay), nenhum. Compare o preço com outra fonte.
+9. Com a página aberta, crie ou cancele uma ordem pelo app da Binance: em até ~45 s, a aba Ordens Abertas, o saldo bloqueado na aba Saldos e a linha da ordem no gráfico mudam sozinhos (DevTools: evento `account`).
