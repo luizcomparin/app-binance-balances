@@ -1,10 +1,10 @@
 ---
 titulo: Velas, período e tamanho de vela
 resumo: /price-chart devolve velas OHLC+volume em USDT; o front combina período (janela) e tamanho da vela como no TradingView, pagina até 3000 velas, carrega histórico antigo ao arrastar e converte fuso.
-arquivos: [server/services/priceChart.js, server/services/yahooChart.js, public/components/price-chart/timeframe.js, public/components/price-chart/chartPosition.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/axis.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js]
+arquivos: [server/services/priceChart.js, server/services/yahooChart.js, public/components/price-chart/timeframe.js, public/components/price-chart/chartPosition.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/axis.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/yahooAsset.js]
 rotas: [GET /price-chart/:asset]
 eventos: []
-storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval, priceChartIntervalFavorites, priceChartPosition]
+storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval, priceChartIntervalFavorites, priceChartPosition, priceChartYahooMeta]
 ---
 
 # Velas, período e tamanho de vela
@@ -38,7 +38,7 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 
 ### Ativo do Yahoo Finance (`Y:<símbolo>`, em construção)
 
-Ações, ETFs, índices, futuros e câmbio do Yahoo (ex.: `Y:MSTR`) usam a mesma rota: `buildPriceChart` despacha para `buildYahooChart` (`services/yahooChart.js`) quando `isYahooId(asset)`. A página ainda não abre esses ativos (E2 da [spec](../../specs/acoes-yahoo-finance.md)).
+Ações, ETFs, índices, futuros e câmbio do Yahoo (ex.: `Y:MSTR`) usam a mesma rota: `buildPriceChart` despacha para `buildYahooChart` (`services/yahooChart.js`) quando `isYahooId(asset)`. A página já abre esses ativos por `openPriceChart("Y:MSTR")` (pelo console; a busca e a lista vêm na E4 da [spec](../../specs/acoes-yahoo-finance.md)). Veja "Página → Ativo do Yahoo" abaixo.
 
 - Só as velas que o Yahoo dá prontas: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w, 1M (`YAHOO_INTERVALS`, `server/lib/yahoo.js`). As outras dão 400 na rota.
 - Preços na moeda nativa (`quote` = `meta.currency`: MSTR em USD, PETR4.SA em BRL), mais `source: "yahoo"`, `name`, `instrumentType`, `timezone`, `priceHint` e `session` na resposta.
@@ -49,6 +49,15 @@ Ações, ETFs, índices, futuros e câmbio do Yahoo (ex.: `Y:MSTR`) usam a mesma
 - Velas antes de 1970 têm `time` negativo, e `before` negativo é aceito.
 
 ## Página
+
+### Ativo do Yahoo (`yahooAsset.js`, em construção)
+
+- **Id:** `Y:<símbolo>` (`isYahooAsset`, mesma regex do server). O título e os textos mostram o símbolo sem o prefixo (`assetLabel`) e a moeda nativa: "MSTR / USD" (`pairLabel`/`quoteOf` em `chartQuote.js`).
+- **Moeda:** vem do registro de metadados (`priceChartYahooMeta`, `rememberYahooMeta`), alimentado pela resposta das velas (`quote`, `name`, `instrumentType`; `rememberYahooAsset` no `loadChart`). Ativo ainda desconhecido aparece em USD até a primeira resposta; se a moeda for outra (PETR4.SA → BRL), o título é refeito.
+- **Menu de velas:** só as 9 do Yahoo (`YAHOO_CHART_INTERVALS`). As outras linhas somem (`updateIntervalAvailability`, também nos Favoritos; o grupo Favoritos some se nenhuma favorita existir para o ativo). Vela salva ou recomendada que o Yahoo não tem (2h, 6h, 12h, 3d, 1s…) vira a mais próxima (`nearestYahooInterval`, chamado por `fitIntervalToAsset` no começo do `loadChart`) e é gravada. Voltar a uma cripto mostra o menu inteiro de novo.
+- **Sem tempo real:** `loadChart` chama `setLiveChart(null, …)` para ativo do Yahoo (o stream deixa de mandar vela de gráfico). A atualização periódica vem na E5.
+- **Velas antes de 1970:** o Lightweight Charts 5.0.8 aceita `time` negativo (conferido: `timestampConverter` não valida o sinal; testado no Chrome com velas desde 1927, eixo com "1928"). No front, nada testa `time > 0`; só `before` igual a 0 exato seria lido como "sem before" (`getKlines`/`fetchKlines`), o que não acontece com velas reais.
+- **Ainda não desligado (E3):** camadas e painéis de conta e de cripto continuam pedindo dados com o id `Y:` e recebem 400 (ordens abertas, futuros, liquidações), sem erro de JavaScript.
 
 ### Regras período × vela (`timeframe.js`, funções puras)
 
@@ -110,6 +119,7 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 - **Velas curtas (segundos e minutos):** o limite de `MAX_CANDLES` (3000 velas) encurta a janela (1s ≈ 50 min; 1m ≈ 2 dias). O período mostrado segue as regras de sempre (`rangeForSpan`), então abaixo de 7 dias aparece o botão mais próximo (7d), embora a janela na tela seja menor. Arrastar para o passado continua carregando mais velas.
 - **Futuros e liquidações em velas fora de 1h/4h/D:** vêm no período de `sourcePeriod` e são encaixados nas velas (`alignToBars`). Em velas menores que 1h, o valor de cada hora cai na primeira vela da hora; em 6h, 8h e 12h, várias leituras de 4h entram na mesma vela.
 - Erro de carga: `#price-chart-error` com a mensagem, e o gráfico é limpo.
+- **Ativo do Yahoo, período "Tudo":** a janela de "Tudo" começa em `fromMs = 0` (1970). Num índice com velas desde 1927 (^GSPC), a primeira carga para no limite de velas ou em 1970; o resto chega ao arrastar para o passado.
 - **Ativo do Yahoo, intraday antigo:** antes da retenção do Yahoo (1m: 29 dias; 5m–30m: 59; 1h/4h: 729) não há velas; a página vem vazia, o que é o "começo do histórico".
 
 ## Como verificar

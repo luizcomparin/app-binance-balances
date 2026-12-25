@@ -10,6 +10,7 @@ import { cleanPosition, parsePosition, POSITION_STORAGE_KEY } from "./chartPosit
 import { countStyles, importLibrary, readLibrary, STYLES_STORAGE_KEY } from "./drawingStyleLibrary.js";
 import { keepPopInWindow } from "./popPlacement.js";
 import { FACTORY_NAME, uniqueName } from "./uniqueName.js";
+import { YAHOO_META_STORAGE_KEY } from "./yahooAsset.js";
 import { VIEW_ACCOUNT_LABELS, VIEW_ACCOUNTS } from "../../core/viewAccount.js";
 
 export const TEMPLATES_STORAGE_KEY = "priceChartTemplates";
@@ -52,6 +53,7 @@ export const EXCLUDED_KEYS = new Set([
   "priceChartWatchlistColors",
   "price-chart-draw-toolbar",
   STYLES_STORAGE_KEY, // estilos de desenho: globais, os mesmos em todos os layouts
+  YAHOO_META_STORAGE_KEY, // moeda/nome dos ativos do Yahoo: cache da resposta das velas, não preferência
 ]);
 
 // ---------------------------------------------------------------------------

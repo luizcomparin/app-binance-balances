@@ -1,15 +1,17 @@
 // Moeda de cotação do gráfico de preço. Quase todas as moedas são vistas em USDT; o USDT é visto como
 // USDT/BRL (par USDTBRL da Binance, sem inverter), e o BRL abre direto nesse par (o BRL/USDT invertido
-// não aparece mais). Funções puras: a cotação USDT→BRL vem por parâmetro.
+// não aparece mais). Ativo do Yahoo ("Y:MSTR") é visto na moeda nativa dele (USD, BRL...), que vem do registro de
+// metadados (yahooAsset.js). Funções puras: a cotação USDT→BRL vem por parâmetro.
+import { assetLabel, isYahooAsset, yahooCurrency } from "./yahooAsset.js";
 
 /** Moeda de cotação do gráfico de `asset` */
-export const quoteOf = (asset) => (asset === "USDT" ? "BRL" : "USDT");
+export const quoteOf = (asset) => (isYahooAsset(asset) ? yahooCurrency(asset) : asset === "USDT" ? "BRL" : "USDT");
 
 /** Moeda que o gráfico abre quando pedem `asset` (BRL → USDT, visto em USDT/BRL) */
 export const chartAssetOf = (asset) => (asset === "BRL" ? "USDT" : asset);
 
-/** Nome do par: "XRP/USDT", "USDT/BRL" (sep = separador, ex.: " / " no título) */
-export const pairLabel = (asset, sep = "/") => `${asset}${sep}${quoteOf(asset)}`;
+/** Nome do par: "XRP/USDT", "USDT/BRL", "MSTR/USD" (sep = separador, ex.: " / " no título) */
+export const pairLabel = (asset, sep = "/") => `${assetLabel(asset)}${sep}${quoteOf(asset)}`;
 
 /**
  * Preço de uma ordem no gráfico de `asset`. Ordem na própria cotação do gráfico: o preço dela, sem

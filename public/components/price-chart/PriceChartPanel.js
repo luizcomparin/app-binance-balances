@@ -23,6 +23,7 @@ import { initWatchlist } from "./watchlist.js";
 import { endSignalsReplay, initSignalsPanel, loadSignals, showSignalsAt } from "./signals/signalsPanel.js";
 import { buysOf, dcaComparison } from "./dca.js";
 import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQuote.js";
+import { isYahooAsset, isYahooInterval, nearestYahooInterval, rememberYahooMeta } from "./yahooAsset.js";
 import { breakevenPrice, holdingSummary, missingAvgStatus } from "./holding.js";
 import { initOpenOrdersTable, renderOpenOrdersTable } from "./openOrdersTable.js";
 import { getIndicators, getVolumeAverages, initIndicatorControls } from "./indicatorControls.js";
@@ -1413,6 +1414,30 @@ function highlightInterval() {
   // o botão do Intervalo mostra a vela escolhida
   const label = document.getElementById("price-chart-interval-label");
   if (label) label.textContent = INTERVAL_LABELS[view.interval] || view.interval;
+  updateIntervalAvailability();
+}
+
+// Ativo do Yahoo: o menu de velas só mostra as que o Yahoo dá prontas (yahooAsset.js); as outras somem, também nos
+// favoritos (e o grupo Favoritos some se nenhuma das favoritas existir para o ativo)
+function updateIntervalAvailability() {
+  const pop = document.getElementById("price-chart-interval-pop");
+  if (!pop) return;
+  const yahoo = isYahooAsset(view.asset);
+  pop.querySelectorAll("button[data-interval]").forEach((btn) => {
+    const row = btn.closest(".pc-interval-row");
+    if (row) row.hidden = yahoo && !isYahooInterval(btn.dataset.interval);
+  });
+  const favs = document.getElementById("price-chart-interval-favs");
+  const list = document.getElementById("price-chart-interval-favs-list");
+  if (favs && list) favs.hidden = !list.querySelector(".pc-interval-row:not([hidden])");
+}
+
+// Ativo do Yahoo com uma vela que ele não tem (ex.: 2h salva, ou a recomendada de um período): troca para a mais
+// próxima que ele tem, antes de pedir as velas (a rota devolveria 400)
+function fitIntervalToAsset() {
+  if (!isYahooAsset(view.asset) || isYahooInterval(view.interval)) return;
+  view.interval = nearestYahooInterval(view.interval);
+  saveTimeframe();
 }
 
 const STAR =
@@ -1449,6 +1474,7 @@ function renderFavoriteIntervals() {
     if (on) list.append(star.parentElement.cloneNode(true));
   });
   document.getElementById("price-chart-interval-favs").hidden = !favorites.length;
+  updateIntervalAvailability();
 }
 
 function toggleFavorite(interval) {
@@ -2924,14 +2950,23 @@ function renderInfo() {
 // carregamento
 // ---------------------------------------------------------------------------
 
+// Resposta das velas de um ativo do Yahoo: guarda a moeda, o nome e o tipo no registro (yahooAsset.js); se a moeda
+// mudou (ex.: PETR4.SA aberta pela primeira vez, que o registro ainda achava em USD), o título acompanha
+function rememberYahooAsset(asset, data) {
+  if (!rememberYahooMeta(asset, { currency: data.quote, name: data.name, type: data.instrumentType })) return;
+  if (asset === view.asset) document.getElementById("price-chart-title").innerText = pairLabel(asset, " / ");
+}
+
 /**
  * Carrega as velas de view.interval que cobrem a janela pedida e a enquadra.
  * keepWindow: true → mantém a janela visível agora (troca de tamanho de vela).
  * position → volta para essa posição do gráfico (Atualizar; na primeira carga, a de antes do F5).
  */
 async function loadChart({ keepWindow = false, position = null } = {}) {
+  fitIntervalToAsset();
   if (view.replay) return loadReplay({ keepWindow });
-  setLiveChart(view.asset, view.interval); // o tempo real passa a mandar a vela deste par + vela
+  // o tempo real passa a mandar a vela deste par + vela; ativo do Yahoo não tem stream (null = nenhum gráfico)
+  setLiveChart(isYahooAsset(view.asset) ? null : view.asset, view.interval);
   const firstLoad = !view.requestId;
   if (firstLoad) position = view.startPosition;
   view.shownPosition = null;
@@ -2969,6 +3004,7 @@ async function loadChart({ keepWindow = false, position = null } = {}) {
     while (true) {
       const data = await getKlines(view.asset, interval, before);
       if (requestId !== view.requestId) return; // usuário trocou de moeda/período/vela no meio
+      if (!before && data.source === "yahoo") rememberYahooAsset(view.asset, data);
       const page = (data.points || []).filter((p) => !points.length || p.time < points[0].time);
       points = [...page, ...points];
       if (page.length < KLINES_PAGE) {

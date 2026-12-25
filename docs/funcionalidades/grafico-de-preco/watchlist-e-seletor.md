@@ -43,7 +43,7 @@ storage: [priceChartWatchlistAssets, priceChartWatchlistOrder, priceChartWatchli
 
 Funções puras com a regra de qual moeda de cotação o gráfico usa:
 
-- `quoteOf(asset)`: `"BRL"` para o USDT, `"USDT"` para as demais. `pairLabel(asset, sep)`: "XRP/USDT", "USDT/BRL".
+- `quoteOf(asset)`: `"BRL"` para o USDT, `"USDT"` para as demais; ativo do Yahoo (`Y:MSTR`), a moeda nativa do registro (`yahooCurrency`, padrão USD; ver [velas](velas-e-timeframe.md)). `pairLabel(asset, sep)`: "XRP/USDT", "USDT/BRL", "MSTR/USD" (sem o prefixo `Y:`).
 - `chartAssetOf(asset)`: BRL → USDT. `openPriceChart("BRL")` (ex.: link do BRL na aba Saldos ou `priceChartAsset` antigo) abre o USDT/BRL.
 - `orderPriceOnChart` e `executedTotalOnChart`: preço das ordens abertas e total das executadas na cotação do gráfico. Ordem na própria cotação do gráfico (ex.: `USDTBRL` no USDT/BRL) usa o valor dela, sem conversão. Outra cotação converte pelo valor em USDT (no USDT/BRL, × `state.usdtBrlPrice`).
 - Usadas pelas linhas de ordens abertas e marcadores (`chartData.js`), tooltips, título, resumo, "Preço atual" e DCA. Preço médio, médios projetados e simulador dependem do P&L, que não existe para o USDT: ficam desabilitados no USDT/BRL. Painéis de futuros, mapa de liquidação e liquidações reais ficam indisponíveis (não há perpétuo do USDT).

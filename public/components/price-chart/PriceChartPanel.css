@@ -414,6 +414,11 @@
   border-radius: 7px;
 }
 
+/* vela que o ativo aberto não tem (ativo do Yahoo): some do menu */
+.pc-interval-row[hidden] {
+  display: none;
+}
+
 .pc-interval-row button {
   background: none;
   border: none;

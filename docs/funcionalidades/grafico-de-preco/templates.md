@@ -60,6 +60,7 @@ Entra **toda chave do `localStorage` que começa com `priceChart` ou `price-char
 | `priceChartWatchlistOrder/Open/Colors` | Ordem, cores e lista aberta são da pessoa, não do modelo. As moedas adicionadas e excluídas (`priceChartWatchlistAssets`) **entram** no layout |
 | `price-chart-draw-toolbar` | Posição da barra de desenho na tela |
 | `priceChartDrawingStyles` | Estilos de desenho: globais, os mesmos em todos os layouts |
+| `priceChartYahooMeta` | Moeda e nome dos ativos do Yahoo: cache da resposta das velas, não configuração |
 | `priceChartTemplates` | Os próprios layouts |
 
 Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar de layout troca o "caderno de análises" inteiro. Também inclui tempo gráfico, tipo e escala, camadas e suas opções, indicadores, painéis, engrenagens (RSI, MACD, CVD, liquidações, mapa, projetor) e altura dos painéis.
