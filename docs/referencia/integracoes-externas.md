@@ -1,7 +1,7 @@
 ---
 titulo: Integrações externas
 resumo: Endpoints da Binance spot, Binance Futures, Coinalyze, Alternative.me, mempool.space e Yahoo Finance usados, limites, tratamento de erros e bibliotecas de CDN.
-arquivos: [server/lib/rateLimit.js, server/stream/streamClient.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, server/yahoo/client.js, server/lib/yahoo.js, public/index.html]
+arquivos: [server/lib/rateLimit.js, server/stream/streamClient.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, public/index.html]
 rotas: []
 eventos: []
 storage: []
@@ -126,7 +126,7 @@ Fonte do **hashrate** e da **altura dos blocos** da rede Bitcoin (camada custo d
 
 ## Yahoo Finance (`https://query1.finance.yahoo.com`)
 
-Fonte das velas de **ativos fora da Binance** no gráfico de preço: ações, ETFs, índices, futuros de commodities e câmbio (ex.: MSTR, PETR4.SA, ^GSPC, GC=F, USDBRL=X). Os endpoints são **públicos, sem chave e não oficiais**: o Yahoo não documenta nem garante a API. O cliente é `yahooGet` em `server/yahoo/client.js`, e as conversões puras ficam em `server/lib/yahoo.js`. **Em construção:** plano, etapas e progresso em [specs/acoes-yahoo-finance.md](../specs/acoes-yahoo-finance.md). Até a E1 dessa spec, nenhuma rota usa o Yahoo.
+Fonte das velas de **ativos fora da Binance** no gráfico de preço: ações, ETFs, índices, futuros de commodities e câmbio (ex.: MSTR, PETR4.SA, ^GSPC, GC=F, USDBRL=X). Os endpoints são **públicos, sem chave e não oficiais**: o Yahoo não documenta nem garante a API. O cliente é `yahooGet` em `server/yahoo/client.js`, e as conversões puras ficam em `server/lib/yahoo.js`. **Em construção:** plano, etapas e progresso em [specs/acoes-yahoo-finance.md](../specs/acoes-yahoo-finance.md). Desde a E1, a rota `/price-chart/:asset` serve as velas de um id `Y:<símbolo>` (`server/services/yahooChart.js`, ver [api.md](api.md)); a página ainda não pede esses ids.
 
 - **Id no app:** `Y:<símbolo>` (ex.: `Y:MSTR`), para nunca colidir com uma moeda da Binance (`parseYahooId`, `yahooId`).
 - `GET /v8/finance/chart/{símbolo}?interval&period1&period2&includePrePost=false`: velas OHLCV e o `meta` do ativo (moeda, nome, tipo, fuso, pregão de hoje). Nunca usar `range=max`: ele troca a vela diária por mensal. O histórico inteiro vem com `period1` em 1900 (`HISTORY_START`); com `period1=0` o Yahoo corta em 1970.
@@ -135,9 +135,12 @@ Fonte das velas de **ativos fora da Binance** no gráfico de preço: ações, ET
   - tira as linhas com `null`;
   - leva 1d/1w/1M para 00:00 UTC da data da bolsa (o Yahoo marca a abertura do pregão), pelo fuso `exchangeTimezoneName`, com horário de verão;
   - junta a vela "de agora" que o Yahoo acrescenta no fim do 1wk/1mo;
+  - no intraday, devolve à vela da grade a última vela fora dela: a "de agora" (mercado aberto, ex.: 00:35 no 15m do câmbio) ou a marcada com o horário do fim do pregão (dia em curso já encerrado, ex.: 18:00 no 4h, dentro da vela das 14:30);
   - converte o volume (em ações) para dinheiro na moeda do ativo;
   - deixa `buyVolume` nulo (sem CVD).
 - **Splits** já vêm ajustados no OHLC; dividendos não (correto para o gráfico).
+- **Custo por ativo aberto** (`services/yahooChart.js`): a série inteira de uma vela custa 1 requisição (5 no 1m) a cada 1 h (1d/1w/1M) ou 15 min (intraday), mais 1 das velas recentes a cada 60 s enquanto for pedida. Varrer muitos ativos e velas seguidos esbarra no teto de 60 por minuto (o erro diz em quantos segundos tentar).
+- **1wk/1mo com início no meio do período:** o Yahoo devolve só a vela de hoje, não a do período inteiro. Por isso a semana e o mês correntes saem das velas diárias (`aggregateDaily`).
 - **Planejados para a E4 da spec:** `GET /v1/finance/search?q` (busca) e `GET /v7/finance/spark?symbols` (cotação de vários símbolos). O `/v7/finance/quote` responde **401** sem cookie/crumb: não usar.
 - **User-Agent obrigatório:** sem ele o Yahoo responde 429. O cliente manda `Mozilla/5.0`.
 - **Limite:** desconhecido. Em 24/12/2026, 40 requisições seguidas passaram. `lib/rateLimit.js` segura em 60 por minuto; em 429, espera o `Retry-After` e tenta de novo uma vez. Timeout de 15 s.

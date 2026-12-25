@@ -116,6 +116,24 @@ function mergeSamePeriod(a, b) {
 
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 
+// Início (ms) da vela da grade que contém `ms`, contada a partir de uma vela anterior (`prevMs`); null sem anterior.
+// Um dia tem um número inteiro de velas de qualquer tamanho intraday, então a grade passa de um dia para o outro
+function gridSlot(ms, prevMs, stepSec) {
+	if (prevMs == null || ms <= prevMs) return null;
+	return prevMs + Math.floor((ms - prevMs) / (stepSec * 1000)) * stepSec * 1000;
+}
+
+// Duração (s) das velas intraday, para achar a vela da grade do pregão
+const INTRADAY_STEP_SEC = { "1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400 };
+
+// Vela marcada com o horário do fim do pregão regular (até uma vela depois dele) → início (ms) da vela da grade em
+// que cai o último trecho do pregão (contada a partir da abertura); null se não for esse caso
+function sessionEndSlot(t, session, stepSec) {
+	if (!session || !isNum(session.start) || !isNum(session.end) || t < session.end || t >= session.end + stepSec) return null;
+	const slot = session.start + Math.floor((session.end - 1 - session.start) / stepSec) * stepSec;
+	return slot === t ? null : slot * 1000;
+}
+
 /**
  * Resultado do /v8/finance/chart (`chart.result[0]`) → pontos do gráfico { time (ms), open, high, low, close, volume,
  * buyVolume }, em ordem de tempo, no mesmo formato de klineRowToPoint (server/lib/klines.js):
@@ -123,6 +141,10 @@ const isNum = (v) => typeof v === "number" && Number.isFinite(v);
  *     preço de agora (meta.regularMarketPrice);
  *   - 1d/1w/1M começam às 00:00 UTC da data da bolsa (o Yahoo marca a abertura do pregão); velas do mesmo
  *     período são juntadas;
+ *   - intraday: a última vela pode vir fora da grade das velas. Com o pregão encerrado, o Yahoo marca o último
+ *     trecho com o horário do fim (ex.: 18:00 UTC numa sessão que termina às 18:00); com o mercado aberto, com o
+ *     horário de agora (ex.: 00:35 no 15m do câmbio). Ela volta para a vela da grade em que cai (a de 4h das 14:30,
+ *     a de 1h das 17:30, a de 15m das 00:30) e é juntada a ela;
  *   - volume em dinheiro, na moeda do ativo (ações × fechamento); sem volume (índice, câmbio) = 0;
  *   - buyVolume: null (o Yahoo não informa as compras agressivas; sem CVD).
  */
@@ -131,7 +153,10 @@ export function chartToPoints(result, interval) {
 	const quote = result?.indicators?.quote?.[0] || {};
 	const meta = result?.meta || {};
 	const daily = DAILY_OR_MORE.has(interval);
+	const session = meta.currentTradingPeriod?.regular;
+	const stepSec = INTRADAY_STEP_SEC[interval];
 	const byTime = new Map();
+	let lastTime = null; // início da vela anterior (a grade do intraday)
 	for (let i = 0; i < times.length; i++) {
 		let open = quote.open?.[i];
 		let high = quote.high?.[i];
@@ -143,9 +168,11 @@ export function chartToPoints(result, interval) {
 			low = Math.min(isNum(low) ? low : close, open, close);
 		}
 		if (![open, high, low, close].every(isNum) || !isNum(times[i])) continue;
-		const ms = times[i] * 1000;
-		const time = daily ? periodStart(ms, interval, meta.exchangeTimezoneName, meta.gmtoffset) : ms;
 		const shares = quote.volume?.[i];
+		const ms = times[i] * 1000;
+		let time = daily ? periodStart(ms, interval, meta.exchangeTimezoneName, meta.gmtoffset) : ms;
+		if (stepSec && i === times.length - 1) time = sessionEndSlot(times[i], session, stepSec) ?? gridSlot(ms, lastTime, stepSec) ?? time;
+		lastTime = time;
 		const point = { time, open, high, low, close, volume: isNum(shares) ? shares * close : 0, buyVolume: null };
 		const prev = byTime.get(time);
 		byTime.set(time, prev ? mergeSamePeriod(prev, point) : point);
@@ -172,6 +199,31 @@ export function chartMeta(result) {
 		previousClose: isNum(m.chartPreviousClose) ? m.chartPreviousClose : null,
 		session: regular && isNum(regular.start) && isNum(regular.end) ? { startMs: regular.start * 1000, endMs: regular.end * 1000 } : null,
 	};
+}
+
+/**
+ * Velas diárias (já às 00:00 UTC da data da bolsa, saída de chartToPoints "1d") → velas de 1w (a partir da segunda)
+ * ou 1M (a partir do dia 1), no mesmo formato. A primeira vela pode estar incompleta, se as diárias começarem no meio
+ * do período: quem chama decide se a usa.
+ */
+export function aggregateDaily(points, interval) {
+	if (interval !== "1w" && interval !== "1M") return null;
+	const byPeriod = new Map();
+	for (const p of points || []) {
+		const d = new Date(p.time);
+		const time =
+			interval === "1M"
+				? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)
+				: p.time - ((d.getUTCDay() + 6) % 7) * DAY_MS - (p.time % DAY_MS);
+		const prev = byPeriod.get(time);
+		byPeriod.set(
+			time,
+			prev
+				? { time, open: prev.open, high: Math.max(prev.high, p.high), low: Math.min(prev.low, p.low), close: p.close, volume: prev.volume + p.volume, buyVolume: null }
+				: { time, open: p.open, high: p.high, low: p.low, close: p.close, volume: p.volume, buyVolume: null }
+		);
+	}
+	return [...byPeriod.values()].sort((a, b) => a.time - b.time);
 }
 
 /** Junta duas séries de pontos (ex.: histórico + velas recentes); no mesmo instante vale a de `newer` */

@@ -48,7 +48,7 @@ server/
   coinalyze/client.js      GET autenticado na Coinalyze
   alternativeme/client.js  GET público na Alternative.me (Fear & Greed Index)
   mempool/client.js        GET público na mempool.space (hashrate da rede Bitcoin)
-  yahoo/client.js          GET público no Yahoo Finance (ações, índices, futuros, câmbio; em construção, ver docs/specs/acoes-yahoo-finance.md)
+  yahoo/client.js          GET público no Yahoo Finance (ações, índices, futuros, câmbio; velas na rota /price-chart com id Y:<símbolo>; em construção, ver docs/specs/acoes-yahoo-finance.md)
   stream/                  WebSocket com os streams públicos da Binance (tempo real) e o estado de mercado ao vivo
   services/*.js            uma regra de negócio por arquivo (wallet, positions, priceChart...)
 public/

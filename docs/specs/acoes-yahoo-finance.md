@@ -1,16 +1,16 @@
 ---
 titulo: Ações e outros ativos no gráfico de preço (Yahoo Finance)
 status: em andamento
-etapa-atual: E1
+etapa-atual: E2
 criada: 2026-12-24
 atualizada: 2026-12-24
 docs-relacionados: [docs/referencia/integracoes-externas.md, docs/referencia/api.md, docs/referencia/cache.md, docs/referencia/armazenamento-local.md, docs/funcionalidades/grafico-de-preco/velas-e-timeframe.md, docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/arquitetura/server.md, docs/decisoes.md]
-arquivos-previstos: [server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, server/services/yahooMarket.js, server/services/priceChart.js, server/routes.js, public/api/binance.js, public/components/price-chart/yahooAsset.js, public/components/price-chart/chartQuote.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, public/components/price-chart/watchlist.js, public/components/price-chart/assetPicker.js, public/components/price-chart/signals/signalsPanel.js, public/components/order-ticket/OrderTicket.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/chartTemplates.js, test/server/yahoo.test.js, test/public/yahooAsset.test.js]
+arquivos-previstos: [server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, test/server/yahooChart.test.js, server/services/yahooMarket.js, server/services/priceChart.js, server/routes.js, public/api/binance.js, public/components/price-chart/yahooAsset.js, public/components/price-chart/chartQuote.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, public/components/price-chart/watchlist.js, public/components/price-chart/assetPicker.js, public/components/price-chart/signals/signalsPanel.js, public/components/order-ticket/OrderTicket.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/chartTemplates.js, test/server/yahoo.test.js, test/public/yahooAsset.test.js]
 ---
 
 # Spec: ações e outros ativos no gráfico de preço (Yahoo Finance)
 
-> **Situação (24/12/2026):** **em andamento.** E0 concluída: o cliente `yahooGet` (`server/yahoo/client.js`) e as funções puras (`server/lib/yahoo.js`) existem e têm testes, mas nenhuma rota usa o Yahoo ainda. **Próximo passo: E1**, servir as velas do Yahoo na rota `GET /price-chart/:asset` (série inteira em cache, cortada em páginas no server). As perguntas em aberto foram respondidas: todas as sugestões aceitas. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `etapa-atual`) e a memória do projeto.
+> **Situação (24/12/2026):** **em andamento.** E0 e E1 concluídas: `GET /price-chart/Y%3AMSTR?interval=1d&limit=1000` devolve as velas do Yahoo, com paginação por `before` até o começo do histórico (`server/services/yahooChart.js`). A página ainda não pede ids `Y:`. **Próximo passo: E2**, abrir o gráfico de um ativo Yahoo no front (`openPriceChart("Y:MSTR")` pelo console), começando por `yahooAsset.js` e `quoteOf`. Leia a armadilha nova do `time` negativo (velas antes de 1970) antes de começar. As perguntas em aberto foram respondidas: todas as sugestões aceitas. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `etapa-atual`) e a memória do projeto.
 
 ## Objetivo
 
@@ -96,6 +96,15 @@ Testes feitos com `curl` direto nos endpoints, nesta data. Os limites não são 
 - `includePrePost=true` inclui pré e pós-mercado (muitas velas com volume 0).
 - Lacunas: fins de semana, feriados e noites não têm velas. O Lightweight Charts posiciona por índice, então o gráfico não mostra buracos.
 
+### Achados da E1 (24/12/2026, contra o Yahoo de verdade)
+
+- ⚠️ **1wk/1mo com `period1` no meio do período devolvem só a vela de hoje** (ex.: 1mo de 14/12 a 24/12 → uma vela com a abertura de hoje), não a do período inteiro. Uma cauda curta direto em 1wk/1mo estragaria a vela corrente; por isso ela sai das diárias.
+- ⚠️ **Última vela intraday fora da grade:** com o mercado aberto, o Yahoo marca a última com o horário de agora (USDBRL=X 15m: 00:35:41); com o pregão de hoje já encerrado, marca o último trecho com o horário do fim (MSTR/^GSPC em 24/12, fim às 18:00: vela de 4h às 18:00, "dentro" da das 14:30; no 1h, a das 17:30 vem vazia e o trecho dela vem às 18:00). `chartToPoints` devolve essa última vela à vela da grade (`sessionEndSlot`, `gridSlot`). Os dias anteriores não têm isso.
+- **Velas antes de 1970 têm `time` negativo** (^GSPC 1d e 1w desde 1927). A rota recusava `before <= 0` e a paginação voltava para a página mais recente em laço; agora aceita negativo para id Yahoo.
+- O 1mo do ^GSPC começa em 1985 (o 1d vai a 1927): é o que o Yahoo tem.
+- Futuros e câmbio negociam quase 24 h: o 1m do GC=F tem ~25.600 velas em 29 dias (26 páginas) e o do USDBRL=X, ~13.400.
+- Varrer 5 ativos × 7 velas seguidos estoura o teto local de 60 requisições por minuto (o 1m custa 6). Em uso normal (um ativo aberto) não chega perto.
+
 ### O que no app já está pronto para isso
 
 - **Um único funil de velas no front:** `getKlines` (`chartData.js`) → `fetchKlines` (`api/binance.js`) → `GET /price-chart/:asset`. Usam esse funil o gráfico (`loadChart`, `loadOlder`), os sinais (`signalsPanel.js`), o replay (`fetchReplay`), a volatilidade (`loadVolatility`), o DCA (`loadDca`) e as liquidações por hora (`loadLiqHourly`).
@@ -125,10 +134,10 @@ Testes feitos com `curl` direto nos endpoints, nesta data. Os limites não são 
      - volume = ações × preço de fechamento (volume em dinheiro, na moeda do ativo);
      - `buyVolume: null`.
    - `pageOf(points, before, limit)`: as `limit` velas mais recentes que terminam antes de `before`.
-3. **`server/services/yahooChart.js`:** `buildYahooChart(id, { interval, limit, before })`.
-   - **Série inteira por (símbolo, vela)**, cortada em páginas no server:
-     - 1d/1w/1M: uma requisição `period1=0`, em cache por **1 h**, mais a "cauda" recente (`range=5d`) em cache por **60 s**, fundida por cima;
-     - intraday: a janela de retenção inteira (1h/4h: 729 dias numa requisição; 5m/15m/30m: 59 dias; 1m: 4 requisições de 8 dias), em cache por 60 s a 5 min.
+3. **`server/services/yahooChart.js`:** `buildYahooChart(id, { interval, limit, before })`. *(Como ficou na E1.)*
+   - **Série inteira por (símbolo, vela)**, cortada em páginas no server (`pageOf`):
+     - histórico: 1d/1w/1M numa requisição desde 1900 (`HISTORY_START`), em cache por **1 h**; intraday, a janela de retenção inteira (`chartWindows`: 1h/4h 729 dias numa requisição; 5m/15m/30m 59 dias; 1m 5 requisições de até 7 dias), em cache por **15 min**;
+     - "cauda" recente, em cache por **60 s**, fundida por cima (`joinTail`): no intraday, os últimos 5 dias na mesma vela; em 1d/1w/1M, **70 dias de velas diárias** (uma busca só, dividida pelas três), das quais saem a semana e o mês correntes (`aggregateDaily`). Em 1w/1M só substituem a partir do período da última vela do histórico, e nunca a primeira montada (pode estar incompleta).
    - Assim, a paginação do front (páginas de 1000 com `before`) funciona sem mudar: quando acaba a série, a página vem com menos de 1000 e o front marca o começo.
    - Resposta no formato de `buildPriceChart`, mais `{ source: "yahoo", quote: meta.currency, name, instrumentType, timezone, priceHint }`.
 4. **`buildPriceChart`** (`priceChart.js`) despacha para `buildYahooChart` quando `isYahooId(asset)`.
@@ -186,13 +195,16 @@ Como verificar: `npm test`; um script descartável que chama `yahooGet` para a M
 
 Objetivo: `GET /price-chart/Y%3AMSTR?interval=1d&limit=1000` devolve as velas, com paginação por `before`.
 
-- [ ] `server/services/yahooChart.js` com série inteira + cauda recente em cache (`cached`), como no plano técnico
-- [ ] `buildPriceChart` despacha para o Yahoo; `validChartAsset` na rota; 400 para vela não suportada
-- [ ] Resposta com `source`, `quote` (moeda), `name`, `instrumentType`, `timezone`, `priceHint`
-- [ ] Testes do serviço (série inteira + cauda, paginação com `before` até o começo); `pageOf` já tem testes desde a E0
-- [ ] Docs: `api.md` (rota `/price-chart` aceita id Yahoo), `cache.md` (TTLs novos), `velas-e-timeframe.md`
+- [x] `server/services/yahooChart.js` com série inteira + cauda recente em cache (`cached`), como no plano técnico
+- [x] `buildPriceChart` despacha para o Yahoo; `validChartAsset` na rota; 400 para vela não suportada
+- [x] Resposta com `source`, `quote` (moeda), `name`, `instrumentType`, `timezone`, `priceHint` (e `session`, para a E5)
+- [x] Testes do serviço (`test/server/yahooChart.test.js`: série inteira + cauda, paginação com `before` até o começo, 1w montado das diárias, 1m em 5 janelas, erros); `pageOf` já tem testes desde a E0
+- [x] Docs: `api.md` (rota `/price-chart` aceita id Yahoo), `cache.md` (TTLs novos), `velas-e-timeframe.md`, `integracoes-externas.md`, `arquitetura/server.md`
+- [x] Extra (achado na verificação): `before` negativo aceito para id Yahoo (velas antes de 1970); última vela intraday fora da grade volta para a vela da grade (`chartToPoints`); `aggregateDaily` em `server/lib/yahoo.js`
 
 Como verificar: `curl` local nas velas 1d, 1w, 1M, 1h, 4h, 15m e 1m da MSTR, PETR4.SA, ^GSPC, GC=F e USDBRL=X; paginar com `before` até o começo e conferir que a última página vem com menos de 1000.
+
+**Concluída em 24/12/2026.** Para a E2: a resposta de `fetchKlines("Y:MSTR", vela)` já traz `quote` (moeda), `name`, `instrumentType`, `timezone`, `priceHint` e `session`, que alimentam o registro de metadados (`priceChartYahooMeta`). O id na URL vai com `encodeURIComponent` (`fetchKlines` já faz). Vela fora de `YAHOO_INTERVALS` dá 400, então o menu de velas precisa esconder as outras antes de pedir.
 
 ### E2. Abrir o gráfico de um ativo Yahoo (front mínimo)
 
@@ -290,6 +302,8 @@ Como verificar: com o mercado dos EUA aberto, deixar a MSTR em 1m por 3 minutos 
 - **Cotação nativa:** todo texto que hoje escreve "USDT" fixo (tooltip, painel de informações, volume, `formatUsdShort`) precisa passar por `quoteOf`.
 - **Volatilidade e faixa estatística** assumem 365 dias por ano e uma vela por dia corrido. Ação tem ~252 pregões.
 - **Datas futuras no eixo e projetor de médias** (`futureTimes`) andam em passos corridos e incluem fins de semana. Aceitável na primeira entrega; registrar em `debitos-tecnicos.md` se incomodar.
+- **`time` negativo (velas antes de 1970, E2):** conferir se o Lightweight Charts aceita `time` negativo e se nada no front testa `time > 0` ou usa `before` como booleano (`getKlines` faz `before || ""`, `fetchKlines` faz `before ? …`: só o 0 exato engana). Se o gráfico não aceitar, cortar as velas antes de 1970 no front e registrar a decisão.
+- **Dados intraday do Yahoo no fechamento são inconsistentes entre tamanhos de vela** (o fechamento do 4h e do 1h de hoje pode diferir do 1m). Não "corrigir" no app; a cauda se atualiza a cada 60 s.
 - **Validação:** o id Yahoo tem `^`, `=`, `.`, `-` e `:`. Vai por `encodeURIComponent` na URL e entra em seletores CSS só entre aspas. Manter a regex fechada (sem aspas, `<`, `>`, espaço) e o limite de 20 caracteres.
 - **Rotas de conta e futuros continuam recusando id Yahoo (400).** Isso é desejado: o front não deve chamá-las, e o 400 é a rede de segurança.
 - **`getPerpetualFor("MSTR")` acharia o perpétuo TradFi `MSTRUSDT` da Binance.** Nunca passar o símbolo Yahoo sem o prefixo para os serviços de futuros.
@@ -328,3 +342,19 @@ Como verificar: com o mercado dos EUA aberto, deixar a MSTR em 1m por 3 minutos 
   - script descartável contra o Yahoo de verdade com o cliente e as conversões: MSTR em todas as 9 velas (1d desde 11/06/1998, 7.180 velas; 1m com 7.442 velas em 5 janelas); PETR4.SA (BRL) em 1d/1w/1h; ^GSPC 1d desde 1927; GC=F 4h; USDBRL=X 15m; erros 404 e 422 com mensagem em PT-BR.
 - **Não verificado:** nada na interface (a E0 não tem interface); comportamento sob 429 real (não aconteceu).
 - **Próximo passo: E1.**
+
+### 24/12/2026: E1 concluída
+
+- Feito:
+  - `server/services/yahooChart.js` (`buildYahooChart`, `isYahooInterval`, `joinTail`): série inteira + cauda em cache, páginas cortadas no server;
+  - `buildPriceChart` despacha para o Yahoo; rota `/price-chart/:asset` com `validChartAsset`, 400 "Tamanho de vela indisponível para este ativo" e `before` negativo para id Yahoo;
+  - `server/lib/yahoo.js`: `aggregateDaily` e o ajuste da última vela intraday fora da grade em `chartToPoints`;
+  - testes: `test/server/yahooChart.test.js` (8) e 3 novos em `test/server/yahoo.test.js`;
+  - docs: `api.md`, `cache.md`, `velas-e-timeframe.md`, `integracoes-externas.md`, `arquitetura/server.md`, AGENTS.md.
+- Achados novos: na seção "Achados da E1" acima (1wk/1mo no meio do período, vela intraday fora da grade, `time` negativo antes de 1970).
+- **Verificado:**
+  - `npm test`: 807 testes ok; `node docs/verificar-cobertura.mjs`: ok;
+  - server local (instância própria em outra porta) contra o Yahoo de verdade: MSTR, PETR4.SA, ^GSPC, GC=F e USDBRL=X em 1d, 1w, 1M, 1h, 4h, 15m e 1m, paginando com `before` até a página curta, sem velas repetidas entre páginas. MSTR 1d desde 11/06/1998 (7.180 velas, 8 páginas); ^GSPC 1d desde 30/12/1927 (24.864 velas, 25 páginas); PETR4.SA em BRL; USDBRL=X e ^GSPC 1d com volume 0/em dinheiro conforme o Yahoo;
+  - casos de borda: `2h` → 400; `Y:mstr` → vira `Y:MSTR`; `Y:../x` → 400; `range=90d` → velas 1d; símbolo inexistente → 500 "Ativo não encontrado no Yahoo Finance"; `/futures-data/Y:MSTR` continua 400; BTC continua igual.
+- **Não verificado:** nada na interface (a E1 não tem interface); a cauda de 60 s com o pregão aberto (o mercado dos EUA estava fechado; só o câmbio estava aberto); 429 real do Yahoo (não aconteceu; o teto local de 60/min, sim).
+- **Próximo passo: E2.**

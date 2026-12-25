@@ -1,10 +1,12 @@
 // Gráfico de preço (rota /price-chart/:asset): velas OHLC em USDT (o USDT em BRL: par USDTBRL), por tamanho de
-// vela ou por período.
+// vela ou por período. Ativo do Yahoo Finance (id "Y:<símbolo>") vai para services/yahooChart.js.
 import { cached } from "../lib/cache.js";
 import { publicGet } from "../binance/client.js";
 import { getAllPrices } from "../binance/market.js";
 import { liveCandle } from "../stream/marketStore.js";
 import { klineRowToPoint, mergeLivePoint } from "../lib/klines.js";
+import { isYahooId } from "../lib/yahoo.js";
+import { buildYahooChart } from "./yahooChart.js";
 
 const CHART_RANGES = {
 	"7d": { interval: "1h", limit: 168 },
@@ -58,6 +60,7 @@ export async function buildPriceChart(asset, { range = "30d", interval = null, l
 		: before
 			? { interval: base.interval, limit: OLDER_PAGE_LIMIT }
 			: base;
+	if (isYahooId(asset)) return buildYahooChart(asset, { interval: config.interval, limit: config.limit, before });
 	const endParam = before ? `&endTime=${before - 1}` : "";
 	const { symbol, inverted, usdtQuoted } = await resolveChartSymbol(asset);
 	const page = await cached(`chart:${symbol}:${config.interval}:${config.limit}:${before || ""}`, 60 * 1000, async () => {

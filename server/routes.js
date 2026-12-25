@@ -6,6 +6,8 @@ import { buildPositionHistory } from "./services/positionHistory.js";
 import { buildOpenOrders, groupOrdersByAsset } from "./services/openOrders.js";
 import { buildExecutedOrders } from "./services/executedOrders.js";
 import { buildPriceChart, CHART_INTERVALS } from "./services/priceChart.js";
+import { isYahooInterval } from "./services/yahooChart.js";
+import { isYahooId } from "./lib/yahoo.js";
 import { buildOrderHistory } from "./services/orderHistory.js";
 import { buildAssetTrades } from "./services/assetTrades.js";
 import { buildLiquidationMap } from "./services/liquidationMap.js";
@@ -73,6 +75,15 @@ function accountScope(req, res, next) {
 function validAsset(req, res, next) {
 	const asset = String(req.params.asset).toUpperCase();
 	if (!/^[A-Z0-9]{1,20}$/.test(asset)) return res.status(400).json({ error: "Moeda inválida" });
+	req.asset = asset;
+	next();
+}
+
+// Ativo do gráfico de preço: moeda da Binance (como em validAsset) ou ativo do Yahoo Finance ("Y:<símbolo>", ex.:
+// Y:MSTR, Y:^GSPC; regex fechada em server/lib/yahoo.js). Vai para req.asset. Só a rota das velas aceita id Yahoo.
+function validChartAsset(req, res, next) {
+	const asset = String(req.params.asset).toUpperCase();
+	if (!/^[A-Z0-9]{1,20}$/.test(asset) && !isYahooId(asset)) return res.status(400).json({ error: "Moeda inválida" });
 	req.asset = asset;
 	next();
 }
@@ -281,12 +292,16 @@ export function registerRoutes(app) {
 	// Série de preços de uma moeda em USDT.
 	//   ?interval=<CHART_INTERVALS: 1s…1M> [&limit=1..1000] [&before=ms]  → velas desse tamanho (usado pelo gráfico)
 	//   ?range=7d|30d|90d|1y|all ou <n>d|<n>m|<n>y [&before=ms] → tamanho escolhido pelo período (compat.)
-	app.get("/price-chart/:asset", validAsset, (req, res, next) => {
+	//   :asset = moeda da Binance ou ativo do Yahoo "Y:<símbolo>" (só 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w, 1M; moeda nativa)
+	app.get("/price-chart/:asset", validChartAsset, (req, res, next) => {
 		const interval = req.query.interval ? String(req.query.interval) : null;
 		if (interval && !CHART_INTERVALS.has(interval)) {
 			return res.status(400).json({ error: "Intervalo inválido" });
 		}
-		const before = Number(req.query.before);
+		if (interval && isYahooId(req.asset) && !isYahooInterval(interval)) {
+			return res.status(400).json({ error: "Tamanho de vela indisponível para este ativo" });
+		}
+		const before = req.query.before ? Number(req.query.before) : NaN;
 		const limit = Number(req.query.limit);
 
 		return handle(() =>
@@ -294,7 +309,8 @@ export function registerRoutes(app) {
 				range: String(req.query.range || "30d"),
 				interval,
 				limit: Number.isInteger(limit) ? Math.min(1000, Math.max(1, limit)) : null,
-				before: Number.isFinite(before) && before > 0 ? before : null,
+				// ativo do Yahoo pode ter velas antes de 1970 (^GSPC desde 1927): before negativo vale
+				before: Number.isFinite(before) && (before > 0 || isYahooId(req.asset)) ? before : null,
 			})
 		)(req, res, next);
 	});

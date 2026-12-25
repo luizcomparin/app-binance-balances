@@ -11,7 +11,7 @@ storage: []
 
 Todas as rotas estão em `server/routes.js`. Do lado da página, as funções correspondentes estão em `public/api/binance.js`. Formato de erro e o `handle()`: ver [visao-geral](../arquitetura/visao-geral.md#contrato-de-erro).
 
-**Validação comum de `:asset`:** o middleware `validAsset` (em `routes.js`) faz `String(param).toUpperCase()` + `/^[A-Z0-9]{1,20}$/`, senão responde `400 { error: "Moeda inválida" }`. A moeda normalizada fica em `req.asset`. Vale para todas as rotas com `:asset`.
+**Validação comum de `:asset`:** o middleware `validAsset` (em `routes.js`) faz `String(param).toUpperCase()` + `/^[A-Z0-9]{1,20}$/`, senão responde `400 { error: "Moeda inválida" }`. A moeda normalizada fica em `req.asset`. Vale para todas as rotas com `:asset`, menos `/price-chart/:asset`, que usa `validChartAsset`: aceita também um ativo do Yahoo Finance, `Y:<símbolo>` (ex.: `Y:MSTR`, `Y:PETR4.SA`, `Y:^GSPC`; regex fechada em `server/lib/yahoo.js`). As demais rotas recusam id Yahoo com 400, de propósito.
 
 **Sem chave da Binance:** as rotas que chamam `signedGet` respondem `401 { code: "API_KEY_MISSING" }`. São elas `/raw`, `/balances`, `/positions`, `/avg-buy-prices`, `/orders*`, `/order-history`, `/trade-history`, `/position-history` e `/executed-orders`. As rotas de mercado (`/price-chart`, `/liquidation-map`, `/futures-data`, `/fear-greed`, `/mining-cost`) funcionam sem chave.
 
@@ -44,7 +44,7 @@ Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**)
 | `GET /fear-greed` | `buildFearGreed` | `fetchFearGreed` | PriceChartPanel (painel Fear & Greed), signalsPanel (sinais) | 10 min |
 | `GET /mining-cost` | `buildMiningCost` | `fetchMiningCost` | PriceChartPanel (camada custo de mineração, só BTC) | 6 h |
 | `GET /executed-orders` | `buildExecutedOrders` | `fetchExecutedOrders` | ExecutedOrdersPanel, `chartData.loadMyOrders` | 15 s + trades |
-| `GET /price-chart/:asset` | `buildPriceChart` | `fetchKlines` | `chartData.getKlines` | 60 s |
+| `GET /price-chart/:asset` | `buildPriceChart` (ativo Yahoo: `buildYahooChart`) | `fetchKlines` | `chartData.getKlines` | 60 s (Yahoo: série 1 h ou 15 min + velas recentes 60 s) |
 | `GET /market-assets` | `buildMarketAssets` | `fetchMarketAssets` | watchlist do gráfico (`watchlistStore.js`) | 15 s (ticker 24h) e 6 h (`exchangeInfo`) |
 | `GET /live` (SSE) | `openLiveStream` (`services/live.js`) | — (`EventSource` em `core/live.js`) | core/live.js → `PRICES_UPDATED`, `CANDLE_UPDATED`, `WATCH_QUOTES_UPDATED`, `LIVE_STATUS` | streams da Binance (`marketStore`, em memória) |
 | `GET`, `POST`, `PUT`, `DELETE /alerts...` | `alerts` (`services/alerts.js`) | `fetchAlerts`, `sendAlert` | `alerts/alertsMenu.js` → `ALERTS_UPDATED` | em memória e em `data/alerts.json` |
@@ -160,6 +160,14 @@ Parâmetros:
 Resposta: `{ asset, symbol, quote, interval, points: [{ time, open, high, low, close, volume, buyVolume }] }`. Na página mais recente (sem `before`), se o tempo real acompanha o par + vela, a última vela vem do stream. `quote` é a moeda dos preços: `"USDT"` ou, para `asset = USDT`, `"BRL"` (par `USDTBRL` como na Binance, sem inverter). O volume vem em USDT. `buyVolume` é a parte do volume que veio de compras agressivas da moeda (o *taker buy*), também em USDT, e alimenta o indicador CVD/Delta. No par invertido, vale `volume − USDT comprado`. Para moeda só com par `USDT<asset>`, o preço é invertido.
 
 Erro quando não existe par: `500 "Não existe par X/USDT na Binance"` (ou `"Não existe par USDT/BRL na Binance"`). Veja [velas-e-timeframe](../funcionalidades/grafico-de-preco/velas-e-timeframe.md).
+
+**Ativo do Yahoo Finance** (`:asset` = `Y:<símbolo>`, na URL com `encodeURIComponent`, ex.: `/price-chart/Y%3AMSTR`; minúsculas viram maiúsculas). Em construção: a página ainda não pede esses ids (ver [spec](../specs/acoes-yahoo-finance.md)).
+- `interval` só `1m|5m|15m|30m|1h|4h|1d|1w|1M`; outro de `CHART_INTERVALS` dá `400 "Tamanho de vela indisponível para este ativo"`. Sem `interval`, o `range` escolhe a vela como para as criptos (todas as que ele escolhe existem no Yahoo).
+- `before` pode ser **negativo** (velas antes de 1970: o ^GSPC vai até 1927).
+- Resposta: `{ asset: "Y:MSTR", symbol: "MSTR", source: "yahoo", quote, name, instrumentType, timezone, priceHint, session, interval, points }`. `quote` é a **moeda nativa** do ativo (`"USD"`, `"BRL"`…); `instrumentType` = `EQUITY | ETF | INDEX | FUTURE | CURRENCY`; `timezone` = fuso da bolsa; `priceHint` = casas decimais; `session` = `{ startMs, endMs }` do pregão regular de hoje, ou `null`.
+- `points`: mesmo formato. 1d/1w/1M começam às 00:00 UTC da data da bolsa (1w na segunda, 1M no dia 1). `volume` em dinheiro, na moeda do ativo (ações × fechamento; índice e câmbio costumam vir com 0). `buyVolume` é sempre `null` (sem CVD).
+- Paginação igual à das criptos: as `limit` velas mais recentes antes de `before`; página com menos de `limit` = começo do histórico. O intraday só vai até a retenção do Yahoo (1h/4h: 729 dias; 5m–30m: 59 dias; 1m: 29 dias); antes disso, página vazia.
+- Erros (500): `"Ativo não encontrado no Yahoo Finance: …"`, `"Período indisponível no Yahoo Finance: …"`, `"Yahoo Finance indisponível: …"` e o limite local de 60 requisições por minuto (`"Limite de requisições da Yahoo Finance atingido (tente em Ns)"`).
 
 ### `GET /order-book/:asset`
 Conexão **Server-Sent Events** com o livro de ordens de `<MOEDA>/USDT` (mercado real), agrupado em faixas de `?step=0.01` (obrigatório; inválido = 400). Só aceita `Host`/`Origin` do dashboard. Eventos:

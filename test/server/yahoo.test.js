@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	aggregateDaily,
 	chartErrorMessage,
 	chartMeta,
 	chartPath,
@@ -168,6 +169,61 @@ test("chartToPoints: intraday mantém o horário real, em ordem; resposta vazia 
 	assert.deepEqual(chartToPoints(result, "1h").map((p) => p.time), [1798131600000, 1798135200000]);
 	assert.deepEqual(chartToPoints({ meta: {}, indicators: { quote: [{}] } }, "1h"), []);
 	assert.deepEqual(chartToPoints(null, "1d"), []);
+});
+
+// MSTR e ^GSPC em 24/12/2026 (pregão curto, das 14:30 às 18:00 UTC): o último trecho vem marcado às 18:00
+test("chartToPoints: intraday, a vela marcada no fim do pregão de hoje volta para a vela da grade dela", () => {
+	const meta = { exchangeTimezoneName: "America/New_York", currentTradingPeriod: { regular: { start: 1798122600, end: 1798135200 } } };
+	const h4 = {
+		meta,
+		timestamp: [1798050600, 1798122600, 1798135200],
+		indicators: quoteOf([60.79, 63.835, 65.68], [61.7099, 66.325, 66.16], [60.62, 62.51, 64.21], [61.375, 65.6642, 64.98], [7347849, 26553820, 0]),
+	};
+	const points = chartToPoints(h4, "4h");
+	assert.deepEqual(points.map((p) => p.time), [1798050600000, 1798122600000]);
+	assert.deepEqual(points[1], { time: 1798122600000, open: 63.835, high: 66.325, low: 62.51, close: 64.98, volume: 26553820 * 65.6642, buyVolume: null });
+	// 1h: a vela das 17:30 veio vazia e o trecho dela, às 18:00
+	const h1 = {
+		meta,
+		timestamp: [1798129800, 1798133400, 1798135200],
+		indicators: quoteOf([7434.81, null, 7434.63], [7440, null, 7436], [7430, null, 7429], [7434.76, null, 7430.93], [187977918, null, 414425003]),
+	};
+	assert.deepEqual(chartToPoints({ ...h1, meta }, "1h").map((p) => p.time), [1798129800000, 1798133400000]);
+	// sem o pregão no meta, a grade da vela anterior dá o mesmo resultado no 4h
+	assert.deepEqual(chartToPoints({ ...h4, meta: { exchangeTimezoneName: "America/New_York" } }, "4h").map((p) => p.time), [1798050600000, 1798122600000]);
+});
+
+// USDBRL=X, 15m em 25/12/2026: com o mercado aberto, a última vela vem com o horário de agora (00:35:41)
+test("chartToPoints: intraday, a vela 'de agora' fora da grade volta para a vela da grade dela", () => {
+	const result = {
+		meta: { exchangeTimezoneName: "Europe/London", currentTradingPeriod: { regular: { start: 1798156800, end: 1798243140 } } },
+		timestamp: [1798157700, 1798158600, 1798158941],
+		indicators: quoteOf([5.6487, 5.642, 5.642], [5.6487, 5.642, 5.642], [5.6487, 5.642, 5.642], [5.6487, 5.642, 5.642], [0, 0, 0]),
+	};
+	assert.deepEqual(chartToPoints(result, "15m").map((p) => p.time), [1798157700000, 1798158600000]);
+	// na grade já (1m às 00:35 exato): fica onde está
+	const onGrid = { ...result, timestamp: [1798158840, 1798158900] };
+	assert.deepEqual(chartToPoints(onGrid, "1m").map((p) => p.time), [1798158840000, 1798158900000]);
+});
+
+test("aggregateDaily: diárias → semanas (segunda) e meses (dia 1), com volume somado", () => {
+	const day = (iso, open, high, low, close, volume) => ({ time: utc(`${iso}T00:00`), open, high, low, close, volume, buyVolume: null });
+	const daily = [
+		day("2026-11-27", 10, 12, 9, 11, 100), // sexta
+		day("2026-11-30", 11, 13, 10, 12, 200), // segunda (novembro)
+		day("2026-12-01", 12, 15, 11, 14, 300), // terça (dezembro)
+		day("2026-12-02", 14, 14, 8, 9, 400),
+	];
+	assert.deepEqual(aggregateDaily(daily, "1w"), [
+		{ time: utc("2026-11-23T00:00"), open: 10, high: 12, low: 9, close: 11, volume: 100, buyVolume: null },
+		{ time: utc("2026-11-30T00:00"), open: 11, high: 15, low: 8, close: 9, volume: 900, buyVolume: null },
+	]);
+	assert.deepEqual(aggregateDaily(daily, "1M"), [
+		{ time: utc("2026-11-01T00:00"), open: 10, high: 13, low: 9, close: 12, volume: 300, buyVolume: null },
+		{ time: utc("2026-12-01T00:00"), open: 12, high: 15, low: 8, close: 9, volume: 700, buyVolume: null },
+	]);
+	assert.equal(aggregateDaily(daily, "1d"), null);
+	assert.deepEqual(aggregateDaily([], "1w"), []);
 });
 
 test("chartMeta: moeda, nome, tipo, fuso e pregão de hoje", () => {

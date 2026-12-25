@@ -1,7 +1,7 @@
 ---
 titulo: Velas, período e tamanho de vela
 resumo: /price-chart devolve velas OHLC+volume em USDT; o front combina período (janela) e tamanho da vela como no TradingView, pagina até 3000 velas, carrega histórico antigo ao arrastar e converte fuso.
-arquivos: [server/services/priceChart.js, public/components/price-chart/timeframe.js, public/components/price-chart/chartPosition.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/axis.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js]
+arquivos: [server/services/priceChart.js, server/services/yahooChart.js, public/components/price-chart/timeframe.js, public/components/price-chart/chartPosition.js, public/components/price-chart/chartData.js, public/components/price-chart/chart/axis.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/PriceChartPanel.js]
 rotas: [GET /price-chart/:asset]
 eventos: []
 storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, priceChartInterval, priceChartIntervalFavorites, priceChartPosition]
@@ -35,6 +35,18 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 - Volume em USDT: `k[7]` (volume na moeda de cotação) ou, no par invertido e no USDT/BRL, `k[5]`.
 - `buyVolume` (compras agressivas, em USDT, para o CVD/Delta): `k[10]` (*taker buy* na cotação); no par invertido, `volume − k[9]`; no USDT/BRL, `k[9]` (USDT comprado).
 - Cache de 60 s por `símbolo:intervalo:limite:before`.
+
+### Ativo do Yahoo Finance (`Y:<símbolo>`, em construção)
+
+Ações, ETFs, índices, futuros e câmbio do Yahoo (ex.: `Y:MSTR`) usam a mesma rota: `buildPriceChart` despacha para `buildYahooChart` (`services/yahooChart.js`) quando `isYahooId(asset)`. A página ainda não abre esses ativos (E2 da [spec](../../specs/acoes-yahoo-finance.md)).
+
+- Só as velas que o Yahoo dá prontas: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w, 1M (`YAHOO_INTERVALS`, `server/lib/yahoo.js`). As outras dão 400 na rota.
+- Preços na moeda nativa (`quote` = `meta.currency`: MSTR em USD, PETR4.SA em BRL), mais `source: "yahoo"`, `name`, `instrumentType`, `timezone`, `priceHint` e `session` na resposta.
+- O Yahoo só pagina por período do calendário, e um pregão de 6,5 h dá poucas velas por dia. Por isso a **série inteira** de cada (símbolo, vela) fica em cache no server e é cortada em páginas (`pageOf`): o front pagina com `before` como nas criptos.
+  - Histórico: 1d/1w/1M desde 1900 numa requisição (1 h de cache); intraday dentro da retenção (1h/4h: 729 dias; 5m–30m: 59; 1m: 29, em 5 requisições), 15 min de cache.
+  - Velas recentes, 60 s de cache, fundidas por cima: no intraday, os últimos 5 dias na mesma vela; em 1d/1w/1M, 70 dias de velas **diárias**, das quais saem a semana e o mês correntes (`aggregateDaily`, `joinTail`). Pedido direto no 1wk/1mo com início no meio do período, o Yahoo devolve só a vela de hoje.
+- Conversão (`chartToPoints`): linhas com `null` saem; 1d/1w/1M às 00:00 UTC da data da bolsa; volume em dinheiro (ações × fechamento), `buyVolume: null`; a última vela intraday fora da grade (a "de agora" ou a marcada no fim do pregão) volta para a vela da grade dela.
+- Velas antes de 1970 têm `time` negativo, e `before` negativo é aceito.
 
 ## Página
 
@@ -98,6 +110,7 @@ Chave `asset|interval|before`. A página mais recente vale 60 s; as páginas ant
 - **Velas curtas (segundos e minutos):** o limite de `MAX_CANDLES` (3000 velas) encurta a janela (1s ≈ 50 min; 1m ≈ 2 dias). O período mostrado segue as regras de sempre (`rangeForSpan`), então abaixo de 7 dias aparece o botão mais próximo (7d), embora a janela na tela seja menor. Arrastar para o passado continua carregando mais velas.
 - **Futuros e liquidações em velas fora de 1h/4h/D:** vêm no período de `sourcePeriod` e são encaixados nas velas (`alignToBars`). Em velas menores que 1h, o valor de cada hora cai na primeira vela da hora; em 6h, 8h e 12h, várias leituras de 4h entram na mesma vela.
 - Erro de carga: `#price-chart-error` com a mensagem, e o gráfico é limpo.
+- **Ativo do Yahoo, intraday antigo:** antes da retenção do Yahoo (1m: 29 dias; 5m–30m: 59; 1h/4h: 729) não há velas; a página vem vazia, o que é o "começo do histórico".
 
 ## Como verificar
 

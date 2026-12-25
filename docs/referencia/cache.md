@@ -32,6 +32,8 @@ O app tem **duas camadas de cache**: memória do server, que se perde ao reinici
 | Trades de uma moeda | `assetTrades:<ASSET>` | 30 s | `services/assetTrades.js` |
 | Posição depois de cada trade (replay) | `positionHistory:<ASSET>` | 30 s | `services/positionHistory.js` |
 | Velas | `chart:<SYMBOL>:<interval>:<limit>:<before>` | 60 s | `services/priceChart.js` |
+| Velas do Yahoo: série inteira | `yahoo:history:<símbolo>:<interval>` | 1 h (1d/1w/1M); 15 min (intraday) | `services/yahooChart.js` |
+| Velas do Yahoo: velas recentes (fundidas por cima da série) | `yahoo:tail:<símbolo>:<1d ou interval>` (1d/1w/1M dividem a mesma, de velas diárias) | 60 s | `services/yahooChart.js` |
 | Dados de futuros | `futures:<ASSET>:<period>` | 2 min | `services/futuresData.js` |
 | Mapa de liquidação | `liqmap:<ASSET>:real` (com chave da Coinalyze) / `liqmap:<ASSET>:est` (sem) | 5 min | `services/liquidationMap.js` |
 | Liquidações reais | `liquidations:<ASSET>:<interval>` | 5 min | `services/liquidations.js` |
