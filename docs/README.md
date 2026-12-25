@@ -13,7 +13,8 @@ Documentação oficial do app. Comece pelo [AGENTS.md](../AGENTS.md), que traz a
 | `sinais/` | Sinais de compra e venda: visão, catálogo de sinais, etapas e calibração | Antes de mexer nos sinais |
 | `decisoes.md` | Comportamentos intencionais que parecem "errados" | Antes de "corrigir" algo |
 | `debitos-tecnicos.md` | Duplicações, padrões inconsistentes, bugs suspeitos | Ao planejar refatorações |
-| `backlog/` | Ideias avaliadas e não implementadas | Ao planejar funcionalidades |
+| `specs/` | Specs de tarefas grandes: plano, etapas, checklist, critérios de aceite, armadilhas e histórico de progresso ([padrão](specs/README.md)) | Antes de começar ou retomar uma tarefa de várias etapas |
+| `backlog/` | Ideias avaliadas e não implementadas (e os planos antigos, anteriores ao padrão de specs) | Ao planejar funcionalidades |
 | `historico/` | Documentos antigos, **desatualizados** | Só por curiosidade |
 
 ### Cabeçalho dos docs
@@ -109,6 +110,10 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 - [sinais/catalogo-de-sinais.md](sinais/catalogo-de-sinais.md): cada sinal, com regra, limiares e fonte; candidatos futuros.
 - [sinais/planejamento.md](sinais/planejamento.md): etapas da v1, pendências, preparos da v2 e ideias futuras.
 - [sinais/calibracao.md](sinais/calibracao.md): varredura histórica que embasou a regra do placar; o que ficou em aberto.
+
+**Specs (tarefas grandes)**
+- [specs/README.md](specs/README.md): o padrão (quando criar, cabeçalho, modelo) e a lista de specs.
+- [specs/acoes-yahoo-finance.md](specs/acoes-yahoo-finance.md): ações, ETFs, índices, commodities e câmbio no gráfico de preço via Yahoo Finance (planejada).
 
 **Outros**
 - [decisoes.md](decisoes.md) · [debitos-tecnicos.md](debitos-tecnicos.md) · [backlog/ideias-futuras.md](backlog/ideias-futuras.md) · [backlog/tempo-real.md](backlog/tempo-real.md) (plano e progresso do tempo real) · [backlog/negociacao-spot.md](backlog/negociacao-spot.md) (plano de negociação Spot) · [backlog/subcontas.md](backlog/subcontas.md) (plano de subcontas) · [historico/analise-2026-11-18.md](historico/analise-2026-11-18.md) (desatualizado)

@@ -59,6 +59,7 @@ public/
   components/price-chart/  gráfico de preço (o maior módulo; ver docs/funcionalidades/grafico-de-preco)
 test/                      testes das funções puras (server/ e public/), rodados por npm test
 docs/                      documentação oficial (índice em docs/README.md)
+docs/specs/                specs: plano, progresso e checklist de cada tarefa grande (padrão em docs/specs/README.md)
 ```
 
 ## Onde está cada coisa: "quero mexer em…"
@@ -110,6 +111,8 @@ docs/                      documentação oficial (índice em docs/README.md)
 | Decisões intencionais (não "corrigir") | [decisoes.md](docs/decisoes.md) | — |
 | Débitos técnicos, código duplicado, bugs suspeitos | [debitos-tecnicos.md](docs/debitos-tecnicos.md) | — |
 | Ideias ainda não implementadas | [backlog/ideias-futuras.md](docs/backlog/ideias-futuras.md) | — |
+| **Tarefa grande, de várias etapas** (padrão de spec: plano, etapas, checklist, critérios de aceite, armadilhas, histórico) | [specs/README.md](docs/specs/README.md) | `docs/specs/*.md` |
+| **Ações, ETFs, índices, commodities e câmbio no gráfico** (Yahoo Finance, ex.: MSTR; planejada) | [specs/acoes-yahoo-finance.md](docs/specs/acoes-yahoo-finance.md) | — |
 | **Negociação Spot** (modo Negociável, boleta, ordens; em andamento, plano em [backlog/negociacao-spot.md](docs/backlog/negociacao-spot.md)) | [funcionalidades/negociacao.md](docs/funcionalidades/negociacao.md) | `server/trading/*`, `services/trading.js`, `core/trading.js`, `components/order-ticket/*`, `components/order-edit/*`, `chart/orderLines.js` |
 | Livro de ordens da boleta (ofertas ao vivo; clicar num preço preenche a boleta) | [funcionalidades/livro-de-ordens.md](docs/funcionalidades/livro-de-ordens.md) | `services/orderBook.js`, `lib/orderBook.js`, `order-ticket/OrderBook.js` |
 | **Conta exibida** (seletor Acumulação \| Trade; escopo de conta por requisição) e plano das **subcontas** | [funcionalidades/contas.md](docs/funcionalidades/contas.md), [backlog/subcontas.md](docs/backlog/subcontas.md) | `lib/accountScope.js`, `lib/accountCredentials.js`, `core/viewAccount.js` |
@@ -157,5 +160,6 @@ Os detalhes ficam em [convencoes.md](docs/arquitetura/convencoes.md#checklists).
 
 - Atualize os docs **no mesmo commit** da mudança de código. Ajuste também o cabeçalho YAML: `arquivos`, `rotas`, `eventos`, `storage`.
 - Referencie **arquivos e nomes de função/id do DOM**, nunca números de linha.
+- **Tarefa grande, de várias etapas:** antes do código, crie uma spec em `docs/specs/` seguindo o modelo de [docs/specs/README.md](docs/specs/README.md) (plano, decisões, achados, etapas com checklist, critérios de aceite, armadilhas, histórico de progresso). A cada etapa, atualize a spec **no mesmo commit**: checklist, histórico, achados novos. Ao retomar uma tarefa assim, leia a spec primeiro.
 - Funcionalidade nova ganha doc novo, seguindo o modelo de [docs/README.md](docs/README.md#modelo-de-doc-de-funcionalidade), e uma linha na tabela acima.
 - Todo arquivo de `server/` e `public/` deve aparecer no `arquivos:` de algum doc. Para conferir: `node docs/verificar-cobertura.mjs`.
