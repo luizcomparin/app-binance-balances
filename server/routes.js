@@ -7,7 +7,8 @@ import { buildOpenOrders, groupOrdersByAsset } from "./services/openOrders.js";
 import { buildExecutedOrders } from "./services/executedOrders.js";
 import { buildPriceChart, CHART_INTERVALS } from "./services/priceChart.js";
 import { isYahooInterval } from "./services/yahooChart.js";
-import { isYahooId } from "./lib/yahoo.js";
+import { isYahooId, parseSearchTerm, parseYahooIds, MAX_QUOTE_IDS, SEARCH_TERM_MAX } from "./lib/yahoo.js";
+import { searchYahoo, yahooQuotes } from "./services/yahooMarket.js";
 import { buildOrderHistory } from "./services/orderHistory.js";
 import { buildAssetTrades } from "./services/assetTrades.js";
 import { buildLiquidationMap } from "./services/liquidationMap.js";
@@ -268,6 +269,22 @@ export function registerRoutes(app) {
 
 	// Moedas que o gráfico abre (pares em USDT + USDT/BRL), com preço e 24h: busca do "+" da lista de moedas
 	app.get("/market-assets", handle(() => buildMarketAssets()));
+
+	// Busca do "+" da aba Yahoo da lista de moedas: ações, ETFs, índices, futuros e câmbio (sem cripto)
+	//   ?q=<ticker ou nome, 1 a 40 caracteres> → { results: [{ id: "Y:MSTR", symbol, name, type, exchange }] }
+	app.get("/yahoo/search", (req, res, next) => {
+		if (!parseSearchTerm(req.query.q)) return res.status(400).json({ error: `Termo de busca inválido (1 a ${SEARCH_TERM_MAX} caracteres)` });
+		return handle(() => searchYahoo(req.query.q))(req, res, next);
+	});
+
+	// Cotação de hoje dos ativos da aba Yahoo (a lista pede a cada 60 s; nunca pelo /live)
+	//   ?ids=Y:MSTR,Y:PETR4.SA (até 50) → { quotes: { "Y:MSTR": { price, change24hPct, currency, name } } }
+	app.get("/yahoo/quotes", (req, res, next) => {
+		const ids = parseYahooIds(req.query.ids);
+		if (!ids) return res.status(400).json({ error: `Lista de ativos do Yahoo inválida (até ${MAX_QUOTE_IDS} ids Y:<símbolo>)` });
+		if (!ids.length) return res.json({ quotes: {} });
+		return handle(() => yahooQuotes(ids))(req, res, next);
+	});
 
 	// Tempo real (Server-Sent Events): preços da carteira, P&L e a vela em andamento do gráfico
 	//   ?chart=MOEDA&interval=<CHART_INTERVALS: 1s…1M> → também a vela do gráfico aberto

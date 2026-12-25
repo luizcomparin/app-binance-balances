@@ -2,7 +2,7 @@
 titulo: Referência da API local
 resumo: Todas as rotas HTTP do server, com parâmetros, validação, resposta, erros, serviço responsável e quem consome na página.
 arquivos: [server/routes.js, public/api/binance.js]
-rotas: [GET /settings/api-key, POST /settings/api-key, GET /settings/coinalyze-key, POST /settings/coinalyze-key, POST /cache/clear, GET /raw, GET /balances, GET /positions, GET /avg-buy-prices, GET /orders, GET /orders/:asset, GET /order-history/:asset, GET /trade-history/:asset, GET /position-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost, GET /market-assets, GET /executed-orders, GET /price-chart/:asset, GET /live, GET /alerts, POST /alerts, PUT /alerts/:id, POST /alerts/:id/active, DELETE /alerts/:id, POST /alerts/test, POST /alerts/muted, DELETE /alerts/history, GET /site, GET /site/:page]
+rotas: [GET /settings/api-key, POST /settings/api-key, GET /settings/coinalyze-key, POST /settings/coinalyze-key, POST /cache/clear, GET /raw, GET /balances, GET /positions, GET /avg-buy-prices, GET /orders, GET /orders/:asset, GET /order-history/:asset, GET /trade-history/:asset, GET /position-history/:asset, GET /liquidation-map/:asset, GET /futures-data/:asset, GET /liquidations/:asset, GET /fear-greed, GET /mining-cost, GET /market-assets, GET /yahoo/search, GET /yahoo/quotes, GET /executed-orders, GET /price-chart/:asset, GET /live, GET /alerts, POST /alerts, PUT /alerts/:id, POST /alerts/:id/active, DELETE /alerts/:id, POST /alerts/test, POST /alerts/muted, DELETE /alerts/history, GET /site, GET /site/:page]
 eventos: []
 storage: []
 ---
@@ -46,6 +46,8 @@ Toda rota aceita `?account=main|trade` (ausente = `main`; outro valor = **400**)
 | `GET /executed-orders` | `buildExecutedOrders` | `fetchExecutedOrders` | ExecutedOrdersPanel, `chartData.loadMyOrders` | 15 s + trades |
 | `GET /price-chart/:asset` | `buildPriceChart` (ativo Yahoo: `buildYahooChart`) | `fetchKlines` | `chartData.getKlines` | 60 s (Yahoo: série 1 h ou 15 min + velas recentes 60 s) |
 | `GET /market-assets` | `buildMarketAssets` | `fetchMarketAssets` | watchlist do gráfico (`watchlistStore.js`) | 15 s (ticker 24h) e 6 h (`exchangeInfo`) |
+| `GET /yahoo/search` | `searchYahoo` (`services/yahooMarket.js`) | `fetchYahooSearch` | busca do "+" da aba Yahoo da watchlist (`watchlistSearch.js`) | 10 min por termo |
+| `GET /yahoo/quotes` | `yahooQuotes` (`services/yahooMarket.js`) | `fetchYahooQuotes` | cotações da aba Yahoo da watchlist (`watchlistStore.loadYahooQuotes`, a cada 60 s) | 60 s por grupo de 20 símbolos |
 | `GET /live` (SSE) | `openLiveStream` (`services/live.js`) | — (`EventSource` em `core/live.js`) | core/live.js → `PRICES_UPDATED`, `CANDLE_UPDATED`, `WATCH_QUOTES_UPDATED`, `LIVE_STATUS` | streams da Binance (`marketStore`, em memória) |
 | `GET`, `POST`, `PUT`, `DELETE /alerts...` | `alerts` (`services/alerts.js`) | `fetchAlerts`, `sendAlert` | `alerts/alertsMenu.js` → `ALERTS_UPDATED` | em memória e em `data/alerts.json` |
 | `GET /order-book/:asset` (SSE) | `openOrderBook` (`services/orderBook.js`) | — (`EventSource` em `OrderBook.js`) | livro de ordens da boleta | livro em memória, enquanto houver página |
@@ -161,7 +163,7 @@ Resposta: `{ asset, symbol, quote, interval, points: [{ time, open, high, low, c
 
 Erro quando não existe par: `500 "Não existe par X/USDT na Binance"` (ou `"Não existe par USDT/BRL na Binance"`). Veja [velas-e-timeframe](../funcionalidades/grafico-de-preco/velas-e-timeframe.md).
 
-**Ativo do Yahoo Finance** (`:asset` = `Y:<símbolo>`, na URL com `encodeURIComponent`, ex.: `/price-chart/Y%3AMSTR`; minúsculas viram maiúsculas). Em construção: a página ainda não pede esses ids (ver [spec](../specs/acoes-yahoo-finance.md)).
+**Ativo do Yahoo Finance** (`:asset` = `Y:<símbolo>`, na URL com `encodeURIComponent`, ex.: `/price-chart/Y%3AMSTR`; minúsculas viram maiúsculas). A página abre esses ids pela aba Yahoo da watchlist (ver [spec](../specs/acoes-yahoo-finance.md)).
 - `interval` só `1m|5m|15m|30m|1h|4h|1d|1w|1M`; outro de `CHART_INTERVALS` dá `400 "Tamanho de vela indisponível para este ativo"`. Sem `interval`, o `range` escolhe a vela como para as criptos (todas as que ele escolhe existem no Yahoo).
 - `before` pode ser **negativo** (velas antes de 1970: o ^GSPC vai até 1927).
 - Resposta: `{ asset: "Y:MSTR", symbol: "MSTR", source: "yahoo", quote, name, instrumentType, timezone, priceHint, session, interval, points }`. `quote` é a **moeda nativa** do ativo (`"USD"`, `"BRL"`…); `instrumentType` = `EQUITY | ETF | INDEX | FUTURE | CURRENCY`; `timezone` = fuso da bolsa; `priceHint` = casas decimais; `session` = `{ startMs, endMs }` do pregão regular de hoje, ou `null`.
@@ -200,6 +202,16 @@ Erros `{ error }`: `400` campo inválido, `404` alerta inexistente, `409` conta 
 
 ### `GET /market-assets`
 `{ assets: [{ asset, price, change24hPct | null, volumeUSDT }] }`, por volume de 24h (do maior para o menor). Só dados de mercado: moedas com par `XUSDT` em negociação e o USDT (preço em BRL, do `USDTBRL`). Veja [watchlist-e-seletor](../funcionalidades/grafico-de-preco/watchlist-e-seletor.md#adicionar-e-excluir-moedas).
+
+### `GET /yahoo/search?q=`
+Busca de ativos do Yahoo Finance por ticker ou nome, para o "+" da aba Yahoo da watchlist. `q`: 1 a 40 caracteres (sem espaços nas pontas); fora disso, `400 "Termo de busca inválido (1 a 40 caracteres)"`.
+
+Resposta: `{ results: [{ id: "Y:MSTR", symbol: "MSTR", name | null, type, exchange | null }] }`, até 20, na ordem de relevância do Yahoo. `type` = `EQUITY | ETF | INDEX | FUTURE | CURRENCY | MUTUALFUND` (cripto, opções e outros tipos ficam fora). Se o termo tem forma de ticker e a busca do Yahoo não o trouxe (ex.: `USDBRL=X`; o Yahoo só acha `BRL=X`), o server confere o ticker no `/v7/finance/spark` e, se existir, ele vem em primeiro. Nome antigo ("micro strategy") não acha nada. Erros do Yahoo: 500 com a mensagem (`"Yahoo Finance indisponível: …"`, limite local de 60/min).
+
+### `GET /yahoo/quotes?ids=`
+Cotação de hoje dos ativos da aba Yahoo da watchlist (a página pede a cada 60 s; nunca pelo `/live`). `ids`: até 50 ids `Y:<símbolo>` separados por vírgula (na URL com `encodeURIComponent`; minúsculas viram maiúsculas, repetidos saem). Algum inválido ou mais de 50: `400 "Lista de ativos do Yahoo inválida (até 50 ids Y:<símbolo>)"`. Vazio: `{ quotes: {} }`.
+
+Resposta: `{ quotes: { "Y:MSTR": { price, change24hPct | null, currency, name | null } } }`. `price` = último preço (`regularMarketPrice`), na moeda nativa (`currency`); `change24hPct` = variação do pregão (`regularMarketChangePercent`; sem ela, sobre o fechamento anterior). Ativo inexistente fica fora. O server pede ao Yahoo em grupos de 20 (limite do spark).
 
 ### `GET /liquidation-map/:asset`
 `{ available: true, asset, symbol, multiplier, price, bucket, from, hours, ratios: { globalLongAccount, topLongPosition }, levels: [{ price, long, short }], segments: [{ p, s: "L"|"S", f, t|null, u }], calibration, leverage, model, generatedAt }`.

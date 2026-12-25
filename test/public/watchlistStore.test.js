@@ -3,8 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildWatchlist,
+  buildYahooWatchlist,
   filterWatchlist,
   MAX_ADDED,
+  MAX_YAHOO,
   mergeOrder,
   parseWatchlistAssets,
   searchCatalog,
@@ -22,15 +24,17 @@ test("a lista entra nos layouts, e o Padrão traz as 7 moedas", () => {
   assert.deepEqual(parseWatchlistAssets(DEFAULT_TEMPLATE_PREFS[WATCHLIST_ASSETS_KEY]), {
     added: ["BTC", "XRP", "ETH", "SOL", "LTC", "BNB", "USDT"],
     hidden: [],
+    yahoo: [],
   });
 });
 
 test("parseWatchlistAssets: tolera lixo, repetição e limite; excluída vence", () => {
-  const empty = { added: [], hidden: [] };
+  const empty = { added: [], hidden: [], yahoo: [] };
   for (const raw of [null, "", "{", "5", "[]", '{"added":"BTC"}']) assert.deepEqual(parseWatchlistAssets(raw), empty);
   assert.deepEqual(parseWatchlistAssets('{"added":["SOL","SOL",3,"<b>","XRP"],"hidden":["XRP","\\"><img","币安人生"]}'), {
     added: ["SOL"],
     hidden: ["XRP", "币安人生"],
+    yahoo: [],
   });
   const many = JSON.stringify({ added: Array.from({ length: 80 }, (_, i) => `C${i}`) });
   assert.equal(parseWatchlistAssets(many).added.length, MAX_ADDED);
@@ -91,4 +95,47 @@ test("filterWatchlist: contém a sigla, na ordem da lista; par e BRL também", (
   assert.deepEqual(names(filterWatchlist(list, "brl")), ["USDT"]);
   assert.deepEqual(names(filterWatchlist(list, "")), ["BTC", "SOL", "USDT", "SOLV", "ETH"]);
   assert.deepEqual(filterWatchlist(list, "zzz"), []);
+});
+
+test("parseWatchlistAssets: ativos do Yahoo no campo yahoo, só ids Y:<símbolo> válidos, sem repetir, até 50", () => {
+  const raw = JSON.stringify({ added: ["BTC", "Y:MSTR"], hidden: [], yahoo: ["Y:MSTR", "Y:MSTR", "MSTR", "Y:mstr", "Y:../x", 3, "Y:PETR4.SA", "Y:^GSPC"] });
+  assert.deepEqual(parseWatchlistAssets(raw), { added: ["BTC"], hidden: [], yahoo: ["Y:MSTR", "Y:PETR4.SA", "Y:^GSPC"] });
+  const many = JSON.stringify({ yahoo: Array.from({ length: 80 }, (_, i) => `Y:A${i}`) });
+  assert.equal(parseWatchlistAssets(many).yahoo.length, MAX_YAHOO);
+});
+
+test("adicionar e excluir ativo do Yahoo: só mexe em yahoo, com limite próprio; Binance continua igual", () => {
+  const base = { added: ["BTC"], hidden: ["DOGE"], yahoo: [] };
+  let s = withAdded(base, "Y:MSTR");
+  assert.deepEqual(s, { added: ["BTC"], hidden: ["DOGE"], yahoo: ["Y:MSTR"] });
+  assert.equal(withAdded(s, "Y:MSTR"), s);
+  assert.deepEqual(withAdded(s, "SOL"), { added: ["BTC", "SOL"], hidden: ["DOGE"], yahoo: ["Y:MSTR"] }); // yahoo preservado
+  assert.deepEqual(withRemoved(s, "BTC"), { added: [], hidden: ["DOGE", "BTC"], yahoo: ["Y:MSTR"] });
+  s = withRemoved(s, "Y:MSTR");
+  assert.deepEqual(s, base); // não vai para as excluídas
+  const full = { added: [], hidden: [], yahoo: Array.from({ length: MAX_YAHOO }, (_, i) => `Y:A${i}`) };
+  assert.equal(withAdded(full, "Y:MSTR"), null);
+  assert.ok(withAdded(full, "SOL")); // o limite da Binance é outro
+  assert.deepEqual(withAdded({ added: [], hidden: [] }, "Y:MSTR"), { added: [], hidden: [], yahoo: ["Y:MSTR"] }); // salvo antigo, sem yahoo
+});
+
+test("buildYahooWatchlist: ordem salva primeiro, novos no fim; cotação ou preço null", () => {
+  const quotes = new Map([["Y:MSTR", { price: 65.9, change24hPct: 7.3 }]]);
+  const list = buildYahooWatchlist({ yahoo: ["Y:MSTR", "Y:PETR4.SA", "Y:^GSPC"], order: ["BTC", "Y:^GSPC", "Y:SUMIU", "Y:MSTR"], quotes });
+  assert.deepEqual(names(list), ["Y:^GSPC", "Y:MSTR", "Y:PETR4.SA"]);
+  assert.deepEqual(list[1], { asset: "Y:MSTR", priceUSDT: 65.9, change24hPct: 7.3, inWallet: false });
+  assert.equal(list[0].priceUSDT, null);
+  assert.deepEqual(buildYahooWatchlist({ order: [], quotes }), []);
+});
+
+test("filterWatchlist: ativo do Yahoo pelo símbolo sem o prefixo (e o par na moeda nativa)", () => {
+  const list = ["Y:MSTR", "Y:PETR4.SA", "Y:^GSPC", "Y:GC=F"].map((asset) => ({ asset }));
+  assert.deepEqual(names(filterWatchlist(list, "petr")), ["Y:PETR4.SA"]);
+  assert.deepEqual(names(filterWatchlist(list, "^gs")), ["Y:^GSPC"]);
+  assert.deepEqual(names(filterWatchlist(list, "mstr/usd")), ["Y:MSTR"]);
+  assert.deepEqual(filterWatchlist(list, "y:"), []); // o prefixo não conta
+});
+
+test("a aba da lista (Binance Spot | Yahoo) não entra nos layouts", () => {
+  assert.equal(isTemplateKey("priceChartWatchlistTab"), false);
 });

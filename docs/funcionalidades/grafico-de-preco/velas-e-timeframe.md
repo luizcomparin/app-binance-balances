@@ -38,7 +38,7 @@ storage: [priceChartMode, priceChartScale, priceChartInvert, priceChartRange, pr
 
 ### Ativo do Yahoo Finance (`Y:<símbolo>`, em construção)
 
-Ações, ETFs, índices, futuros e câmbio do Yahoo (ex.: `Y:MSTR`) usam a mesma rota: `buildPriceChart` despacha para `buildYahooChart` (`services/yahooChart.js`) quando `isYahooId(asset)`. A página já abre esses ativos por `openPriceChart("Y:MSTR")` (pelo console; a busca e a lista vêm na E4 da [spec](../../specs/acoes-yahoo-finance.md)). Veja "Página → Ativo do Yahoo" abaixo.
+Ações, ETFs, índices, futuros e câmbio do Yahoo (ex.: `Y:MSTR`) usam a mesma rota: `buildPriceChart` despacha para `buildYahooChart` (`services/yahooChart.js`) quando `isYahooId(asset)`. A página abre esses ativos pela aba Yahoo da lista de moedas ([watchlist-e-seletor](watchlist-e-seletor.md#aba-yahoo)), pelo seletor do título ou por `openPriceChart("Y:MSTR")` ([spec](../../specs/acoes-yahoo-finance.md)). Veja "Página → Ativo do Yahoo" abaixo.
 
 - Só as velas que o Yahoo dá prontas: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w, 1M (`YAHOO_INTERVALS`, `server/lib/yahoo.js`). As outras dão 400 na rota.
 - Preços na moeda nativa (`quote` = `meta.currency`: MSTR em USD, PETR4.SA em BRL), mais `source: "yahoo"`, `name`, `instrumentType`, `timezone`, `priceHint` e `session` na resposta.

@@ -2070,7 +2070,7 @@ function defaultAsset() {
 // abre a última moeda vista ou a padrão; balancesLoaded: carteira já carregada (vazia → BTC)
 function openInitialAsset(balancesLoaded = false) {
   const asset = readStored(ASSET_STORAGE_KEY) || defaultAsset() || (balancesLoaded ? DEFAULT_ASSET : null);
-  if (asset) openPriceChart(asset);
+  if (asset) openPriceChart(asset, { initial: true });
 }
 
 // moeda aberta no gráfico (null antes da primeira) — usada pela boleta de negociação
@@ -2097,7 +2097,8 @@ export function setChartOrderPreview(preview) {
 }
 let orderPreview = []; // a última pedida: volta ao gráfico quando o replay termina
 
-export function openPriceChart(asset) {
+// initial: a moeda que a aba abre sozinha (a salva): a lista de moedas fica na aba salva, em vez de seguir a moeda
+export function openPriceChart(asset, { initial = false } = {}) {
   asset = chartAssetOf(asset); // BRL abre no USDT/BRL
   view.asset = asset;
   writeStored(ASSET_STORAGE_KEY, asset);
@@ -2116,6 +2117,7 @@ export function openPriceChart(asset) {
   else renderLiq();
 
   document.getElementById("price-chart-title").innerText = pairLabel(asset, " / ");
+  if (!initial) watchlist?.showTabOf(asset); // a lista mostra a aba do ativo (Binance Spot ou Yahoo)
   watchlist?.refresh(); // destaca a moeda aberta
   setSimContext({ asset, lastPrice: null });
   chart?.clear(); // não mostrar (esmaecido) o gráfico da moeda anterior

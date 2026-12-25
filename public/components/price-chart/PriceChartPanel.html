@@ -524,6 +524,11 @@
       </div>
     </div>
     <aside class="pc-watchlist" id="price-chart-watchlist" hidden>
+      <!-- abas: moedas da Binance (Spot) e ativos do Yahoo Finance (ações, ETFs, índices, futuros, câmbio), cada uma com a sua lista -->
+      <div class="wl-tabs" id="price-chart-watchlist-tabs" role="tablist" aria-label="Lista de moedas">
+        <button type="button" role="tab" class="wl-tab is-active" data-tab="binance" aria-selected="true" aria-controls="price-chart-watchlist-list" title="Moedas da Binance (pares Spot)">Binance Spot</button>
+        <button type="button" role="tab" class="wl-tab" data-tab="yahoo" aria-selected="false" tabindex="-1" aria-controls="price-chart-watchlist-list" title="Ações, ETFs, índices, futuros e câmbio do Yahoo Finance">Yahoo</button>
+      </div>
       <!-- barra de pesquisa: filtra em tempo real as moedas da lista (some com a busca do "+" aberta) -->
       <div class="wl-filter">
         <input type="search" id="price-chart-watchlist-filter" placeholder="Pesquisar na lista..." aria-label="Pesquisar moeda na lista" aria-controls="price-chart-watchlist-list" autocomplete="off" spellcheck="false" />

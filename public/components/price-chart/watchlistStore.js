@@ -1,12 +1,16 @@
 // Moedas da lista do gráfico de preço: as da carteira entram sozinhas; aqui ficam as adicionadas pela pessoa e as
 // excluídas (chave priceChartWatchlistAssets, que entra nos layouts) e as cotações das que não estão na carteira.
 // Estas NÃO entram em state.currentAssets: saldos, cards, gráficos de distribuição e simulações não mudam.
-import { fetchMarketAssets } from "../../api/binance.js";
+// A aba Yahoo da lista guarda os ativos do Yahoo Finance ("Y:MSTR") no campo `yahoo` da mesma chave; as cotações
+// deles vêm de /yahoo/quotes (a lista pede a cada 60 s), nunca do /live.
+import { fetchMarketAssets, fetchYahooQuotes } from "../../api/binance.js";
 import { setLiveWatch } from "../../core/live.js";
 import { pairLabel } from "./chartQuote.js";
+import { assetLabel, isYahooAsset, rememberYahooMeta } from "./yahooAsset.js";
 
-export const WATCHLIST_ASSETS_KEY = "priceChartWatchlistAssets"; // { added: [moeda], hidden: [moeda] }
+export const WATCHLIST_ASSETS_KEY = "priceChartWatchlistAssets"; // { added: [moeda], hidden: [moeda], yahoo: ["Y:…"] }
 export const MAX_ADDED = 50; // mesmo limite do server (MAX_WATCH em server/lib/marketAssets.js)
+export const MAX_YAHOO = 50; // mesmo limite do server (MAX_QUOTE_IDS em server/lib/yahoo.js)
 const CATALOG_MIN_GAP_MS = 5000; // boot: a carteira chega logo depois da primeira busca
 
 // moeda que o gráfico abre (a mesma regra do :asset no server)
@@ -18,7 +22,7 @@ const ANY_ASSET = /^[^\s<>"'&]{1,20}$/;
 // funções puras
 // ---------------------------------------------------------------------------
 
-/** Conteúdo salvo (texto JSON) → { added, hidden }, tolerante a lixo; excluída vence adicionada */
+/** Conteúdo salvo (texto JSON) → { added, hidden, yahoo }, tolerante a lixo; excluída vence adicionada */
 export function parseWatchlistAssets(raw) {
   let data = null;
   try {
@@ -29,20 +33,36 @@ export function parseWatchlistAssets(raw) {
   const clean = (list, regex) => [...new Set((Array.isArray(list) ? list : []).filter((a) => typeof a === "string" && regex.test(a)))];
   const hidden = clean(data?.hidden, ANY_ASSET);
   const added = clean(data?.added, CHART_ASSET).filter((a) => !hidden.includes(a)).slice(0, MAX_ADDED);
-  return { added, hidden };
+  const yahoo = [...new Set((Array.isArray(data?.yahoo) ? data.yahoo : []).filter(isYahooAsset))].slice(0, MAX_YAHOO);
+  return { added, hidden, yahoo };
 }
 
-/** Adicionar `asset`: sai das excluídas e entra nas adicionadas. null se o limite já foi atingido */
-export function withAdded({ added, hidden }, asset) {
-  const next = { added, hidden: hidden.filter((a) => a !== asset) };
+/**
+ * Adicionar `asset`: sai das excluídas e entra nas adicionadas (ativo do Yahoo: entra em `yahoo`, com limite
+ * próprio). null se o limite já foi atingido
+ */
+export function withAdded(choices, asset) {
+  if (isYahooAsset(asset)) {
+    const yahoo = choices.yahoo ?? [];
+    if (yahoo.includes(asset)) return choices;
+    if (yahoo.length >= MAX_YAHOO) return null;
+    return { ...choices, yahoo: [...yahoo, asset] };
+  }
+  const { added, hidden } = choices;
+  const next = { ...choices, added, hidden: hidden.filter((a) => a !== asset) };
   if (added.includes(asset) || !CHART_ASSET.test(asset)) return next;
   if (added.length >= MAX_ADDED) return null;
   return { ...next, added: [...added, asset] };
 }
 
-/** Excluir `asset`: fica fora mesmo que esteja (ou venha a entrar) na carteira, até ser adicionada de novo */
-export function withRemoved({ added, hidden }, asset) {
-  return { added: added.filter((a) => a !== asset), hidden: hidden.includes(asset) ? hidden : [...hidden, asset] };
+/**
+ * Excluir `asset`: fica fora mesmo que esteja (ou venha a entrar) na carteira, até ser adicionada de novo. Ativo do
+ * Yahoo só sai de `yahoo` (não há carteira que o traga de volta)
+ */
+export function withRemoved(choices, asset) {
+  if (isYahooAsset(asset)) return { ...choices, yahoo: (choices.yahoo ?? []).filter((a) => a !== asset) };
+  const { added, hidden } = choices;
+  return { ...choices, added: added.filter((a) => a !== asset), hidden: hidden.includes(asset) ? hidden : [...hidden, asset] };
 }
 
 /**
@@ -62,6 +82,19 @@ export function buildWatchlist({ wallet, added, hidden, order, quotes }) {
   const all = [...held, ...extra];
   const byAsset = new Map(all.map((a) => [a.asset, a]));
   return [...order.filter((a) => byAsset.has(a)).map((a) => byAsset.get(a)), ...all.filter((a) => !order.includes(a.asset))];
+}
+
+/**
+ * Itens da aba Yahoo: os ids de `yahoo` na ordem salva (os novos no fim, na ordem em que entraram), cada um com a
+ * cotação de `quotes` (Map id → { price, change24hPct }) ou preço null enquanto não chega. Sempre inWallet: false.
+ */
+export function buildYahooWatchlist({ yahoo = [], order, quotes }) {
+  const items = yahoo.map((asset) => {
+    const q = quotes.get(asset);
+    return { asset, priceUSDT: q?.price ?? null, change24hPct: q?.change24hPct ?? null, inWallet: false };
+  });
+  const byAsset = new Map(items.map((a) => [a.asset, a]));
+  return [...order.filter((a) => byAsset.has(a)).map((a) => byAsset.get(a)), ...items.filter((a) => !order.includes(a.asset))];
 }
 
 /**
@@ -97,14 +130,15 @@ export function searchCatalog(catalog, term, limit = 50) {
 
 /**
  * Filtro da barra de pesquisa da lista: as moedas da lista (`items`, com `asset`) cuja sigla contém o termo, na mesma
- * ordem. Aceita também o par ("SOL/USDT", "SOLUSDT"); o USDT (USDT/BRL) é encontrado por "BRL". Termo vazio: todas.
+ * ordem. Aceita também o par ("SOL/USDT", "SOLUSDT"); o USDT (USDT/BRL) é encontrado por "BRL". Ativo do Yahoo é
+ * procurado pelo símbolo sem o prefixo ("MSTR", "PETR4", "^GSPC"). Termo vazio: todas.
  */
 export function filterWatchlist(items, term) {
   const t = String(term).toUpperCase().replace(/[\s/]/g, "");
   if (!t) return items;
   return items.filter(({ asset }) => {
     const pair = pairLabel(asset, "");
-    return asset.includes(t) || pair.startsWith(t) || (asset === "USDT" && pair.includes(t));
+    return assetLabel(asset).includes(t) || pair.startsWith(t) || (asset === "USDT" && pair.includes(t));
   });
 }
 
@@ -136,10 +170,10 @@ function save(next) {
   } catch {
     // sem armazenamento: vale só até recarregar
   }
-  setLiveWatch(assets.added);
+  setLiveWatch(assets.added); // só as da Binance: id do Yahoo nunca vai para o /live
 }
 
-/** Adiciona a moeda à lista; false se o limite de moedas adicionadas foi atingido */
+/** Adiciona a moeda (ou ativo do Yahoo) à lista; false se o limite de adicionadas foi atingido */
 export function addToWatchlist(asset) {
   const next = withAdded(assets, asset);
   if (!next) return false;
@@ -154,6 +188,20 @@ export function removeFromWatchlist(asset) {
 /** Preços ao vivo (evento WATCH_QUOTES_UPDATED) */
 export function applyWatchQuotes(update) {
   for (const [asset, quote] of Object.entries(update)) quotes.set(asset, quote);
+}
+
+/**
+ * Cotações dos ativos da aba Yahoo (/yahoo/quotes, que guarda 60 s em cache): preço e variação do dia no `quotes`, e
+ * moeda/nome no registro de metadados (a lista mostra "PETR4 BRL" antes de abrir o gráfico). Rejeita se falhar.
+ */
+export async function loadYahooQuotes() {
+  const ids = assets.yahoo;
+  if (!ids.length) return;
+  const data = await fetchYahooQuotes(ids);
+  for (const [id, { price, change24hPct, currency, name }] of Object.entries(data.quotes || {})) {
+    quotes.set(id, { price, change24hPct });
+    rememberYahooMeta(id, { currency, name });
+  }
 }
 
 /** Catálogo para a busca: as moedas da Binance e, no fim, as excluídas que não estão nele (ex.: LDBTC, moeda sem par) */

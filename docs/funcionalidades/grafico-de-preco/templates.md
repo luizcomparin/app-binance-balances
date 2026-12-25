@@ -57,7 +57,7 @@ Entra **toda chave do `localStorage` que começa com `priceChart` ou `price-char
 | `priceChartAsset` | A moeda só entra pelo 📌 (campo `asset` do layout) |
 | `priceChartPosition` | Muda a cada arrasto; entra pelo campo `position` do layout (ver Casos de borda) |
 | `priceChartOrdersTab` | Aba abaixo do gráfico, não é aparência do gráfico |
-| `priceChartWatchlistOrder/Open/Colors` | Ordem, cores e lista aberta são da pessoa, não do modelo. As moedas adicionadas e excluídas (`priceChartWatchlistAssets`) **entram** no layout |
+| `priceChartWatchlistOrder/Open/Colors/Tab` | Ordem, cores, lista aberta e aba (Binance Spot \| Yahoo) são da pessoa, não do modelo. As moedas adicionadas e excluídas e os ativos da aba Yahoo (`priceChartWatchlistAssets`, campo `yahoo`) **entram** no layout |
 | `price-chart-draw-toolbar` | Posição da barra de desenho na tela |
 | `priceChartDrawingStyles` | Estilos de desenho: globais, os mesmos em todos os layouts |
 | `priceChartYahooMeta` | Moeda e nome dos ativos do Yahoo: cache da resposta das velas, não configuração |
@@ -70,7 +70,7 @@ Isso inclui **os desenhos de todas as moedas** (`price-chart-drawings`): trocar 
 ## Fluxo
 
 1. **Salvar:** `snapshotPrefs(localStorage)` → `{ chave: valor }`, guardado em `prefs`. Esse snapshot também vira a `baseline`, o estado de referência do aviso de "modificado".
-2. **Aplicar:** `applyPrefs` apaga as chaves do gráfico e grava as do layout. As chaves que o layout não tem voltam ao padrão, o que deixa layouts antigos coerentes quando surgem camadas novas. Com 📌, também grava `priceChartAsset`. Depois marca `baselinePending` e chama `location.reload()`. Cada módulo do gráfico lê as próprias chaves ao carregar, então nenhum módulo precisou mudar.
+2. **Aplicar:** `applyPrefs` apaga as chaves do gráfico e grava as do layout. As chaves que o layout não tem voltam ao padrão, o que deixa layouts antigos coerentes quando surgem camadas novas. Com 📌, também grava `priceChartAsset` e a aba da lista de moedas desse ativo (`priceChartWatchlistTab`: Yahoo para um id `Y:`, senão Binance Spot). O 📌 mostra o ativo sem o prefixo ("📌 MSTR", `assetLabel`). Depois marca `baselinePending` e chama `location.reload()`. Cada módulo do gráfico lê as próprias chaves ao carregar, então nenhum módulo precisou mudar.
 3. **Depois da recarga:** o primeiro `loadChart` chama `chartTimeframeSettled()` e então a `baseline` é tirada, quando os módulos já gravaram os próprios padrões.
 4. **Aviso de modificado:** não existe um evento comum de "configuração mudou". Por isso o módulo compara `snapshotPrefs` com a `baseline` 300 ms depois de qualquer `change`, `input`, `click`, `pointerup` ou `keyup` na página. São ~50 chaves, então a comparação é barata.
 

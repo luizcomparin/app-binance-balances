@@ -48,7 +48,7 @@ server/
   coinalyze/client.js      GET autenticado na Coinalyze
   alternativeme/client.js  GET público na Alternative.me (Fear & Greed Index)
   mempool/client.js        GET público na mempool.space (hashrate da rede Bitcoin)
-  yahoo/client.js          GET público no Yahoo Finance (ações, índices, futuros, câmbio; velas na rota /price-chart com id Y:<símbolo>; em construção, ver docs/specs/acoes-yahoo-finance.md)
+  yahoo/client.js          GET público no Yahoo Finance (ações, índices, futuros, câmbio; velas na rota /price-chart com id Y:<símbolo>, busca e cotações em /yahoo/*; em andamento, ver docs/specs/acoes-yahoo-finance.md)
   stream/                  WebSocket com os streams públicos da Binance (tempo real) e o estado de mercado ao vivo
   services/*.js            uma regra de negócio por arquivo (wallet, positions, priceChart...)
 public/
@@ -106,7 +106,7 @@ docs/specs/                specs: plano, progresso e checklist de cada tarefa gr
 | **Replay** (voltar o gráfico a uma data e avançar vela a vela, para treinar a leitura) | [grafico-de-preco/replay.md](docs/funcionalidades/grafico-de-preco/replay.md) | `replay.js`, `replayBar.js`, `PriceChartPanel.js` |
 | **Alertas** de preço, de indicador e de ordem executada (som e notificação do Windows; vigiados pelo server) | [grafico-de-preco/alertas.md](docs/funcionalidades/grafico-de-preco/alertas.md) | `server/alerts/*`, `services/alerts.js`, `price-chart/alerts/*` |
 | Layouts do gráfico (no código, "templates": perfis salvos com tempo gráfico, camadas, indicadores, desenhos) | [grafico-de-preco/templates.md](docs/funcionalidades/grafico-de-preco/templates.md) | `chartTemplates.js` |
-| Watchlist (moedas da carteira e adicionadas) e seletor de moeda | [grafico-de-preco/watchlist-e-seletor.md](docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md) | `watchlist.js`, `watchlistStore.js`, `watchlistSearch.js`, `assetPicker.js`, `services/marketAssets.js` |
+| Watchlist (abas Binance Spot e Yahoo: moedas da carteira e adicionadas, ativos do Yahoo Finance) e seletor de moeda | [grafico-de-preco/watchlist-e-seletor.md](docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md) | `watchlist.js`, `watchlistStore.js`, `watchlistSearch.js`, `assetPicker.js`, `services/marketAssets.js`, `services/yahooMarket.js` |
 | Abas abaixo do gráfico (ordens abertas, históricos) | [grafico-de-preco/abas-de-ordens.md](docs/funcionalidades/grafico-de-preco/abas-de-ordens.md) | `*Table.js`, `periodFilter.js` |
 | **Sinais de compra e venda** (visão, catálogo, etapas e calibração) | [sinais/README.md](docs/sinais/README.md) | `components/price-chart/signals/*` |
 | Decisões intencionais (não "corrigir") | [decisoes.md](docs/decisoes.md) | — |

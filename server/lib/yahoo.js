@@ -249,3 +249,95 @@ export function chartErrorMessage(body) {
 	if (!e) return null;
 	return e.description || e.code || "erro desconhecido";
 }
+
+// ---------------------------------------------------------------------------
+// busca e cotações (lista de moedas do gráfico, aba Yahoo)
+// ---------------------------------------------------------------------------
+
+// Tipos de ativo que a busca devolve (quoteType do Yahoo). Cripto (CRYPTOCURRENCY) fica fora: a Binance já cobre,
+// com tempo real e dados de futuros. Opções e outros tipos também ficam fora.
+export const SEARCH_TYPES = new Set(["EQUITY", "ETF", "INDEX", "FUTURE", "CURRENCY", "MUTUALFUND"]);
+export const SEARCH_TERM_MAX = 40;
+export const MAX_QUOTE_IDS = 50; // mesmo limite da lista do Yahoo no front (MAX_YAHOO em watchlistStore.js)
+export const SPARK_MAX_SYMBOLS = 20; // o /v7/finance/spark recusa mais de 20 símbolos por requisição (400)
+
+/** Termo da busca, sem espaços nas pontas; null se vazio ou com mais de SEARCH_TERM_MAX caracteres */
+export function parseSearchTerm(q) {
+	const term = typeof q === "string" ? q.trim() : "";
+	return term && term.length <= SEARCH_TERM_MAX ? term : null;
+}
+
+/** Caminho do /v1/finance/search para `term` (só ativos, sem notícias) */
+export const searchPath = (term) => `/v1/finance/search?q=${encodeURIComponent(term)}&quotesCount=20&newsCount=0&listsCount=0`;
+
+/**
+ * Resposta do /v1/finance/search → [{ id, symbol, name, type, exchange }], na ordem do Yahoo (relevância), só dos
+ * tipos de SEARCH_TYPES e com símbolo válido, sem repetir.
+ */
+export function searchResults(body, limit = 20) {
+	const out = [];
+	const seen = new Set();
+	for (const q of Array.isArray(body?.quotes) ? body.quotes : []) {
+		const id = yahooId(q?.symbol);
+		if (!id || seen.has(id) || !SEARCH_TYPES.has(q.quoteType)) continue;
+		seen.add(id);
+		const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+		out.push({ id, symbol: id.slice(ID_PREFIX.length), name: text(q.longname) || text(q.shortname), type: q.quoteType, exchange: text(q.exchDisp) || text(q.exchange) });
+		if (out.length >= limit) break;
+	}
+	return out;
+}
+
+/**
+ * Lista de ids da query (?ids=Y:MSTR,Y:PETR4.SA) → ids válidos, sem repetir (maiúsculas). null se algum for inválido
+ * ou se passar de MAX_QUOTE_IDS. Vazio → [].
+ */
+export function parseYahooIds(raw) {
+	const parts = String(raw ?? "")
+		.split(",")
+		.map((s) => s.trim().toUpperCase())
+		.filter(Boolean);
+	if (parts.some((id) => !isYahooId(id))) return null;
+	const ids = [...new Set(parts)];
+	return ids.length <= MAX_QUOTE_IDS ? ids : null;
+}
+
+/** Caminho do /v7/finance/spark para até SPARK_MAX_SYMBOLS símbolos (cotação de hoje de cada um) */
+export const sparkPath = (symbols) => `/v7/finance/spark?symbols=${symbols.map(encodeURIComponent).join(",")}&range=1d&interval=1d`;
+
+/**
+ * Resposta do /v7/finance/spark → { id: { price, change24hPct, currency, name } }. A variação é a do pregão
+ * (`regularMarketChangePercent`); sem ela, sobre o fechamento anterior (`chartPreviousClose`, que no range=1d às vezes
+ * repete o preço de agora: por isso fica em segundo lugar). Símbolo inexistente não vem na resposta.
+ */
+export function sparkQuotes(body) {
+	const out = {};
+	for (const item of Array.isArray(body?.spark?.result) ? body.spark.result : []) {
+		const meta = item?.response?.[0]?.meta;
+		const id = yahooId(item?.symbol);
+		const price = meta?.regularMarketPrice;
+		if (!id || !isNum(price) || price <= 0) continue;
+		const prev = meta.chartPreviousClose ?? meta.previousClose;
+		const change = isNum(meta.regularMarketChangePercent)
+			? meta.regularMarketChangePercent
+			: isNum(prev) && prev > 0
+				? (price / prev - 1) * 100
+				: null;
+		const name = typeof meta.longName === "string" && meta.longName ? meta.longName : typeof meta.shortName === "string" && meta.shortName ? meta.shortName : null;
+		out[id] = { price, change24hPct: change, currency: typeof meta.currency === "string" ? meta.currency : null, name };
+	}
+	return out;
+}
+
+/**
+ * A busca do Yahoo nem sempre acha o próprio ticker (ex.: "USDBRL=X" → nada; o canônico é "BRL=X"). Dada a resposta
+ * do spark para o ticker digitado, devolve o resultado da busca para ele ({ id, symbol, name, type, exchange }), ou
+ * null se o ativo não existe ou é de um tipo fora de SEARCH_TYPES (ex.: cripto).
+ */
+export function tickerResult(sparkBody, id) {
+	const item = (Array.isArray(sparkBody?.spark?.result) ? sparkBody.spark.result : []).find((r) => yahooId(r?.symbol) === id);
+	const meta = item?.response?.[0]?.meta;
+	if (!meta || !isNum(meta.regularMarketPrice) || !SEARCH_TYPES.has(meta.instrumentType)) return null;
+	const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+	return { id, symbol: id.slice(ID_PREFIX.length), name: text(meta.longName) || text(meta.shortName), type: meta.instrumentType, exchange: text(meta.fullExchangeName) || text(meta.exchangeName) };
+}

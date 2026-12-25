@@ -211,6 +211,17 @@ export async function fetchMarketAssets() {
   return getJson("/market-assets");
 }
 
+// ---- Yahoo Finance (aba Yahoo da lista de moedas do gráfico) ----
+// Busca por ticker ou nome: { results: [{ id: "Y:MSTR", symbol, name, type, exchange }] }
+export async function fetchYahooSearch(term) {
+  return getJson(`/yahoo/search?q=${encodeURIComponent(term)}`);
+}
+
+// Cotação de hoje de até 50 ids "Y:…": { quotes: { id: { price, change24hPct, currency, name } } }
+export async function fetchYahooQuotes(ids) {
+  return getJson(`/yahoo/quotes?ids=${ids.map(encodeURIComponent).join(",")}`);
+}
+
 // ---- Alertas: toda mudança devolve o estado completo { alerts, activeCount, history, muted, sounds, problems } ----
 export async function fetchAlerts() {
   return getJson("/alerts");

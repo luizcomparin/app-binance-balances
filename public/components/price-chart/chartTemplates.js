@@ -10,7 +10,7 @@ import { cleanPosition, parsePosition, POSITION_STORAGE_KEY } from "./chartPosit
 import { countStyles, importLibrary, readLibrary, STYLES_STORAGE_KEY } from "./drawingStyleLibrary.js";
 import { keepPopInWindow } from "./popPlacement.js";
 import { FACTORY_NAME, uniqueName } from "./uniqueName.js";
-import { YAHOO_META_STORAGE_KEY } from "./yahooAsset.js";
+import { assetLabel, isYahooAsset, YAHOO_META_STORAGE_KEY } from "./yahooAsset.js";
 import { VIEW_ACCOUNT_LABELS, VIEW_ACCOUNTS } from "../../core/viewAccount.js";
 
 export const TEMPLATES_STORAGE_KEY = "priceChartTemplates";
@@ -43,6 +43,7 @@ export const DEFAULT_TEMPLATE_PREFS = {
 };
 
 const TEMPLATE_PREFIXES = ["priceChart", "price-chart-"];
+const WATCHLIST_TAB_KEY = "priceChartWatchlistTab"; // a mesma de watchlist.js (TAB_KEY)
 export const EXCLUDED_KEYS = new Set([
   TEMPLATES_STORAGE_KEY,
   ASSET_STORAGE_KEY,
@@ -51,6 +52,7 @@ export const EXCLUDED_KEYS = new Set([
   "priceChartWatchlistOrder",
   "priceChartWatchlistOpen",
   "priceChartWatchlistColors",
+  WATCHLIST_TAB_KEY, // aba Binance Spot | Yahoo da lista: segue a moeda aberta, não o layout
   "price-chart-draw-toolbar",
   STYLES_STORAGE_KEY, // estilos de desenho: globais, os mesmos em todos os layouts
   YAHOO_META_STORAGE_KEY, // moeda/nome dos ativos do Yahoo: cache da resposta das velas, não preferência
@@ -308,7 +310,7 @@ function renderMenu() {
   const asset = currentAsset();
   const item = (t, fixed) => {
     const active = t.id === store.active;
-    const pinned = t.asset ? `<span class="pc-tpl-pinned" title="Abre sempre em ${escapeHtml(t.asset)}">📌 ${escapeHtml(t.asset)}</span>` : "";
+    const pinned = t.asset ? `<span class="pc-tpl-pinned" title="Abre sempre em ${escapeHtml(assetLabel(t.asset))}">📌 ${escapeHtml(assetLabel(t.asset))}</span>` : "";
     const accounts = (t.accounts ?? [])
       .map((a) => `<span class="pc-tpl-account" title="Abre ao trocar para a conta ${VIEW_ACCOUNT_LABELS[a]}">${VIEW_ACCOUNT_LABELS[a]}</span>`)
       .join("");
@@ -329,7 +331,7 @@ function renderMenu() {
   };
   els.list.innerHTML =
     item({ id: DEFAULT_TEMPLATE_ID, name: `${DEFAULT_TEMPLATE_NAME} (fábrica)` }, true) + store.list.map((t) => item(t, false)).join("");
-  els.saveAsset.textContent = asset ? `Abrir sempre em ${asset}` : "Abrir sempre na moeda atual";
+  els.saveAsset.textContent = asset ? `Abrir sempre em ${assetLabel(asset)}` : "Abrir sempre na moeda atual";
   els.saveAssetWrap.hidden = !asset;
   renderButton();
 }
@@ -366,7 +368,7 @@ function openSettings(t, gear) {
   const asset = currentAsset();
   const pin = els.settings.querySelector('[data-act="pin"]');
   pin.hidden = !t.asset && !asset;
-  pin.textContent = t.asset ? `📌 Não abrir sempre em ${t.asset}` : `📌 Abrir sempre em ${asset}`;
+  pin.textContent = t.asset ? `📌 Não abrir sempre em ${assetLabel(t.asset)}` : `📌 Abrir sempre em ${assetLabel(asset)}`;
   pin.title = t.asset ? "Aplicar este layout deixa de trocar a moeda" : "Aplicar este layout passa a trocar para esta moeda";
   renderAccountItems();
   els.settings.hidden = false;
@@ -417,7 +419,11 @@ function writeTemplate(id, t) {
     applyPrefs(localStorage, t.prefs);
     if (t.position) localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(t.position));
     else localStorage.removeItem(POSITION_STORAGE_KEY);
-    if (t.asset) localStorage.setItem(ASSET_STORAGE_KEY, t.asset);
+    if (t.asset) {
+      localStorage.setItem(ASSET_STORAGE_KEY, t.asset);
+      // a lista de moedas abre na aba do ativo fixado (Binance Spot ou Yahoo; a aba não faz parte do layout)
+      localStorage.setItem(WATCHLIST_TAB_KEY, isYahooAsset(t.asset) ? "yahoo" : "binance");
+    }
   } catch {
     alert("Não foi possível aplicar o layout (armazenamento do navegador bloqueado).");
     return false;

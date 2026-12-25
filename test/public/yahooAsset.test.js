@@ -20,6 +20,7 @@ import {
   yahooChange,
   yahooCurrency,
   yahooSymbol,
+  yahooTypeLabel,
 } from "../../public/components/price-chart/yahooAsset.js";
 import { pairLabel, quoteOf } from "../../public/components/price-chart/chartQuote.js";
 import { INTERVAL_MS } from "../../public/components/price-chart/timeframe.js";
@@ -147,4 +148,12 @@ test("hasVolume: índices e câmbio do Yahoo vêm com volume 0", () => {
   assert.equal(hasVolume([{ volume: 0 }, { volume: 0 }]), false);
   assert.equal(hasVolume([{ volume: 0 }, { volume: 5 }]), true);
   assert.equal(hasVolume(null), false);
+});
+
+test("yahooTypeLabel: tipo do Yahoo em PT-BR; desconhecido volta como veio", () => {
+  assert.equal(yahooTypeLabel("EQUITY"), "Ação");
+  assert.equal(yahooTypeLabel("INDEX"), "Índice");
+  assert.equal(yahooTypeLabel("CURRENCY"), "Câmbio");
+  assert.equal(yahooTypeLabel("WARRANT"), "WARRANT");
+  assert.equal(yahooTypeLabel(null), "");
 });

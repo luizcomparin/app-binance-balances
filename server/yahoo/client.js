@@ -13,7 +13,7 @@ const limiter = createRateLimiter({ name: "Yahoo Finance", maxRequests: 60, wind
 
 // Erro com a resposta do Yahoo em PT-BR: 422 = período/vela indisponível; 404 = ativo não encontrado
 function yahooError(status, body, text) {
-	const detail = chartErrorMessage(body) || body?.finance?.error?.description || text.slice(0, 200);
+	const detail = chartErrorMessage(body) || body?.spark?.error?.description || body?.finance?.error?.description || text.slice(0, 200);
 	const message =
 		status === 422
 			? `Período indisponível no Yahoo Finance: ${detail}`

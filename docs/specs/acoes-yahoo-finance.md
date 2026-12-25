@@ -1,16 +1,16 @@
 ---
 titulo: Ações e outros ativos no gráfico de preço (Yahoo Finance)
 status: em andamento
-etapa-atual: E4
+etapa-atual: E5
 criada: 2026-12-24
 atualizada: 2026-12-25
 docs-relacionados: [docs/referencia/integracoes-externas.md, docs/referencia/api.md, docs/referencia/cache.md, docs/referencia/armazenamento-local.md, docs/funcionalidades/grafico-de-preco/velas-e-timeframe.md, docs/funcionalidades/grafico-de-preco/watchlist-e-seletor.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/arquitetura/server.md, docs/decisoes.md]
-arquivos-previstos: [server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, test/server/yahooChart.test.js, server/services/yahooMarket.js, server/services/priceChart.js, server/routes.js, public/api/binance.js, public/components/price-chart/yahooAsset.js, public/components/price-chart/chartQuote.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, public/components/price-chart/watchlist.js, public/components/price-chart/assetPicker.js, public/components/price-chart/signals/signalsPanel.js, public/components/order-ticket/OrderTicket.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/chartTemplates.js, public/components/price-chart/binanceOnly.js, public/components/price-chart/volatility.js, test/server/yahoo.test.js, test/public/yahooAsset.test.js, test/public/binanceOnly.test.js]
+arquivos-previstos: [server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, test/server/yahooChart.test.js, server/services/yahooMarket.js, server/services/priceChart.js, server/routes.js, public/api/binance.js, public/components/price-chart/yahooAsset.js, public/components/price-chart/chartQuote.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/watchlistStore.js, public/components/price-chart/watchlistSearch.js, public/components/price-chart/watchlist.js, public/components/price-chart/assetPicker.js, public/components/price-chart/signals/signalsPanel.js, public/components/order-ticket/OrderTicket.js, public/components/price-chart/alerts/alertsMenu.js, public/components/price-chart/PriceChartPanel.html, public/components/price-chart/chartTemplates.js, public/components/price-chart/binanceOnly.js, public/components/price-chart/volatility.js, test/server/yahoo.test.js, test/server/yahooMarket.test.js, test/public/yahooAsset.test.js, test/public/binanceOnly.test.js, test/public/watchlistStore.test.js, public/components/price-chart/chart/chart.css, public/components/price-chart/PriceChartPanel.css]
 ---
 
 # Spec: ações e outros ativos no gráfico de preço (Yahoo Finance)
 
-> **Situação (25/12/2026):** **em andamento.** E0 a E3 concluídas: a rota `GET /price-chart/Y%3AMSTR` serve as velas do Yahoo, e `openPriceChart("Y:MSTR")` (pelo console) abre o gráfico "MSTR / USD" com o menu só com as 9 velas do Yahoo, sem tempo real, até 1998 no diário. Desde a E3, nenhum pedido de conta, futuros, liquidações ou negociação sai com id `Y:`: cada controle que não se aplica diz "só para moedas da Binance" (`binanceOnly.js`), a faixa estatística conta pregões (252/ano) e o volume vem na moeda do ativo. **Próximo passo: E4**, busca, watchlist (abas Binance Spot | Yahoo) e seletor; até lá, ativo do Yahoo só abre pelo console. As perguntas em aberto foram respondidas: todas as sugestões aceitas. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `etapa-atual`) e a memória do projeto.
+> **Situação (25/12/2026):** **em andamento.** E0 a E4 concluídas. A lista de moedas tem as abas **Binance Spot** | **Yahoo**: na aba Yahoo, o "+" busca no Yahoo (`/yahoo/search`), os ativos adicionados ficam salvos (campo `yahoo` de `priceChartWatchlistAssets`, entra nos layouts) com ordem, cor e pesquisa na lista, e as cotações vêm de `/yahoo/quotes` a cada 60 s (nunca do `/live`); o seletor do título mostra os dois grupos. Abrir um ativo do Yahoo dá o gráfico com tudo que é de conta, futuros ou cripto desligado com o motivo (E3). **Próximo passo: E5**, atualização periódica da última vela do ativo aberto (60 s, só com o pregão aberto). Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `etapa-atual`) e a memória do projeto.
 
 ## Objetivo
 
@@ -45,6 +45,7 @@ A lista de moedas ao lado do gráfico ganha duas abas no topo, **Binance Spot** 
 | Lista de moedas | Duas abas no topo da lista: **Binance Spot** e **Yahoo**. Cada aba tem a sua lista, com o mesmo funcionamento da atual: pesquisa na lista, "+" para buscar e adicionar, remover, ordem salva, cor de indicação | Pedido da pessoa em 24/12/2026: separar o que é da Binance do que é do Yahoo |
 | Atualização da última vela | A cada 60 s, só com o pregão aberto e a aba visível (E5) | Sugestão aceita em 24/12/2026 |
 | Alertas para ativos Yahoo | Depois da primeira entrega (E6, opcional) | Sugestão aceita em 24/12/2026 |
+| Aba da lista ao carregar a página | Fica a **aba salva** (`priceChartWatchlistTab`), mesmo que a moeda aberta seja da outra; abrir um ativo depois (lista, seletor, `openPriceChart`) ou aplicar um layout com 📌 seleciona a aba dele | Decidido na E4 (25/12/2026): seguir a moeda aberta também no carregamento desfaria a aba escolhida a cada recarga, contra o critério "a aba ativa continua" |
 | Execução | Sempre por um agente, uma etapa por vez. A cada progresso, a spec **e** a memória do projeto são atualizadas para o próximo agente | Pedido da pessoa em 24/12/2026 (virou regra do padrão de specs) |
 
 ## Perguntas em aberto
@@ -122,6 +123,15 @@ Testes feitos com `curl` direto nos endpoints, nesta data. Os limites não são 
 - **Sinais em velas de pregão:** tendência, MACD, RSI, divergência e esticagem usam `lastClosedIndex` (vela fechada = `time + 1 dia ≤ agora`), que vale para as velas diárias do Yahoo (00:00 UTC da data da bolsa); as médias de 50/200 ficam em pregões, a convenção das ações. O semanal do Yahoo começa na segunda, como o da Binance. O placar fica com 3 famílias disponíveis ("de 3 disponíveis") em vez de 5, o que deixa a região mais exigente; aceitável e documentado em `docs/sinais/README.md`.
 - **^BVSP veio com volume** no Yahoo (o achado de 24/12 dizia 0); o câmbio (`USDBRL=X`) vem com 0 em tudo e cai no "este ativo não tem volume". A regra é por dado (`hasVolume`), não por tipo.
 - **Variação do topo:** a resposta das velas não traz o fechamento anterior de forma confiável (`chartPreviousClose` depende do período pedido), então `yahooChange` usa as próprias velas: a anterior no 1d/1w/1M, ou a última de um dia (UTC) anterior nas intraday.
+
+### Achados da E4 (25/12/2026, contra o Yahoo de verdade)
+
+- ⚠️ **O `/v7/finance/spark` aceita no máximo 20 símbolos por requisição** (21+ dá 400 "Number of symbols needs to be less than or equal to 20"). `/yahoo/quotes` divide os até 50 ids em grupos de 20 (`SPARK_MAX_SYMBOLS`), cada grupo em cache por 60 s. Símbolo inexistente some da resposta; sozinho, 404.
+- ⚠️ **A busca não acha o próprio ticker de câmbio:** "USDBRL=X" → nada (o canônico é `BRL=X`; "USDBRL" acha `BRL=X` e um derivativo cripto). Termo com forma de ticker que a busca não trouxe é conferido no spark (`tickerResult`) e entra em primeiro, se existir e não for cripto. O chart aceita `USDBRL=X` normalmente.
+- **`chartPreviousClose` no spark (`range=1d`) às vezes repete o preço de agora** (GC=F: 3646,7 e 3646,7), dando 0%. A variação vem de `regularMarketChangePercent` (bate com o "+7,31%" da MSTR no painel de informações); o cálculo pelo fechamento anterior só entra sem ela.
+- A busca traz `longname`/`shortname`, `quoteType`, `exchDisp`, mas **não a moeda**: a moeda chega com a primeira cotação (spark `meta.currency`) e vai para o registro. Até lá a linha mostra USD (padrão) e é refeita quando a moeda muda (a chave da linha inclui a moeda).
+- Tipos na busca: EQUITY, ETF, INDEX, FUTURE, CURRENCY, MUTUALFUND ficam; CRYPTOCURRENCY, OPTION e outros saem.
+- Verificação no Chrome headless: matar o Chrome logo depois de gravar no `localStorage` pode perder a gravação (ele grava em disco com atraso). Feche com `Browser.close` antes de reabrir o mesmo perfil.
 
 ### O que no app já está pronto para isso
 
@@ -267,19 +277,22 @@ Como verificar: abrir a MSTR com todas as camadas ligadas; no DevTools → Rede,
 
 Objetivo: achar "MSTR" ou "petrobras" no "+" da lista, adicionar, ver a cotação na lista e trocar pelo seletor do título.
 
-- [ ] `server/services/yahooMarket.js` + rotas `GET /yahoo/search?q=` e `GET /yahoo/quotes?ids=` (validação: termo de 1 a 40 caracteres, no máximo 50 ids)
-- [ ] `public/api/binance.js`: `fetchYahooSearch`, `fetchYahooQuotes`
-- [ ] Abas **Binance Spot** | **Yahoo** no topo da lista (`PriceChartPanel.html` + CSS da lista), com a aba ativa salva em `priceChartWatchlistTab`; a aba Binance Spot fica exatamente como hoje
-- [ ] `watchlistStore.js`: campo `yahoo: [id]` em `priceChartWatchlistAssets` (regex própria, limite próprio de 50), `withAdded`/`withRemoved` para ids Yahoo; cotações Yahoo no `quotes`
-- [ ] "Pesquisar na lista…", ordem (arrastar) e cor de indicação funcionando na aba Yahoo, com as chaves de hoje
-- [ ] Abrir um ativo seleciona a aba dele (seletor do título, layout, boot)
-- [ ] `watchlistSearch.js`: na aba Yahoo, o "+" busca no Yahoo com debounce (≥ 300 ms, mínimo 2 caracteres), tipo e bolsa em cada linha, cripto fora; dica "busque pelo ticker" quando não achar
-- [ ] `watchlist.js` / `assetPicker.js`: rótulo sem prefixo e moeda nativa; o seletor do título mostra as duas listas em grupos e acha pelo símbolo sem prefixo
-- [ ] Cotações da watchlist Yahoo: atualizar a cada 60 s com a aba visível (sem `/live`)
-- [ ] Testes: regex/parse da watchlist com ids Yahoo; filtro e montagem dos resultados da busca
-- [ ] Docs: `api.md`, `watchlist-e-seletor.md`, `armazenamento-local.md` (watchlist aceita `Y:`), `templates.md` (layouts levam ids Yahoo)
+- [x] `server/services/yahooMarket.js` + rotas `GET /yahoo/search?q=` e `GET /yahoo/quotes?ids=` (validação: termo de 1 a 40 caracteres, no máximo 50 ids)
+- [x] `public/api/binance.js`: `fetchYahooSearch`, `fetchYahooQuotes`
+- [x] Abas **Binance Spot** | **Yahoo** no topo da lista (`PriceChartPanel.html` + CSS da lista), com a aba ativa salva em `priceChartWatchlistTab`; a aba Binance Spot fica exatamente como hoje
+- [x] `watchlistStore.js`: campo `yahoo: [id]` em `priceChartWatchlistAssets` (regex própria, limite próprio de 50), `withAdded`/`withRemoved` para ids Yahoo; cotações Yahoo no `quotes`
+- [x] "Pesquisar na lista…", ordem (arrastar) e cor de indicação funcionando na aba Yahoo, com as chaves de hoje
+- [x] Abrir um ativo seleciona a aba dele (seletor do título, lista, layout com 📌); ao carregar a página fica a aba salva (ver decisões)
+- [x] `watchlistSearch.js`: na aba Yahoo, o "+" busca no Yahoo com debounce (≥ 300 ms, mínimo 2 caracteres), tipo e bolsa em cada linha, cripto fora; dica "busque pelo ticker" quando não achar
+- [x] `watchlist.js` / `assetPicker.js`: rótulo sem prefixo e moeda nativa; o seletor do título mostra as duas listas em grupos e acha pelo símbolo sem prefixo
+- [x] Cotações da watchlist Yahoo: atualizar a cada 60 s com a aba visível (sem `/live`)
+- [x] Testes: regex/parse da watchlist com ids Yahoo; filtro e montagem dos resultados da busca
+- [x] Docs: `api.md`, `watchlist-e-seletor.md`, `armazenamento-local.md` (watchlist aceita `Y:`), `templates.md` (layouts levam ids Yahoo)
+- [x] Extra (achado na verificação): spark em grupos de 20; ticker que a busca não acha conferido no spark (`tickerResult`, ex.: USDBRL=X); 📌 do layout mostra o ativo sem prefixo e grava a aba dele; linha refeita quando a moeda chega
 
 Como verificar: trocar entre as abas (a Binance Spot igual a antes); na aba Yahoo, adicionar MSTR, PETR4.SA, ^GSPC, GC=F e USDBRL=X, pôr cor, reordenar e pesquisar na lista; recarregar a página (a lista, a ordem, as cores e a aba ativa continuam); aplicar um layout salvo; remover.
+
+**Concluída em 25/12/2026.** Para a E5: a resposta das velas já traz `session` (`{ startMs, endMs }` do pregão regular de hoje, de `currentTradingPeriod`), que diz se o pregão está aberto; o server guarda a cauda por 60 s (`yahoo:tail:*`), então recarregar a página mais recente a cada 60 s custa no máximo 1 requisição ao Yahoo por minuto. A vela ao vivo das criptos vem de `onLiveCandle` (`CANDLE_UPDATED`); para o Yahoo não há stream: o timer precisa recarregar só a página mais recente (`invalidateLatestKlines` em `chartData.js`) e respeitar o interruptor "Ao vivo", o replay e a aba visível. O timer de 60 s das cotações da lista (`reloadYahooQuotes` em `watchlist.js`) é um bom modelo de "só com a tela visível".
 
 ### E5. Atualização periódica da última vela
 
@@ -415,3 +428,18 @@ Como verificar: com o mercado dos EUA aberto, deixar a MSTR em 1m por 3 minutos 
   - app numa instância própria (porta 3918) no Chrome headless por DevTools Protocol: com todas as camadas ligadas no BTC, `openPriceChart("Y:MSTR")` e depois as abas Histórico e Trades, o Atualizar do topo e a janela de Alertas → **nenhum pedido com `Y%3A` fora de `/price-chart`**; os 14 checkboxes de conta/cripto dizem "…: só para moedas da Binance" (mineração: "só no BTC"); topo "Preço atual 65,90 USD · Variação no dia +7,31% · Fonte Yahoo Finance"; faixa "252 pregões: 86% ao ano · 5,4% por pregão"; painéis só Volume (USD), RSI e MACD; contador escondido; as três abas e o formulário de alertas com o motivo e "Criar alerta" desligado; sinais com Fear & Greed/Funding/Liquidações "só para moedas da Binance" e os outros calculados; replay aleatório na MSTR sem `/position-history` e sem erro; `USDBRL=X` com "Volume: este ativo não tem volume"; PETR4.SA e ^BVSP em BRL; de volta ao BTC, todos os checkboxes, o saldo e o preço médio voltaram; nenhum erro de JavaScript (só o 404 do favicon).
 - **Não verificado:** a boleta com a negociação ligada (a mensagem nova só aparece com o modo Negociável; o caminho sem pedido já existia e está coberto pelo `ticketAssetFor`); a interface do jeito da pessoa (perfil e servidor dela).
 - **Próximo passo: E4.**
+
+### 25/12/2026: E4 concluída
+
+- Feito:
+  - server: `server/services/yahooMarket.js` (`searchYahoo`, `yahooQuotes`), rotas `GET /yahoo/search` e `GET /yahoo/quotes` em `routes.js`, puras novas em `server/lib/yahoo.js` (`parseSearchTerm`, `searchPath`, `searchResults`, `parseYahooIds`, `sparkPath`, `sparkQuotes`, `tickerResult`), erro do spark em PT-BR no cliente;
+  - front: `fetchYahooSearch`/`fetchYahooQuotes` (`api/binance.js`); `watchlistStore.js` (campo `yahoo`, `MAX_YAHOO`, `buildYahooWatchlist`, `loadYahooQuotes`, filtro pelo símbolo sem prefixo); `watchlist.js` (abas, `yahooWatchlistAssets`, `watchlistTabOf`, `showTabOf`, timer de 60 s); `watchlistSearch.js` (busca no Yahoo com debounce); `assetPicker.js` (grupos); `yahooAsset.js` (`yahooTypeLabel`); `PriceChartPanel.js` (`openPriceChart(asset, { initial })`); `chartTemplates.js` (aba fora dos layouts, 📌 grava a aba e mostra sem prefixo); HTML e CSS das abas, dos resultados e dos grupos;
+  - testes: `test/server/yahooMarket.test.js` (8) e novos em `watchlistStore.test.js` (5) e `yahooAsset.test.js` (1);
+  - docs: `api.md`, `cache.md`, `integracoes-externas.md`, `arquitetura/server.md`, `armazenamento-local.md`, `watchlist-e-seletor.md` (seção "Aba Yahoo"), `templates.md`, `velas-e-timeframe.md`, `decisoes.md`, AGENTS.md.
+- Achados: na seção "Achados da E4" acima.
+- **Verificado:**
+  - `npm test`: 837 testes ok; `node docs/verificar-cobertura.mjs`: ok;
+  - rotas numa instância própria (porta 3919) contra o Yahoo de verdade: busca "petrobras", "MSTR", "micro strategy" (vazio); cotações de MSTR, PETR4.SA (BRL), ^GSPC, GC=F e USDBRL=X; 400 para `ids=BTC` e `q=` vazio;
+  - app no Chrome headless por DevTools Protocol, perfil novo: abas "Binance Spot" (igual a antes, 40 moedas) e "Yahoo" (vazia com a dica); no +, "MSTR" → Strategy Inc · Ação · NASDAQ; "petrobras" → PETR4.SA; "^GSPC" → S&P 500 · Índice; "gold" → GC=F · Futuro; "USDBRL=X" → USD/BRL · Câmbio (pela conferência no spark); lista com preço e variação (PETR4.SA e USDBRL=X em BRL); cor, arraste (^GSPC para cima) e pesquisa "petr" funcionando; depois de recarregar, aba Yahoo, lista, ordem e cor mantidas; clicar na MSTR abriu "MSTR / USD"; seletor com os grupos Binance Spot e Yahoo Finance e busca "petr" só com PETR4.SA; escolher BTC voltou para a aba Binance Spot e PETR4 para a Yahoo; × removeu USDBRL=X; layout com 📌 MSTR aplicado a partir do BTC abriu "MSTR / USD" na aba Yahoo, com os ativos do Yahoo do layout; **nenhum pedido com id `Y:` fora de `/price-chart` e `/yahoo/`**, `/live` só com moedas da Binance; nenhum erro de JavaScript.
+- **Não verificado:** o timer de 60 s em uso longo (o código só pede com a lista do Yahoo visível; os pedidos ao abrir a aba e ao adicionar foram vistos); o limite de 50 ativos na tela (coberto por teste); a interface do jeito da pessoa (perfil e servidor dela).
+- **Próximo passo: E5.**

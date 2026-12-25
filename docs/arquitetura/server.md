@@ -1,7 +1,7 @@
 ---
 titulo: Arquitetura do server
 resumo: Camadas config → clientes externos → cache → serviços → rotas, e a responsabilidade de cada arquivo.
-arquivos: [server.js, server/config.js, server/routes.js, server/lib/cache.js, server/lib/rateLimit.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js]
+arquivos: [server.js, server/config.js, server/routes.js, server/lib/cache.js, server/lib/rateLimit.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, server/services/yahooMarket.js]
 rotas: []
 eventos: []
 storage: []
@@ -22,7 +22,7 @@ binance/*.js         clientes da Binance (spot assinado/público, futures públi
 coinalyze/client.js  cliente da Coinalyze
 alternativeme/client.js  cliente da Alternative.me (Fear & Greed Index)
 mempool/client.js    cliente da mempool.space (hashrate da rede Bitcoin)
-yahoo/client.js      cliente do Yahoo Finance (velas de ações, índices, futuros e câmbio; em construção)
+yahoo/client.js      cliente do Yahoo Finance (velas, busca e cotações de ações, ETFs, índices, futuros e câmbio)
 config.js            .env, chaves em memória, gravação no .env, constantes (BASE_URL, DAY_MS)
 ```
 
@@ -49,8 +49,9 @@ config.js            .env, chaves em memória, gravação no .env, constantes (B
 | `lib/priceConversion.js` | Puras: `getPriceInUSDT` e `priceSymbolsInUSDT` (reexportadas por `binance/market.js`) e `isEarnAsset` (saldo do Simple Earn, fora do P&L) | `getPriceInUSDT`, `priceSymbolsInUSDT`, `isEarnAsset` |
 | `mempool/client.js` | `mempoolGet(pathAndQuery)`: GET público na mempool.space, via `lib/rateLimit.js` (até 10 requisições por minuto). Resposta fora de 2xx vira erro com `status` | `mempoolGet` |
 | `yahoo/client.js` | `yahooGet(pathAndQuery)`: GET público no Yahoo Finance (API não oficial), com User-Agent, timeout de 15 s e `lib/rateLimit.js` (até 60 requisições por minuto). 422/404/rede viram erro em PT-BR com `status` | `yahooGet` |
-| `lib/yahoo.js` | Puras do Yahoo Finance: id `Y:<símbolo>`, velas aceitas e retenção, janelas de busca, resposta do `/v8/finance/chart` → pontos do gráfico, `meta` do ativo, diárias → semanas/meses, paginação | `parseYahooId`, `isYahooId`, `yahooId`, `YAHOO_INTERVALS`, `chartWindows`, `chartPath`, `chartToPoints`, `chartMeta`, `aggregateDaily`, `mergeSeries`, `pageOf` |
+| `lib/yahoo.js` | Puras do Yahoo Finance: id `Y:<símbolo>`, velas aceitas e retenção, janelas de busca, resposta do `/v8/finance/chart` → pontos do gráfico, `meta` do ativo, diárias → semanas/meses, paginação | `parseYahooId`, `isYahooId`, `yahooId`, `YAHOO_INTERVALS`, `chartWindows`, `chartPath`, `chartToPoints`, `chartMeta`, `aggregateDaily`, `mergeSeries`, `pageOf`, `parseSearchTerm`, `searchResults`, `tickerResult`, `parseYahooIds`, `sparkQuotes` |
 | `services/yahooChart.js` | Velas de um ativo do Yahoo para `/price-chart/:asset` (chamado por `buildPriceChart`): série inteira em cache + velas recentes (60 s), cortada em páginas | `buildYahooChart`, `isYahooInterval`, `joinTail` |
+| `services/yahooMarket.js` | Busca (`/yahoo/search`, 10 min por termo, com conferência do ticker digitado) e cotações (`/yahoo/quotes`, grupos de 20 no spark, 60 s) para a aba Yahoo da watchlist | `searchYahoo`, `yahooQuotes` |
 
 ### Serviços
 

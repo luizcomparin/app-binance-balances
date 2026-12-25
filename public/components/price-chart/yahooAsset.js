@@ -2,7 +2,7 @@
 // (ex.: "Y:MSTR", "Y:PETR4.SA", "Y:^GSPC"), que nunca aparece numa moeda da Binance: desenhos, caches e listas
 // guardados por moeda não se misturam. A validação é a mesma do server (server/lib/yahoo.js).
 //
-// Registro de metadados por id ({ currency, name, type }): vem da resposta das velas (e, na E4, da busca) e fica
+// Registro de metadados por id ({ currency, name, type }): vem da resposta das velas, da busca e das cotações e fica
 // em localStorage (priceChartYahooMeta), para o título e a lista mostrarem "PETR4 / BRL" antes de abrir o gráfico.
 // As funções de leitura/escrita do registro são puras; só loadYahooMeta/rememberYahooMeta tocam o localStorage.
 // (sem importar timeframe.js: ele depende de chartData.js, que depende de chartQuote.js, que depende deste arquivo)
@@ -31,6 +31,12 @@ export const yahooSymbol = (id) => (isYahooAsset(id) ? id.slice(2) : null);
 
 /** Nome para mostrar: sem o prefixo nos ativos do Yahoo; as moedas da Binance ficam como estão */
 export const assetLabel = (id) => yahooSymbol(id) ?? id;
+
+// Tipo do ativo (quoteType/instrumentType do Yahoo) em PT-BR, para a busca e o seletor
+const TYPE_LABELS = { EQUITY: "Ação", ETF: "ETF", INDEX: "Índice", FUTURE: "Futuro", CURRENCY: "Câmbio", MUTUALFUND: "Fundo" };
+
+/** "EQUITY" → "Ação"; tipo desconhecido volta como veio (null/vazio → "") */
+export const yahooTypeLabel = (type) => TYPE_LABELS[type] ?? (typeof type === "string" ? type : "");
 
 /** A vela existe para ativos do Yahoo? */
 export const isYahooInterval = (interval) => YAHOO_CHART_INTERVALS.includes(interval);

@@ -1,7 +1,7 @@
 ---
 titulo: Integrações externas
 resumo: Endpoints da Binance spot, Binance Futures, Coinalyze, Alternative.me, mempool.space e Yahoo Finance usados, limites, tratamento de erros e bibliotecas de CDN.
-arquivos: [server/lib/rateLimit.js, server/stream/streamClient.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, public/index.html]
+arquivos: [server/lib/rateLimit.js, server/stream/streamClient.js, server/binance/client.js, server/binance/account.js, server/binance/market.js, server/binance/futures.js, server/coinalyze/client.js, server/alternativeme/client.js, server/mempool/client.js, server/yahoo/client.js, server/lib/yahoo.js, server/services/yahooChart.js, server/services/yahooMarket.js, public/index.html]
 rotas: []
 eventos: []
 storage: []
@@ -141,7 +141,9 @@ Fonte das velas de **ativos fora da Binance** no gráfico de preço: ações, ET
 - **Splits** já vêm ajustados no OHLC; dividendos não (correto para o gráfico).
 - **Custo por ativo aberto** (`services/yahooChart.js`): a série inteira de uma vela custa 1 requisição (5 no 1m) a cada 1 h (1d/1w/1M) ou 15 min (intraday), mais 1 das velas recentes a cada 60 s enquanto for pedida. Varrer muitos ativos e velas seguidos esbarra no teto de 60 por minuto (o erro diz em quantos segundos tentar).
 - **1wk/1mo com início no meio do período:** o Yahoo devolve só a vela de hoje, não a do período inteiro. Por isso a semana e o mês correntes saem das velas diárias (`aggregateDaily`).
-- **Planejados para a E4 da spec:** `GET /v1/finance/search?q` (busca) e `GET /v7/finance/spark?symbols` (cotação de vários símbolos). O `/v7/finance/quote` responde **401** sem cookie/crumb: não usar.
+- `GET /v1/finance/search?q&quotesCount=20&newsCount=0&listsCount=0` (`services/yahooMarket.js`, rota `/yahoo/search`): busca por ticker ou nome. `searchResults` fica só com ações, ETFs, índices, futuros, câmbio e fundos (sem cripto: a Binance já cobre). A busca nem sempre acha o próprio ticker (ex.: `USDBRL=X` → nada; o canônico é `BRL=X`): termo com forma de ticker que não veio é conferido no spark (`tickerResult`). Não acha nome antigo ("micro strategy").
+- `GET /v7/finance/spark?symbols=A,B&range=1d&interval=1d` (rota `/yahoo/quotes`): cotação de hoje de vários símbolos (`sparkQuotes`: `regularMarketPrice`, `regularMarketChangePercent`, `currency`). **No máximo 20 símbolos por requisição** (mais que isso: 400 "Number of symbols needs to be less than or equal to 20"); o serviço divide em grupos de 20. Símbolo inexistente some da resposta (sozinho: 404). Com `range=1d`, o `chartPreviousClose` às vezes repete o preço de agora (ex.: GC=F), por isso a variação vem de `regularMarketChangePercent`.
+- O `/v7/finance/quote` responde **401** sem cookie/crumb: não usar.
 - **User-Agent obrigatório:** sem ele o Yahoo responde 429. O cliente manda `Mozilla/5.0`.
 - **Limite:** desconhecido. Em 24/12/2026, 40 requisições seguidas passaram. `lib/rateLimit.js` segura em 60 por minuto; em 429, espera o `Retry-After` e tenta de novo uma vez. Timeout de 15 s.
 - **Erros** em PT-BR: 422 → "Período indisponível no Yahoo Finance: …"; 404 → "Ativo não encontrado no Yahoo Finance: …"; rede ou timeout → "Yahoo Finance indisponível: …".

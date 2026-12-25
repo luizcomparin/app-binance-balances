@@ -1,20 +1,36 @@
 // Lista de moedas ao lado do gráfico (igual à watchlist do TradingView): moedas da carteira e as adicionadas
-// pela pessoa, com preço e variação 24h. O "+" abre a busca (watchlistSearch.js) e o "×" da linha exclui. Clicar abre a moeda no gráfico; arrastar reorganiza (ordem salva no navegador).
+// pela pessoa, com preço e variação 24h. Duas abas no topo: "Binance Spot" (essa lista) e "Yahoo" (ações, ETFs,
+// índices, futuros e câmbio do Yahoo Finance, com cotação a cada 60 s); a aba escolhida fica salva e abrir um ativo
+// seleciona a aba dele. O "+" abre a busca (watchlistSearch.js) e o "×" da linha exclui. Clicar abre a moeda no gráfico; arrastar reorganiza (ordem salva no navegador).
 // O botão ao lado de "Ajustar zoom" mostra/esconde a lista (também lembrado).
 // A bolinha de cada moeda marca uma cor de indicação (seletor de cor do navegador); botão direito
 // na bolinha tira a cor.
 import { state } from "../../core/state.js";
 import { formatPrice, formatSigned, signClass } from "../../core/format.js";
 import { pairLabel, quoteOf } from "./chartQuote.js";
+import { assetLabel, isYahooAsset } from "./yahooAsset.js";
 import { escapeHtml, patchKeyedList } from "../../core/dom.js";
 import { on, WATCH_QUOTES_UPDATED } from "../../core/events.js";
 import { setLiveWatch } from "../../core/live.js";
-import { applyWatchQuotes, buildWatchlist, filterWatchlist, loadCatalog, mergeOrder, removeFromWatchlist, watchlistChoices, watchlistQuotes } from "./watchlistStore.js";
+import {
+  applyWatchQuotes,
+  buildWatchlist,
+  buildYahooWatchlist,
+  filterWatchlist,
+  loadCatalog,
+  loadYahooQuotes,
+  mergeOrder,
+  removeFromWatchlist,
+  watchlistChoices,
+  watchlistQuotes,
+} from "./watchlistStore.js";
 import { initWatchlistSearch } from "./watchlistSearch.js";
 
 const ORDER_KEY = "priceChartWatchlistOrder";
 const OPEN_KEY = "priceChartWatchlistOpen";
 const COLORS_KEY = "priceChartWatchlistColors"; // { moeda: "#rrggbb" }
+const TAB_KEY = "priceChartWatchlistTab"; // "binance" | "yahoo"
+const YAHOO_QUOTES_MS = 60 * 1000; // cotações da aba Yahoo (o server também guarda 60 s)
 const DEFAULT_PICK = "#f23645"; // cor inicial do seletor quando a moeda ainda não tem cor
 
 function read(key) {
@@ -74,6 +90,14 @@ export function watchlistAssets() {
   return buildWatchlist({ wallet, ...watchlistChoices(), order, quotes: watchlistQuotes() });
 }
 
+/** Ativos da aba Yahoo na ordem definida (mesma chave de ordem da Binance: os ids "Y:" não colidem) */
+export function yahooWatchlistAssets() {
+  return buildYahooWatchlist({ yahoo: watchlistChoices().yahoo, order, quotes: watchlistQuotes() });
+}
+
+/** Aba da lista de um ativo: "yahoo" para id do Yahoo, senão "binance" */
+export const watchlistTabOf = (asset) => (isYahooAsset(asset) ? "yahoo" : "binance");
+
 /** Cor de indicação de cada moeda ({ moeda: "#rrggbb" }) */
 export const watchlistColors = () => colors;
 
@@ -91,20 +115,22 @@ export function withLivePrice(item, live) {
 
 /**
  * getCurrent(): moeda aberta agora; onSelect(asset): abrir `asset` no gráfico; getLivePrice(asset):
- * último preço que o gráfico mostra da moeda (ou null). Devolve { refresh(), reloadQuotes() }
+ * último preço que o gráfico mostra da moeda (ou null). Devolve { refresh(), reloadQuotes(), showTabOf(asset) }
  */
 export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null }) {
   const toggle = document.getElementById("price-chart-watchlist-btn");
   const panel = document.getElementById("price-chart-watchlist");
   const list = document.getElementById("price-chart-watchlist-list");
   const filter = document.getElementById("price-chart-watchlist-filter"); // barra de pesquisa (filtra a lista)
-  if (!toggle || !panel || !list) return { refresh() {}, reloadQuotes() {} };
+  const tabButtons = [...document.querySelectorAll("#price-chart-watchlist-tabs [data-tab]")];
+  if (!toggle || !panel || !list) return { refresh() {}, reloadQuotes() {}, showTabOf() {} };
 
   const saveColors = () => write(COLORS_KEY, JSON.stringify(colors));
   let dragged = null; // moeda sendo arrastada
+  let tab = read(TAB_KEY) === "yahoo" ? "yahoo" : "binance";
 
-  // moedas na ordem salva (a mesma do seletor do título)
-  const items = watchlistAssets;
+  // moedas da aba aberta, na ordem salva (a mesma do seletor do título)
+  const items = () => (tab === "yahoo" ? yahooWatchlistAssets() : watchlistAssets());
 
   // Tempo real redesenha a cada segundo: com as mesmas moedas, na mesma ordem e com a mesma moeda aberta, troca só
   // preço e 24h (arraste, foco e seletor de cor aberto não são interrompidos). Refazer a lista inteira espera o fim
@@ -113,36 +139,44 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
     if (panel.hidden) return;
     const all = items();
     if (!all.length) {
-      list.innerHTML = `<li class="wl-empty">${state.currentAssets.length ? "Lista vazia: use o + para adicionar moedas" : "Saldos ainda carregando..."}</li>`;
+      const empty =
+        tab === "yahoo"
+          ? "Lista vazia: use o + para buscar ações, ETFs, índices, futuros e câmbio no Yahoo Finance"
+          : state.currentAssets.length
+            ? "Lista vazia: use o + para adicionar moedas"
+            : "Saldos ainda carregando...";
+      list.innerHTML = `<li class="wl-empty">${empty}</li>`;
       return;
     }
     const term = filter?.value.trim() ?? "";
     const list_ = filterWatchlist(all, term);
     if (!list_.length) {
-      list.innerHTML = `<li class="wl-empty">Nenhuma moeda da lista com "${escapeHtml(term)}". Para adicionar, use o +</li>`;
+      list.innerHTML = `<li class="wl-empty">Nenhum${tab === "yahoo" ? " ativo" : "a moeda"} da lista com "${escapeHtml(term)}". Para adicionar, use o +</li>`;
       return;
     }
     const current = getCurrent();
     const shown = list_.map((item) => withLivePrice(item, getLivePrice(item.asset)));
+    // a moeda aberta entra na chave: trocar de moeda refaz a lista (muda o destaque); no Yahoo, a moeda de cotação
+    // também (chega com a primeira cotação: "USDBRL=X" passa de USD, o padrão, a BRL)
+    const keyOf = (a) => `${a.asset}${isYahooAsset(a.asset) ? `|${quoteOf(a.asset)}` : ""}${a.asset === current ? "*" : ""}`;
     patchKeyedList(list, shown, {
-      // a moeda aberta entra na chave: trocar de moeda refaz a lista (muda o destaque)
-      key: (a) => (a.asset === current ? `${a.asset}*` : a.asset),
+      key: keyOf,
       cells: itemCells,
       canRebuild: () => !dragged && !list.contains(document.activeElement),
       html: (a) => {
         const color = colors[a.asset];
         const c = itemCells(a);
         return `
-          <li class="wl-item${a.asset === current ? " current" : ""}" draggable="true" data-asset="${a.asset}"
-              data-key="${a.asset === current ? `${a.asset}*` : a.asset}" title="Abrir ${pairLabel(a.asset)} · arraste para reorganizar">
+          <li class="wl-item${a.asset === current ? " current" : ""}" draggable="true" data-asset="${escapeHtml(a.asset)}"
+              data-key="${escapeHtml(keyOf(a))}" title="Abrir ${escapeHtml(pairLabel(a.asset))} · arraste para reorganizar">
             <label class="wl-flag${color ? " has-color" : ""}"${color ? ` style="--flag: ${color}"` : ""}
                    title="Cor de indicação (botão direito tira a cor)">
-              <input type="color" class="wl-color" value="${color || DEFAULT_PICK}" aria-label="Cor de indicação de ${a.asset}" />
+              <input type="color" class="wl-color" value="${color || DEFAULT_PICK}" aria-label="Cor de indicação de ${escapeHtml(assetLabel(a.asset))}" />
             </label>
-            <span class="wl-symbol">${a.asset}<span class="wl-quote">${quoteOf(a.asset)}</span></span>
+            <span class="wl-symbol">${escapeHtml(assetLabel(a.asset))}<span class="wl-quote">${escapeHtml(quoteOf(a.asset))}</span></span>
             <span class="wl-price" data-cell="price">${c.price.html}</span>
             <span class="${c.change.cls}" data-cell="change">${c.change.html}</span>
-            <button type="button" class="wl-remove" title="Excluir ${pairLabel(a.asset)} da lista" aria-label="Excluir ${pairLabel(a.asset)} da lista">×</button>
+            <button type="button" class="wl-remove" title="Excluir ${escapeHtml(pairLabel(a.asset))} da lista" aria-label="Excluir ${escapeHtml(pairLabel(a.asset))} da lista">×</button>
           </li>`;
       },
     });
@@ -163,7 +197,41 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
     if (!open) adder.close();
     write(OPEN_KEY, open ? "1" : "0");
     render();
+    if (open && tab === "yahoo") reloadYahooQuotes();
   }
+
+  // ---- abas "Binance Spot" | "Yahoo": cada uma com a sua lista; a barra de pesquisa e a busca do "+" mudam junto
+  function paintTabs() {
+    for (const b of tabButtons) {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+    const addBtn = document.getElementById("price-chart-watchlist-add-btn");
+    if (addBtn && addBtn.getAttribute("aria-expanded") !== "true") {
+      addBtn.title = tab === "yahoo" ? "Adicionar ativo do Yahoo Finance à lista" : "Adicionar moeda à lista";
+      addBtn.setAttribute("aria-label", addBtn.title);
+    }
+    if (filter) {
+      filter.placeholder = tab === "yahoo" ? "Pesquisar na lista do Yahoo..." : "Pesquisar na lista...";
+      filter.setAttribute("aria-label", tab === "yahoo" ? "Pesquisar ativo na lista do Yahoo" : "Pesquisar moeda na lista");
+    }
+  }
+
+  function setTab(next) {
+    if (next === tab) return;
+    tab = next;
+    write(TAB_KEY, tab);
+    adder.close();
+    if (filter) filter.value = ""; // o termo era da outra lista
+    paintTabs();
+    list.scrollTop = 0;
+    render();
+    if (tab === "yahoo") reloadYahooQuotes();
+  }
+
+  tabButtons.forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
 
   toggle.addEventListener("click", () => setOpen(panel.hidden));
 
@@ -179,7 +247,10 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
 
   function askRemove(asset) {
     document.activeElement?.blur(); // com o foco no "×", a lista não seria refeita
-    if (!confirm(`Excluir ${pairLabel(asset)} da lista de moedas? Seu saldo e as outras telas não mudam. Para trazer de volta, use o +.`)) return;
+    const question = isYahooAsset(asset)
+      ? `Excluir ${pairLabel(asset)} da lista do Yahoo? Para trazer de volta, use o +.`
+      : `Excluir ${pairLabel(asset)} da lista de moedas? Seu saldo e as outras telas não mudam. Para trazer de volta, use o +.`;
+    if (!confirm(question)) return;
     removeFromWatchlist(asset);
     render();
   }
@@ -253,8 +324,12 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
 
   // busca do "+": ocupa o lugar da lista enquanto aberta
   const adder = initWatchlistSearch({
+    getTab: () => tab,
     isListed: (asset) => items().some((a) => a.asset === asset),
-    onAdd: render,
+    onAdd: (asset) => {
+      render();
+      if (isYahooAsset(asset)) reloadYahooQuotes(true); // cotação do ativo novo já
+    },
     onToggle: (open) => {
       list.hidden = open;
       if (filter) filter.parentElement.hidden = open;
@@ -287,7 +362,33 @@ export function initWatchlist({ getCurrent, onSelect, getLivePrice = () => null 
   setLiveWatch(watchlistChoices().added);
   reloadQuotes();
 
+  // Cotações da aba Yahoo: ao abrir a aba (ou a lista nela), ao adicionar um ativo e a cada 60 s enquanto a lista do
+  // Yahoo está na tela (aba do gráfico aberta, lista visível, navegador em primeiro plano). Nunca pelo /live.
+  let yahooLoadedAt = 0;
+  let yahooLoading = false;
+  const yahooVisible = () => tab === "yahoo" && !panel.hidden && list.offsetParent !== null && document.visibilityState === "visible";
+  function reloadYahooQuotes(force = false) {
+    if (yahooLoading || !watchlistChoices().yahoo.length) return;
+    if (!force && Date.now() - yahooLoadedAt < YAHOO_QUOTES_MS - 5000) return;
+    yahooLoading = true;
+    loadYahooQuotes()
+      .then(() => {
+        yahooLoadedAt = Date.now();
+        render();
+      })
+      .catch((err) => console.warn(`[lista do Yahoo] cotações não carregaram: ${err.message}`))
+      .finally(() => (yahooLoading = false));
+  }
+  setInterval(() => yahooVisible() && reloadYahooQuotes(), YAHOO_QUOTES_MS);
+  document.addEventListener("visibilitychange", () => yahooVisible() && reloadYahooQuotes());
+
+  /** Abrir um ativo seleciona a aba dele (seletor do título, layout, boot) */
+  function showTabOf(asset) {
+    if (asset) setTab(watchlistTabOf(asset));
+  }
+
+  paintTabs();
   setOpen(read(OPEN_KEY) === "1");
 
-  return { refresh: render, reloadQuotes };
+  return { refresh: render, reloadQuotes, showTabOf };
 }
