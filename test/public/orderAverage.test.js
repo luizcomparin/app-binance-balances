@@ -8,6 +8,8 @@ import {
   orderAverages,
   orderAvgDiffPct,
   orderAvgEmptyText,
+  orderAvgEdgeAt,
+  orderAvgEdgeIndex,
   orderAvgLabelPlace,
   orderAvgText,
 } from "../../public/components/price-chart/chart/orderAverage.js";
@@ -136,4 +138,27 @@ test("orderAvgLabelPlace: posição escolhida vale mesmo sem caber ou com espaç
   assert.ok(below.y > 200);
   const above = orderAvgLabelPlace(100, 400, 200, 100, 800, false, 12, 2, "above");
   assert.equal(above.baseline, "bottom");
+});
+
+test("orderAvgEdgeAt: borda ao alcance do mouse; período estreito = a mais próxima", () => {
+  assert.equal(orderAvgEdgeAt(103, 100, 400, 6), "start");
+  assert.equal(orderAvgEdgeAt(395, 100, 400, 6), "end");
+  assert.equal(orderAvgEdgeAt(250, 100, 400, 6), null);
+  assert.equal(orderAvgEdgeAt(90, 100, 400, 6), null);
+  assert.equal(orderAvgEdgeAt(101, 100, 104, 6), "start");
+  assert.equal(orderAvgEdgeAt(103, 100, 104, 6), "end");
+});
+
+test("orderAvgEdgeIndex: pegar a borda não muda a vela; arrastar acompanha e pode inverter", () => {
+  // período das velas 10 a 20: bordas em 9,5 e 20,5
+  for (const off of [-0.4, 0, 0.4]) {
+    assert.equal(orderAvgEdgeIndex(20.5 + off, 10), 20);
+    assert.equal(orderAvgEdgeIndex(9.5 + off, 20), 10);
+  }
+  assert.equal(orderAvgEdgeIndex(23.5, 10), 23);
+  assert.equal(orderAvgEdgeIndex(6.5, 20), 7);
+  // não passa da outra ponta antes de cruzá-la; depois, o período inverte
+  assert.equal(orderAvgEdgeIndex(10.1, 10), 10);
+  assert.equal(orderAvgEdgeIndex(9.8, 10), 10);
+  assert.equal(orderAvgEdgeIndex(6.5, 10), 7);
 });

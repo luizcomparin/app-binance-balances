@@ -30,7 +30,7 @@ import { paintTrend, snapAngle, trendSegment } from "./trendLine.js"; // também
 import { measureLines, paintMeasure } from "./measureTool.js";
 import { clampPositionPrices, paintPosition, positionLabels, positionOutcome, positionShape, positionStats, validPositionPrices } from "./position.js";
 import { quoteOf } from "../chartQuote.js";
-import { orderAverages, orderAvgDiffPct, orderAvgEmptyText, orderAvgLabelPlace, orderAvgText, paintOrderAvg, textWidth } from "./orderAverage.js";
+import { orderAverages, orderAvgDiffPct, orderAvgEdgeAt, orderAvgEdgeIndex, orderAvgEmptyText, orderAvgLabelPlace, orderAvgText, paintOrderAvg, textWidth } from "./orderAverage.js";
 import { createUndoHistory } from "./undoHistory.js";
 
 const COLOR = "#2962ff";
@@ -301,6 +301,13 @@ export function createDrawings(chart, handlers) {
     return x1 === null ? x0 : x0 + (idx - f) * (x1 - x0);
   }
 
+  // inverso de idxToX, com a fração (coordinateToLogical só devolve velas inteiras)
+  function xToIdx(x) {
+    const i = ts().coordinateToLogical(x);
+    const x0 = idxToX(i);
+    return i + (x - x0) / (idxToX(i + 1) - x0);
+  }
+
   function toXY(ms, price) {
     const x = idxToX(msToIdx(ms));
     const y = getSeries().priceToCoordinate(price);
@@ -404,8 +411,8 @@ export function createDrawings(chart, handlers) {
         return { segs, a, b, span, rows, style };
       }
       case "orderavg": {
-        // período das bordas da 1ª vela às da última; linhas das médias só dentro dele; pega pelas linhas, pelas pontas
-        // e pelas etiquetas (a área do período não captura o mouse, para não atrapalhar arrastar o gráfico)
+        // período das bordas da 1ª vela às da última; linhas das médias só dentro dele; pega pelas linhas e pelas
+        // etiquetas (move) e pelas pontas (redimensiona, ver hitTest) (a área do período não captura o mouse, para não atrapalhar arrastar o gráfico)
         const style = styleOf(d);
         const { lo, hi } = orderAvgPeriod(d);
         const x1 = idxToX(lo - 0.5);
@@ -466,7 +473,8 @@ export function createDrawings(chart, handlers) {
     return { type: "channel", points: pts.slice(0, 2), ...channelOffset(pts[0], pts[1], draft.cursor), style: toolStyle };
   }
 
-  // o que está sob o mouse: bolinha de edição (handle >= 0) ou o desenho em si (handle -1)
+  // o que está sob o mouse: bolinha de edição (handle >= 0) ou o desenho em si (handle -1);
+  // edge = pegou a borda do período do preço médio das ordens, que edita o mesmo ponto da bolinha daquela ponta
   function hitTest(pt) {
     if (!visible) return null; // ocultos: não dá para pegar nem selecionar
     const top = [...items].reverse(); // o mais recente fica por cima
@@ -478,6 +486,12 @@ export function createDrawings(chart, handlers) {
     for (const d of top) {
       const g = geom(d);
       if (!g) continue;
+      const edge = d.type === "orderavg" ? orderAvgEdgeAt(pt.x, g.x1, g.x2, HIT) : null;
+      if (edge) {
+        const [i0, i1] = d.points.map((p) => Math.round(msToIdx(p.ms)));
+        const first = i0 <= i1 ? 0 : 1; // ponto da ponta esquerda (os cliques podem ter sido de trás para frente)
+        return { d, handle: edge === "start" ? first : 1 - first, edge: true };
+      }
       const inPoly = (g.poly && insidePolygon(pt, g.poly)) || g.polys?.some((poly) => insidePolygon(pt, poly));
       if (g.segs.some(([a, b]) => distToSegment(pt, a, b) <= HIT) || inPoly) {
         return { d, handle: -1 };
@@ -941,6 +955,7 @@ export function createDrawings(chart, handlers) {
       drag = {
         d: hit.d,
         handle: hit.handle,
+        edge: !!hit.edge,
         startIdx: ts().coordinateToLogical(pt.x),
         startPrice: getSeries().coordinateToPrice(pt.y),
         orig: hit.d.points.map((p) => ({ ...p })),
@@ -979,7 +994,10 @@ export function createDrawings(chart, handlers) {
     if (logical === null || price === null) return;
     const d = drag.d;
     drag.moved = true;
-    if (drag.handle >= 0) {
+    if (drag.edge) {
+      const other = Math.round(msToIdx(d.points[1 - drag.handle].ms));
+      d.points[drag.handle].ms = idxToMs(orderAvgEdgeIndex(xToIdx(pt.x), other));
+    } else if (drag.handle >= 0) {
       const handle = handlesFor(d)[drag.handle];
       const { t, p } = handleEdits(handle);
       if (handle[2]) {
@@ -1026,7 +1044,7 @@ export function createDrawings(chart, handlers) {
     const hit = inPane(pt) ? hitTest(pt) : null;
     const id = hit?.d.id ?? null;
     container.classList.toggle("is-draw-hover", id !== null);
-    // bolinha do meio de uma aresta: seta de redimensionar no eixo que ela mexe
+    // bolinha do meio de uma aresta ou borda do período: seta de redimensionar no eixo que ela mexe
     const { t, p } = hit && hit.handle >= 0 ? handleEdits(handlesFor(hit.d)[hit.handle]) : {};
     container.classList.toggle("is-draw-resize-ns", !!hit && hit.handle >= 0 && t === null);
     container.classList.toggle("is-draw-resize-ew", !!hit && hit.handle >= 0 && p === null);

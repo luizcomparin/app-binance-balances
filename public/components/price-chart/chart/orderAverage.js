@@ -119,6 +119,24 @@ export function orderAvgText(side, stat, style, format, quote = "", diffPct = nu
   return parts.join(" · ");
 }
 
+/**
+ * Ponta do período (linha vertical em x1 ou x2, x1 <= x2) a até `tol` px de x: "start", "end" ou null.
+ * Com as duas ao alcance (período estreito), a mais próxima.
+ */
+export function orderAvgEdgeAt(x, x1, x2, tol) {
+  const [d1, d2] = [Math.abs(x - x1), Math.abs(x - x2)];
+  if (Math.min(d1, d2) > tol) return null;
+  return d1 < d2 ? "start" : "end";
+}
+
+/**
+ * Vela da ponta arrastada pela borda, com o mouse na posição lógica `logical` e a outra ponta na vela `other`.
+ * A borda fica meia vela para fora da vela da ponta: descontar isso evita que o período pule uma vela ao pegá-la.
+ * Pode passar para o outro lado da outra ponta (o período inverte).
+ */
+export const orderAvgEdgeIndex = (logical, other) =>
+  logical >= other ? Math.max(other, Math.round(logical - 0.5)) : Math.min(other, Math.round(logical + 0.5));
+
 /** Largura estimada do texto (sem canvas à mão): 0,6 × o tamanho da fonte por caractere */
 export const textWidth = (text, fontSize) => text.length * fontSize * 0.6;
 
