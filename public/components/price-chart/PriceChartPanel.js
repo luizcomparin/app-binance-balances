@@ -529,7 +529,10 @@ const chartIndicators = () =>
 const isFixedOnChart = (m) => !!m.interval && m.interval !== view.interval;
 
 const fixedIntervalLoader = createFixedIntervalLoader({
-  load: async (asset, interval, before) => (await getKlines(asset, interval, before)).points || [],
+  load: async (asset, interval, before, { fresh } = {}) => {
+    if (fresh) invalidateLatestKlines(asset, interval); // abriu uma vela maior nova: a página em cache não a tem
+    return (await getKlines(asset, interval, before)).points || [];
+  },
   pageSize: KLINES_PAGE,
   onLoaded: () => render(),
 });

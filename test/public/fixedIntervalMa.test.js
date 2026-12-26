@@ -7,6 +7,7 @@ import {
   effectiveFixedInterval,
   fixedIntervalMovingAverage,
   fixedIntervalNeeds,
+  htfIsStale,
   htfNeedsOlder,
 } from "../../public/components/price-chart/chart/fixedIntervalMa.js";
 import { movingAverage } from "../../public/components/price-chart/chart/movingAverage.js";
@@ -49,30 +50,46 @@ test("alinhamento: cada vela de 1h fica com a vela de 4h que a contém", () => {
   assert.deepEqual(alignToHigherTimeframe(pts, htf, "1h", "4h"), [0, 0, 0, 0, 1, 1, 1, 1, 2, 2]);
 });
 
-test("suave: no fim de cada vela maior bate com a média dela; no meio, é a média com o fechamento da hora", () => {
+test("suave: no fim de cada vela maior bate com a média dela; no meio, anda da anterior até o valor ao vivo", () => {
   const pts = candles(4 * 30, H);
   const htf = aggregate(pts, (t) => Math.floor(t / (4 * H)) * 4 * H);
   for (const type of ["SMA", "EMA"]) {
     const ma = movingAverage(htf, 5, type);
     const got = fixedIntervalMovingAverage(pts, htf, { period: 5, type, smooth: true, interval: "1h", htfInterval: "4h" });
     for (let i = 3; i < pts.length; i += 4) near(got[i], ma[(i - 3) / 4], `${type} fim da vela maior [${i}]`);
-    // hora do meio da 10ª vela maior (j = 9): a média com o fechamento trocado pelo da hora
+    // 2ª hora da 10ª vela maior (j = 9): metade do caminho entre o valor final da 9ª e o valor ao vivo (a média com o
+    // fechamento da 10ª trocado pelo da hora)
     const i = 9 * 4 + 1;
     const swapped = htf.map((p, j) => (j === 9 ? { ...p, close: pts[i].close } : p));
-    near(got[i], movingAverage(swapped, 5, type)[9], `${type} meio da vela maior`);
+    const live = movingAverage(swapped, 5, type)[9];
+    near(got[i], ma[8] + (2 / 4) * (live - ma[8]), `${type} meio da vela maior`);
     // antes de 5 velas maiores não há valor
     assert.equal(got[4 * 4 - 1], null);
     assert.notEqual(got[4 * 4], null);
   }
 });
 
-test("suave: sem salto na virada da vela maior (EMA longa)", () => {
-  const pts = candles(4 * 80, H);
+test("suave: sem degrau na virada da vela maior, mesmo com o preço longe da média", () => {
+  // preço caindo forte: a EMA 50 semanal fica bem acima, e cada semana "fecha" um degrau grande na escada
+  const trend = Array.from({ length: 4 * 80 }, (_, i) => ({ time: i * H, close: 1000 - 2 * i }));
+  const htf = aggregate(trend, (t) => Math.floor(t / (4 * H)) * 4 * H);
+  const opts = { period: 50, type: "EMA", interval: "1h", htfInterval: "4h" };
+  const maxStep = (arr) => Math.max(...arr.slice(1).map((v, i) => (v === null || arr[i] === null ? 0 : Math.abs(v - arr[i]))));
+  const smooth = maxStep(fixedIntervalMovingAverage(trend, htf, { ...opts, smooth: true }));
+  const stair = maxStep(fixedIntervalMovingAverage(trend, htf, { ...opts, smooth: false }));
+  // só o "valor ao vivo" (sem andar da anterior) teria o degrau do tamanho do da escada na virada
+  assert.ok(smooth < stair / 3, `suave ${smooth} × escada ${stair}`);
+});
+
+test("suave na vela maior aberta: a fração vem do tempo (sem saber quantas velas a semana terá)", () => {
+  const pts = candles(4 * 10 + 1, H); // 1ª hora da 11ª vela maior
   const htf = aggregate(pts, (t) => Math.floor(t / (4 * H)) * 4 * H);
-  const got = fixedIntervalMovingAverage(pts, htf, { period: 50, type: "EMA", smooth: true, interval: "1h" });
-  const steps = got.slice(1).map((v, i) => (v === null || got[i] === null ? 0 : Math.abs(v - got[i])));
-  // com k = 2/51, uma hora mexe a média no máximo ~4% da variação do preço: nada perto de um degrau inteiro
-  assert.ok(Math.max(...steps) < 2, `maior passo ${Math.max(...steps)}`);
+  const ma = movingAverage(htf, 3, "SMA");
+  const got = fixedIntervalMovingAverage(pts, htf, { period: 3, type: "SMA", smooth: true, interval: "1h", htfInterval: "4h" });
+  near(got.at(-1), ma[9] + (1 / 4) * (ma[10] - ma[9]), "1/4 da vela maior");
+  // sem a duração das velas maiores, vale o valor ao vivo
+  const noHtf = fixedIntervalMovingAverage(pts, htf, { period: 3, type: "SMA", smooth: true, interval: "1h" });
+  near(noHtf.at(-1), ma[10], "ao vivo");
 });
 
 test("escada: a vela maior inteira fica com o valor do fim dela; a aberta, com o último fechamento", () => {
@@ -142,14 +159,29 @@ test("mês de calendário: 31/01 fica em janeiro e 01/02 em fevereiro (e o 1M do
   assert.deepEqual(alignToHigherTimeframe([{ time: jan }, { time: feb }], weeks, "1M", "1w"), [0, 1]);
 });
 
-test("vela maior faltando nos dados (semana nova ainda não carregada): fica sem valor", () => {
-  const pts = candles(12, D);
-  const weeks = aggregate(pts, (t) => Math.floor(t / (7 * D)) * 7 * D).slice(0, 1); // só a 1ª semana
-  const got = fixedIntervalMovingAverage(pts, weeks, { period: 1, type: "SMA", interval: "1d", htfInterval: "1w" });
-  assert.deepEqual(
-    got.map((v) => v !== null),
-    [true, true, true, true, true, true, true, false, false, false, false, false]
-  );
+test("vela maior faltando nos dados: a seguinte à última vira uma vela maior virtual; mais longe, sem valor", () => {
+  const pts = candles(16, D);
+  const allWeeks = aggregate(pts, (t) => Math.floor(t / (7 * D)) * 7 * D);
+  const weeks = allWeeks.slice(0, 1); // só a 1ª semana: a 2ª começou e ainda não foi recarregada
+  const idx = alignToHigherTimeframe(pts, weeks, "1d", "1w");
+  assert.deepEqual(idx, [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, -1, -1]);
+  // a semana virtual dá o mesmo valor que a semana real daria (o fechamento é o do gráfico)
+  for (const smooth of [true, false]) {
+    const got = fixedIntervalMovingAverage(pts.slice(0, 14), weeks, { period: 1, type: "SMA", smooth, interval: "1d", htfInterval: "1w" });
+    const real = fixedIntervalMovingAverage(pts.slice(0, 14), allWeeks.slice(0, 2), { period: 1, type: "SMA", smooth, interval: "1d", htfInterval: "1w" });
+    got.forEach((v, i) => near(v, real[i], `${smooth ? "suave" : "escada"} [${i}]`));
+  }
+  assert.equal(fixedIntervalMovingAverage(pts, weeks, { period: 1, interval: "1d", htfInterval: "1w" }).at(-1), null);
+  // buraco no meio dos dados: sem valor
+  const holed = [allWeeks[0], allWeeks[2]];
+  assert.deepEqual(alignToHigherTimeframe(pts, holed, "1d", "1w").slice(6, 15), [0, -1, -1, -1, -1, -1, -1, -1, 1]);
+});
+
+test("htfIsStale: a última vela do gráfico abre depois do fim da última vela maior", () => {
+  const weeks = candles(2, 7 * D);
+  assert.equal(htfIsStale(candles(14, D), weeks, "1w"), false);
+  assert.equal(htfIsStale(candles(15, D), weeks, "1w"), true);
+  assert.equal(htfIsStale([], weeks, "1w"), false);
 });
 
 test("sem velas maiores suficientes, antes delas ou parâmetros inválidos: null", () => {
@@ -208,7 +240,7 @@ test("loader: carrega a página mais recente uma vez e entrega no próximo sync"
   let loaded = 0;
   const loader = createFixedIntervalLoader({ load, pageSize: 3, onLoaded: () => loaded++ });
   const needs = [{ interval: "1w", period: 2 }];
-  const pts = candles(5, D, 20 * D);
+  const pts = candles(5, D, 14 * D); // dentro da 3ª semana
   assert.deepEqual(loader.sync({ asset: "BTC", points: pts, needs }), {});
   loader.sync({ asset: "BTC", points: pts, needs }); // já a caminho: não pede de novo
   assert.equal(calls.length, 1);
@@ -249,10 +281,10 @@ test("loader: teto de páginas, troca de ativo no meio e nova tentativa só depo
   const needs = [{ interval: "1w", period: 50 }];
   const pts = candles(2, D, 100 * 7 * D);
   loader.sync({ asset: "BTC", points: pts, needs });
-  calls[0].resolve([{ time: 99 * 7 * D, close: 1 }]);
+  calls[0].resolve([{ time: 100 * 7 * D, close: 1 }]);
   await tick();
   loader.sync({ asset: "BTC", points: pts, needs });
-  calls[1].resolve([{ time: 98 * 7 * D, close: 1 }]);
+  calls[1].resolve([{ time: 99 * 7 * D, close: 1 }]);
   await tick();
   loader.sync({ asset: "BTC", points: pts, needs });
   assert.equal(calls.length, 2, "2 páginas: para, mesmo sem alcançar");
@@ -273,4 +305,31 @@ test("loader: teto de páginas, troca de ativo no meio e nova tentativa só depo
   loader.sync({ asset: "SOL", points: pts, needs });
   assert.equal(calls.length, 5);
   loader.reset();
+});
+
+test("loader: vela maior nova recarrega a página mais recente sem cache, mantendo as anteriores, no máximo a cada freshGapMs", async () => {
+  const { calls, load } = fakeLoad();
+  let t = 0;
+  const loader = createFixedIntervalLoader({ load, pageSize: 2, freshGapMs: 1000, now: () => t });
+  const needs = [{ interval: "1w", period: 1 }];
+  const weeks = candles(4, 7 * D);
+  const pts = candles(7, D, 3 * 7 * D); // dentro da 4ª semana
+  loader.sync({ asset: "BTC", points: pts, needs });
+  calls[0].resolve(weeks);
+  await tick();
+  const later = [...pts, ...candles(1, D, 4 * 7 * D)]; // abriu a 5ª semana
+  loader.sync({ asset: "BTC", points: later, needs });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].before, null);
+  calls[1].resolve([]); // o server ainda não tem a semana nova
+  await tick();
+  loader.sync({ asset: "BTC", points: later, needs });
+  assert.equal(calls.length, 2, "espera freshGapMs para tentar de novo");
+  t = 1000;
+  loader.sync({ asset: "BTC", points: later, needs });
+  assert.equal(calls.length, 3);
+  calls[2].resolve(candles(2, 7 * D, 3 * 7 * D)); // semanas 4 e 5
+  await tick();
+  const got = loader.sync({ asset: "BTC", points: later, needs })["1w"];
+  assert.deepEqual(got.map((p) => p.time / (7 * D)), [0, 1, 2, 3, 4]);
 });

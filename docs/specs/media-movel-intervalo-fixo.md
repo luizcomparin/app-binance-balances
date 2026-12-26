@@ -1,7 +1,7 @@
 ---
 titulo: Média móvel com intervalo fixo (ex.: EMA 50 do semanal em qualquer tempo gráfico)
 status: em andamento
-etapa-atual: E4
+etapa-atual: E5
 criada: 2026-12-25
 atualizada: 2026-12-25
 docs-relacionados: [docs/funcionalidades/grafico-de-preco/indicadores.md, docs/funcionalidades/grafico-de-preco/projetor-de-medias.md, docs/funcionalidades/grafico-de-preco/replay.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/referencia/cache.md]
@@ -14,8 +14,11 @@ arquivos-previstos: [public/components/price-chart/chart/fixedIntervalMa.js, pub
 > - E1: as funções puras de alinhamento e cálculo, com testes (`chart/fixedIntervalMa.js`, `test/public/fixedIntervalMa.test.js`);
 > - E2: o item da média tem `interval` e `smooth`, e o editor tem "Intervalo" e "Suavizar". O nome vira "EMA 50 · S".
 > - E3: o painel carrega as velas do intervalo fixo e as passa em `chart.update({ fixedIntervals })`.
+> - E4: o gráfico desenha as médias fixas com essas velas, suave ou em escada, também no tempo real. A conta do modo suave foi revista (ver "Achado da E4").
 >
-> **A linha ainda é a média das velas do gráfico**: o `createChart` ainda não usa as velas do intervalo fixo. **Próximo passo: E4**, desenho e tempo real. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
+> A funcionalidade já funciona de ponta a ponta. **Próximo passo: E5**:
+> - no replay, cortar as velas maiores no ponto do replay (hoje elas vão inteiras, e uma vela maior aberta poderia já ter o fechamento final);
+> - tirar as médias fixas do projetor de médias. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
 
 ## Objetivo
 
@@ -35,7 +38,7 @@ Uma média móvel do preço pode ficar **presa a um intervalo**. Por exemplo, um
 |---|---|---|
 | Onde calcular | No front, sobre velas do intervalo fixo pedidas pela rota que já existe (`/price-chart/:asset?interval=`, via `getKlines`) | Sem mudança no server. O cache do cliente já separa por moeda, vela e página. |
 | Qual vela maior vale para cada vela do gráfico | A que contém o **fim** da vela do gráfico. O fim é o menor entre a abertura da vela seguinte e a duração dela. | Serve para o gráfico menor e para o maior que o intervalo fixo (num diário com 4h fixo, vale a última 4h do dia). Num buraco do pregão (fim de semana), a vela de sexta não cai na semana seguinte. |
-| Modo **suave** (padrão, confirmado pela pessoa) | Valor da média com o fechamento da vela maior trocado pelo fechamento da vela do gráfico: o valor que a média tinha naquele momento | Contínuo (no fim da vela maior bate com o valor dela), não usa dado futuro e sai quase de graça (EMA: `close·k + ema anterior·(1−k)`). |
+| Modo **suave** (padrão, confirmado pela pessoa; **conta revista na E4**) | `anterior + f × (ao vivo − anterior)`. "Ao vivo" é a média com o fechamento da vela maior trocado pelo da vela do gráfico; "anterior", o valor final da vela maior anterior; `f`, quanto da vela maior já passou (0 a 1). | No fim da vela maior bate com o valor dela, na virada continua dali e não usa preço futuro. A primeira versão (só o "ao vivo") tinha degrau na virada (ver Achados, E4). |
 | Modo **escada** | O grupo inteiro da vela maior fica com o valor do fechamento da última vela do gráfico dentro dela | Nas velas maiores fechadas, é o degrau do TradingView. Na aberta, é o preço ao vivo, ou o preço do corte no replay, sem vazar o futuro. |
 | Interpolar entre os pontos das velas maiores | Não | Fica liso, mas usa dado futuro no histórico. O modo suave já resolve a aparência. |
 | Vela maior faltando nos dados (semana nova ainda não recarregada) | A vela do gráfico fica sem valor (`htfInterval` em `alignToHigherTimeframe`) | Melhor um buraco curto do que um valor da semana errada. A E4 recarrega as velas maiores quando uma nova abre. |
@@ -54,6 +57,14 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
 - `candleCloseMs(nowMs, interval)` em `chart/axis.js` dá o fechamento da vela da Binance (inclusive S, 3D e M), útil para saber quando abre a vela maior seguinte (E4).
 - O projetor de médias (`maProjection.js`, `visibleMas()`) projeta em velas do gráfico, então uma média fixa ali daria resultado errado.
 - O replay corta `view.points` (`replayCutoff` em `replay.js`). As velas maiores precisam do mesmo corte.
+
+### Achado da E4 (25/12/2026, medido com dados reais do BTC)
+
+- **O "valor ao vivo" sozinho tem degrau na virada.** Na virada da semana, a base da EMA anda de uma vez: `ema anterior` passa a ser a da semana que acabou de fechar. O degrau é de `(1−k) × (ema_j − ema_{j−1})`, quase o da escada.
+  - No BTC 4h com EMA 50 · S, a primeira versão do modo suave saltava até 1,50% na virada; a escada salta 1,57%. O teste sintético da E1 não pegou porque o preço ficava perto da média.
+  - A conta nova (andar do valor final anterior até o ao vivo, na proporção do tempo) salta no máximo 0,29% no 4h e 0,098% no 1h, que é o movimento normal de uma vela.
+- **Na semana aberta, a linha suave não mostra o valor ao vivo da EMA semanal.** Ela está "no caminho" (fração `f` da semana) e só encontra o valor da semanal no fechamento. Quem quer o valor ao vivo usa a escada, que é igual à última vela do gráfico semanal.
+- **`f` nas velas maiores fechadas é a posição da vela do gráfico no grupo.** Assim, no Yahoo a vela de sexta é o fim da semana. Na vela maior aberta, `f` é a fração de tempo, porque ainda não se sabe quantas velas ela terá.
 
 ## Plano técnico
 
@@ -93,12 +104,13 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
 - [x] A troca de ativo no meio da carga descarta a resposta (o carregador compara ativo e entrada, sem `requestId`). Um erro espera 60 s para tentar de novo, e `refreshLayers` (o Atualizar) chama `reset()`.
 - [x] Testes: `effectiveFixedInterval`, `fixedIntervalNeeds`, `htfNeedsOlder` e o carregador (página única, páginas anteriores até o começo, teto, troca de ativo, nova tentativa).
 
-### E4 — Desenho e tempo real
+### E4 — Desenho e tempo real ✅
 
-- [ ] `drawIndicators` usa `fixedIntervalMovingAverage` quando `m.interval` é diferente da vela do gráfico. A `key` inclui intervalo, `smooth` e versão das velas maiores.
-- [ ] `updateLast`: recalcula com o preço ao vivo. No modo escada, a vela maior aberta é redesenhada inteira, com frequência limitada se pesar.
-- [ ] Ao abrir uma vela maior nova (`candleCloseMs`), recarregar a página mais recente dela. No Yahoo, junto com a atualização de 60 s (`yahooRefresh.js`).
-- [ ] Legenda e tooltip mostram o valor da média fixa.
+- [x] `drawIndicators` usa `maValues()`: `fixedIntervalMovingAverage` quando a média é fixa e o intervalo dela é diferente da vela do gráfico (`isFixedMa`). A `key` inclui intervalo e `smooth`, e `ind.htf` guarda as velas maiores usadas, para recalcular quando chegam outras. Sem as velas maiores ainda, a linha fica vazia, em vez de mostrar a média normal.
+- [x] `tick` (o caminho rápido do tempo real): o modo suave troca só o último ponto. O modo escada refaz a série (`setData`), porque a vela maior aberta inteira muda de degrau. Isso dá até ~3 mil pontos a cada ~2 s, sem lentidão notada.
+- [x] Vela maior nova: a vela maior seguinte à última vira "virtual" (`alignToHigherTimeframe` devolve `htfPoints.length`, com o fechamento do gráfico), então a linha não tem buraco. O carregador recarrega a página mais recente sem cache quando a última vela do gráfico passa do fim da última vela maior (`htfIsStale`; `invalidateLatestKlines`, no máximo a cada 30 s, mantendo as páginas anteriores). Vale também para o Yahoo, porque o `render()` da atualização de 60 s chama `sync()`.
+- [x] Legenda e tooltip: não listam as médias (nada a mudar). A etiqueta no eixo mostra o último valor.
+- [x] Conta do modo suave revista (ver o achado da E4), com testes novos: sem degrau com o preço longe da média, fração de tempo na vela maior aberta, vela virtual, `htfIsStale` e recarga da vela maior nova no carregador.
 - Como verificar: a EMA 50 S no 1h, no 4h e no D passa pelos mesmos valores no fechamento de cada semana. No S, é igual à EMA 50 normal.
 
 ### E5 — Replay e o que fica de fora
@@ -153,3 +165,10 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
   - nenhum erro no console.
 
   Não deu para separar, na primeira conferência, o pedido semanal do carregador do pedido dos sinais: o cache junta os dois. O caso 4h com 1h mostra que o carregador pede sozinho. Próximo passo: E4.
+- **25/12/2026 — E4.** O desenho (`createChart`: `isFixedMa`, `maValues`, `key` e `ind.htf`, `tick`), a vela maior virtual, `htfIsStale` e a recarga sem cache no carregador. A conta do modo suave foi revista depois da medição com dados reais (ver "Achado da E4"). Verificado: `npm test` passa (880). Numa instância própria do server com o Chrome headless, lendo os dados das séries do Lightweight Charts:
+  - a EMA 50 · S (suave) no D, 4h e 1h é **idêntica** (diferença 0) à EMA 50 do gráfico semanal no fechamento de cada semana, em 142, 71 e 18 semanas;
+  - o maior salto entre velas vizinhas no modo suave é 0,29% (4h) e 0,098% (1h), contra 1,57% da escada; a escada tem 25 degraus em 1000 velas de 4h (uma por semana);
+  - no 1h com "Ao vivo" ligado, o último ponto das duas linhas muda com o preço em 12 s;
+  - nenhum erro no console.
+
+  Não verificado ao vivo: a virada de uma semana com o gráfico aberto (a vela virtual e a recarga). Está coberto pelos testes. Próximo passo: E5.

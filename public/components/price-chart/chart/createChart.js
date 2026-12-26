@@ -25,6 +25,7 @@ import {
 } from "./overlays.js";
 import { createLegend, readHiddenItems, saveHiddenItems } from "./legend.js";
 import { maColor, maLabel, maLabelColor, movingAverage } from "./movingAverage.js";
+import { fixedIntervalMovingAverage } from "./fixedIntervalMa.js";
 import { BandFill, bollinger } from "./bollinger.js";
 import { alignMiningCost, MINING_COLOR, MINING_FILL } from "./miningCost.js";
 import { LiquidationOverlay } from "./liquidationOverlay.js";
@@ -58,7 +59,9 @@ const RIGHT_OFFSET = 4; // folga (velas) à direita da última vela
  *
  * update(opts): opts = { asset, points, interval, mode, logScale (eixo de preço logarítmico), avg, orders: { buys, sells, totals },
  *                        openOrders: { buys, sells } | null, orderLineSettings: aparência das linhas delas (chart/openOrderStyle.js), projectedAvg, fixedAvg, dcaAvg, window, prepended,
- *                        indicators: [{ id, kind: "ma"|"bb", period, type?, mult?, color, opacity, visible }],
+ *                        indicators: [{ id, kind: "ma"|"bb", period, type?, mult?, interval?, smooth?, color, opacity, visible }],
+ *                        fixedIntervals: { [intervalo]: velas } das médias com intervalo fixo (chart/fixedIntervalMa.js;
+ *                        sem as velas do intervalo dela, a média fica vazia até elas chegarem),
  *                        volume: painel de volume ligado, volumeAverages: médias do volume ([{ id, kind: "vma", ... }]),
  *                        cvd: configurações do painel de CVD/Delta ({ type, color, opacity }) | null (desligado),
  *                        rsi: configurações do painel do RSI (chart/rsi.js) | null,
@@ -646,6 +649,17 @@ export function createPriceChart(els, handlers = {}) {
     return times.map((time, i) => (values[i] === null ? { time } : { time, value: values[i] }));
   }
 
+  // média com intervalo fixo diferente da vela do gráfico (ex.: EMA 50 · S no 1h): calculada nas velas dele
+  const isFixedMa = (m) => m.kind === "ma" && !!m.interval && m.interval !== s.interval;
+
+  // valores de uma média móvel do preço alinhados a `points`
+  function maValues(m, points) {
+    if (!isFixedMa(m)) return movingAverage(points, m.period, m.type);
+    const htf = s.opts?.fixedIntervals?.[m.interval];
+    if (!htf) return new Array(points.length).fill(null); // velas do intervalo fixo a caminho
+    return fixedIntervalMovingAverage(points, htf, { period: m.period, type: m.type, smooth: m.smooth !== false, interval: s.interval, htfInterval: m.interval });
+  }
+
   function drawIndicators() {
     const visible = (s.opts.indicators || []).filter((m) => m.visible);
     const ids = new Set(visible.map((m) => m.id));
@@ -672,9 +686,14 @@ export function createPriceChart(els, handlers = {}) {
       }
 
       // recalcula só quando mudam as velas ou os parâmetros; a cor do preenchimento muda sempre
-      const key = m.kind === "bb" ? `bb|${m.period}|${m.mult}|${s.interval}` : `${m.type}|${m.period}|${s.interval}`;
+      const key =
+        m.kind === "bb"
+          ? `bb|${m.period}|${m.mult}|${s.interval}`
+          : `${m.type}|${m.period}|${s.interval}${isFixedMa(m) ? `|${m.interval}|${m.smooth !== false}` : ""}`;
+      // média fixa: recalcula também quando chegam velas do intervalo dela
+      const htf = isFixedMa(m) ? s.opts?.fixedIntervals?.[m.interval] ?? null : null;
       const fillColor = maColor({ color: m.color, opacity: m.opacity * 0.12 });
-      if (ind.points === s.points && ind.key === key) {
+      if (ind.points === s.points && ind.key === key && ind.htf === htf) {
         if (ind.fill && ind.fillColor !== fillColor) {
           ind.fillColor = fillColor;
           ind.fill.setData(ind.times, ind.values.upper, ind.values.lower, fillColor);
@@ -683,6 +702,7 @@ export function createPriceChart(els, handlers = {}) {
       }
       ind.points = s.points;
       ind.key = key;
+      ind.htf = htf;
       ind.times = s.points.map((p) => toChartTime(p.time, s.interval));
       if (m.kind === "bb") {
         ind.values = bollinger(s.points, m.period, m.mult);
@@ -692,7 +712,7 @@ export function createPriceChart(els, handlers = {}) {
         ind.fillColor = fillColor;
         ind.fill.setData(ind.times, ind.values.upper, ind.values.lower, fillColor);
       } else {
-        ind.values = movingAverage(s.points, m.period, m.type);
+        ind.values = maValues(m, s.points);
         ind.series[0].setData(lineData(ind.times, ind.values));
       }
     }
@@ -1098,8 +1118,12 @@ export function createPriceChart(els, handlers = {}) {
           ind.series[1].update(value(ind.values.upper.at(-1)));
           ind.series[2].update(value(ind.values.lower.at(-1)));
           ind.fill.setData(ind.times, ind.values.upper, ind.values.lower, ind.fillColor);
+        } else if (isFixedMa(m) && m.smooth === false) {
+          // escada: a vela maior aberta inteira muda de degrau com o preço ao vivo
+          ind.values = maValues(m, points);
+          ind.series[0].setData(lineData(ind.times, ind.values));
         } else {
-          ind.values = movingAverage(points, m.period, m.type);
+          ind.values = maValues(m, points);
           ind.series[0].update(value(ind.values.at(-1)));
         }
       }
