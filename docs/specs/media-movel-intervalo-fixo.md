@@ -1,23 +1,16 @@
 ---
 titulo: Média móvel com intervalo fixo (ex.: EMA 50 do semanal em qualquer tempo gráfico)
-status: em andamento
-etapa-atual: E6
+status: concluída
+etapa-atual: —
 criada: 2026-12-25
-atualizada: 2026-12-25
+atualizada: 2026-12-26
 docs-relacionados: [docs/funcionalidades/grafico-de-preco/indicadores.md, docs/funcionalidades/grafico-de-preco/projetor-de-medias.md, docs/funcionalidades/grafico-de-preco/replay.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/referencia/cache.md]
 arquivos-previstos: [public/components/price-chart/chart/fixedIntervalMa.js, public/components/price-chart/fixedIntervalData.js, test/public/fixedIntervalMa.test.js, public/components/price-chart/chart/movingAverage.js, test/public/indicators.test.js, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/indicatorControls.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/legend.js]
 ---
 
 # Spec: média móvel com intervalo fixo
 
-> **Situação (25/12/2026):** **em andamento**. E1, E2 e E3 feitas:
-> - E1: as funções puras de alinhamento e cálculo, com testes (`chart/fixedIntervalMa.js`, `test/public/fixedIntervalMa.test.js`);
-> - E2: o item da média tem `interval` e `smooth`, e o editor tem "Intervalo" e "Suavizar". O nome vira "EMA 50 · S".
-> - E3: o painel carrega as velas do intervalo fixo e as passa em `chart.update({ fixedIntervals })`.
-> - E4: o gráfico desenha as médias fixas com essas velas, suave ou em escada, também no tempo real. A conta do modo suave foi revista (ver "Achado da E4").
-> - E5: o replay corta as velas maiores no ponto do replay, e o projetor de médias ignora as médias fixas de outra vela.
->
-> **Próximo passo: E6**, a revisão final dos docs (`indicadores.md` já descreve tudo) e o fechamento da spec. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
+> **Situação (26/12/2026):** **concluída** (E1 a E6). Uma média móvel do preço pode ficar presa a um intervalo (1h, 4h, D, 3D, S, M): uma EMA 50 · S aparece no mesmo lugar em qualquer tempo gráfico, suave (padrão) ou em escada. Funciona no tempo real, no replay e em ativos do Yahoo (sem 3D), e o projetor de médias a ignora. Como funciona no dia a dia: [indicadores.md](../funcionalidades/grafico-de-preco/indicadores.md). **Pendência, sem código:** conferir com o gráfico aberto uma virada de semana (a vela virtual e a recarga das semanais), coberta só por testes. **Próximo passo:** nenhum.
 
 ## Objetivo
 
@@ -117,19 +110,19 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
 - [x] Replay: `cutFixedIntervals` (em `replay.js`, testada) deixa só as velas maiores que abrem antes do corte. O `render()` aplica o corte em `fixedIntervals` quando `view.replay`. A semana em andamento usa o último fechamento visível: as funções da E1 já trocavam o fechamento da vela maior pelo do gráfico, então o corte é uma segunda proteção.
 - [x] O projetor de médias ignora as médias fixas de outra vela: `visibleMas()` usa `chartIndicators()` e `isFixedOnChart`. A lista "Média de foco" é refeita em cada `loadChart`, porque muda com a vela (no S, a EMA 50 · S volta a ser normal e entra) e com o ativo (no Yahoo, uma média 3D vira "Do gráfico"). Doc do projetor e do replay atualizados.
 
-### E6 — Documentação e fechamento
+### E6 — Documentação e fechamento ✅
 
-- [ ] `indicadores.md`: campos, editor, modos, "Como verificar", casos de borda (sem `period` velas maiores, a linha começa mais tarde).
-- [ ] `armazenamento-local.md`, se o formato salvo mudar de forma relevante, e `cache.md` (velas maiores no cache do cliente).
-- [ ] Linha da tabela no `AGENTS.md` atualizada. Status da spec: `concluída`.
+- [x] `indicadores.md`: campos, editor, modos (com o comportamento da semana aberta no modo suave), "Como verificar" (passo 9), casos de borda (histórico curto, intervalo fixo menor que a vela do gráfico, teto de páginas, semana do Yahoo) e o resumo do cabeçalho.
+- [x] `armazenamento-local.md` (`interval`/`smooth` em `priceChartIndicators`, desde a E2) e `cache.md` (velas maiores no `klinesCache`, desde a E3). Revisados, sem mudança.
+- [x] Mapa de arquivos de `grafico-de-preco/README.md`, linha do `AGENTS.md`, `docs/README.md` e lista de specs. A decisão do modo suave foi para `decisoes.md`. Status da spec: `concluída`.
 
 ## Critérios de aceite
 
-- Uma EMA 50 fixa no semanal mostra o mesmo valor no fechamento de cada semana em qualquer tempo gráfico, e no semanal é igual à EMA 50 normal.
-- O modo suave não tem degraus nem usa dado futuro. O modo escada tem um degrau por vela maior.
-- No tempo real, a última vela acompanha o preço. Ao virar a semana, a linha continua sem buraco longo.
-- No replay, nenhuma média fixa mostra valor posterior ao ponto do replay.
-- Médias antigas (sem intervalo fixo) continuam idênticas. `npm test` passa.
+- [x] Uma EMA 50 fixa no semanal mostra o mesmo valor no fechamento de cada semana em qualquer tempo gráfico, e no semanal é igual à EMA 50 normal. Na E4, a diferença foi 0 em D, 4h e 1h.
+- [x] O modo suave não tem degraus nem usa dado futuro, e o modo escada tem um degrau por vela maior (E4: saltos de 0,29% contra 1,57%; 25 degraus em 25 semanas).
+- [x] No tempo real, a última vela acompanha o preço (E4). Ao virar a semana, a linha continua sem buraco, pela vela virtual; coberto por testes, não visto ao vivo.
+- [x] No replay, nenhuma média fixa mostra valor posterior ao ponto do replay (E5).
+- [x] Médias antigas (sem intervalo fixo) continuam idênticas: mesma `key` e mesmo `movingAverage`. `npm test` passa.
 
 ## Armadilhas
 
@@ -177,3 +170,9 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
   - nenhum erro no console.
 
   Não verificado: avançar o replay vela a vela até a virada da semana. Ele usa o mesmo `render()`, e os testes cobrem a virada. Próximo passo: E6.
+- **26/12/2026 — E6 (fechamento).** Revisão dos docs:
+  - `indicadores.md`: resumo, casos de borda e "Como verificar";
+  - mapa de arquivos do gráfico de preço, `AGENTS.md`, `docs/README.md` e lista de specs;
+  - a decisão do modo suave foi para `decisoes.md`.
+
+  Spec: `concluída`. Verificado: `npm test` e `node docs/verificar-cobertura.mjs`. Sem mudança de código.

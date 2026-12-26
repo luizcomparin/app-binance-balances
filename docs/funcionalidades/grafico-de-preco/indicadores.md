@@ -1,6 +1,6 @@
 ---
 titulo: Indicadores (médias móveis e Bollinger; médias do volume)
-resumo: Botão "Indicadores" do cabeçalho, que abre a lista vertical (médias móveis e Bollinger do preço) e a mesma lista de pílulas para as médias do volume, na engrenagem do painel de Volume; cor/opacidade/parâmetros, ocultar, remover e reordenar arrastando; calculados no front sobre as velas carregadas, com velas de aquecimento.
+resumo: Botão "Indicadores" do cabeçalho, que abre a lista vertical (médias móveis e Bollinger do preço) e a mesma lista de pílulas para as médias do volume, na engrenagem do painel de Volume; cor/opacidade/parâmetros, ocultar, remover e reordenar arrastando; calculados no front sobre as velas carregadas, com velas de aquecimento; média móvel com intervalo fixo (ex.: EMA 50 · S em qualquer tempo gráfico), suave ou em escada.
 arquivos: [public/components/price-chart/indicatorControls.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/chart/movingAverage.js, public/components/price-chart/chart/fixedIntervalMa.js, public/components/price-chart/fixedIntervalData.js, public/components/price-chart/chart/bollinger.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/futuresPanes.js]
 rotas: []
 eventos: []
@@ -25,7 +25,7 @@ Cada indicador vira uma pílula. Clicar no nome abre o editor (tipo, período 2�
 **Intervalo fixo** (plano na [spec](../../specs/media-movel-intervalo-fixo.md)). Uma média móvel do preço pode ficar presa a um intervalo: uma EMA 50 · S (semanal) aparece no mesmo lugar no 1h, no 4h ou no D. No fechamento de cada semana, o valor é o mesmo da EMA 50 do gráfico semanal.
 - **Editor:** numa média móvel do preço, o campo **Intervalo** (`.pcm-interval`) tem "Do gráfico" (padrão), 1 hora, 4 horas, Diário, 3 dias, Semanal e Mensal. Com um intervalo fixo, aparece a caixa **Suavizar (sem degraus)** (`.pcm-smooth`), ligada por padrão. O nome da pílula e da linha ganha o sufixo curto ("EMA 50 · S"; 1h, 4h, D, 3D, S, M).
 - **Ativo do Yahoo:** o editor desativa o que o Yahoo não tem ("3 dias (só Binance)"), via `setFixedIntervalChoices`. Uma média salva com esse intervalo continua salva, mas nesse ativo é tratada como "Do gráfico" (`effectiveFixedInterval`): a etiqueta no eixo fica sem o sufixo.
-- **Velas do intervalo fixo:** o painel já as carrega (`fixedIntervalData.js`): uma página por intervalo em uso e, se a média ainda não tiver valor na primeira vela do gráfico, as anteriores, até 10 páginas. Uma média fixa não pede velas de aquecimento do gráfico (`maxMaPeriod`).
+- **Velas do intervalo fixo:** o painel as carrega (`fixedIntervalData.js`): uma página por intervalo em uso e, se a média ainda não tiver valor na primeira vela do gráfico, as anteriores, até 10 páginas. Uma média fixa não pede velas de aquecimento do gráfico (`maxMaPeriod`).
 - **Suave (padrão) × escada:**
   - **Escada:** um degrau por vela do intervalo fixo, com o valor final dela. Na vela que está aberta, o degrau é o valor ao vivo (igual à última vela do gráfico semanal) e mexe com o preço.
   - **Suave:** anda do valor final da semana anterior até o valor ao vivo, na proporção do quanto da semana já passou. Por isso não tem degraus e não usa preço futuro. Na semana aberta, ela está "no caminho": só encontra o valor da semanal no fechamento. Para ver o valor ao vivo da média semanal, use a escada.
@@ -62,7 +62,7 @@ Cada indicador vira uma pílula. Clicar no nome abre o editor (tipo, período 2�
   - No `createChart`, `maValues()` escolhe entre a média normal e a fixa (`isFixedMa`). No tempo real (`tick`), a suave troca só o último ponto e a escada refaz a série.
 - `fixedIntervalData.js`: `createFixedIntervalLoader({ load, onLoaded, pageSize, maxPages, retryMs })` → `{ sync({ asset, points, needs }), reset() }`. O `PriceChartPanel` chama `sync` a cada `render()`, com as necessidades de `fixedIntervalNeeds` (maior período por intervalo), e recebe `{ [intervalo]: velas }`, que vai para o `chart.update({ fixedIntervals })`. As velas vêm de `getKlines`, com o mesmo cache das velas do gráfico. A troca de ativo descarta as respostas velhas, um erro espera 60 s para tentar de novo e o Atualizar do topo (`refreshLayers`) zera tudo com `reset()`.
 - `chart/bollinger.js`: `bollinger(points, period, mult)` → `{ basis, upper, lower }`. A classe `BandFill` é um primitive do Lightweight Charts que preenche entre as duas curvas, porque a biblioteca não tem esse recurso.
-- `createChart.drawIndicators()` cria, atualiza e remove as séries por `id`. Só recalcula quando mudam as velas ou os parâmetros (`key`). Ao trocar Linha/Velas, os indicadores são recriados na nova série. As velas/linha do preço ficam **na frente** das médias e do Bollinger: no fim de cada `update()`, `bringPriceToFront()` põe a série principal por último no painel 0 (`setSeriesOrder`), à frente também do projetor de médias e do custo de mineração.
+- `createChart.drawIndicators()` cria, atualiza e remove as séries por `id`. Só recalcula quando mudam as velas ou os parâmetros (`key`; nas médias fixas, também o intervalo, o `smooth` e as velas do intervalo, `ind.htf`). Ao trocar Linha/Velas, os indicadores são recriados na nova série. As velas/linha do preço ficam **na frente** das médias e do Bollinger: no fim de cada `update()`, `bringPriceToFront()` põe a série principal por último no painel 0 (`setSeriesOrder`), à frente também do projetor de médias e do custo de mineração.
 - `futuresPanes.setVolumeAverages(list)` desenha as médias do volume no painel 1, e os valores aparecem no título do painel de volume.
 
 ## Persistência
@@ -72,7 +72,11 @@ Cada indicador vira uma pílula. Clicar no nome abre o editor (tipo, período 2�
 ## Casos de borda
 
 - Período maior que o número de velas disponíveis: a linha fica vazia até carregar o histórico. `MAX_PERIOD = 1000` equivale a uma página de aquecimento.
-- Os indicadores usam as velas da **vela atual** (uma SMA 20 em D é diferente de uma SMA 20 em 4h).
+- Os indicadores usam as velas da **vela atual** (uma SMA 20 em D é diferente de uma SMA 20 em 4h), a não ser as médias com **intervalo fixo**, que usam as velas do intervalo delas.
+- Média com intervalo fixo sem histórico suficiente (menos velas do intervalo dela que o período, ex.: EMA 50 · S numa moeda listada há 30 semanas): a linha começa mais tarde, como no gráfico semanal.
+- Média com intervalo fixo menor que a vela do gráfico (ex.: 4h fixo num gráfico diário): cada vela do gráfico fica com o valor do fim dela, ou seja, o da última vela de 4h do dia.
+- Média de 1h fixo num gráfico de anos: as velas de 1h param em 10 páginas (`maxPages`), e antes disso a linha fica vazia.
+- Ativo do Yahoo: num pregão, a semana termina na sexta. No modo suave, a semana fechada usa a posição da vela no grupo, então ele bate com o valor da semana na sexta.
 
 ## Como verificar
 
