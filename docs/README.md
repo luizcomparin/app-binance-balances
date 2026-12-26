@@ -114,6 +114,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 
 **Specs (tarefas grandes)**
 - [specs/README.md](specs/README.md): o padrão (quando criar, cabeçalho, modelo) e a lista de specs.
+- [specs/media-movel-intervalo-fixo.md](specs/media-movel-intervalo-fixo.md): média móvel presa a um intervalo, como a EMA 50 do semanal em qualquer tempo gráfico (em andamento).
 - [specs/acoes-yahoo-finance.md](specs/acoes-yahoo-finance.md): ações, ETFs, índices, commodities e câmbio no gráfico de preço via Yahoo Finance (concluída, com a E6: alertas de preço).
 
 **Outros**
