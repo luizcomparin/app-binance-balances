@@ -62,7 +62,7 @@ Cache de dado novo: crie um `createClientCache` no módulo dono e registre-o na 
 
 | Dado | Cache (`createClientCache`) e chave | TTL | Onde |
 |---|---|---|---|
-| Velas (página mais recente) | `klinesCache` `asset\|interval\|` | 60 s | `price-chart/chartData.js` |
+| Velas (página mais recente) | `klinesCache` `asset\|interval\|` | 60 s | `price-chart/chartData.js` (também as velas dos intervalos fixos das médias, `fixedIntervalData.js`) |
 | Velas (páginas antigas, `before`) | idem `asset\|interval\|before` | 10 min | `price-chart/chartData.js` |
 | Suas ordens executadas (todas) | `myOrdersCache` (chave única `all`) | 60 s; o Atualizar vence (`expire`) e, se a busca falhar, fica a lista antiga | `price-chart/chartData.js` |
 | Ordens abertas por moeda | `openOrdersCache` | 60 s (falhas não entram; com dado vencido, a falha devolve o antigo marcado `stale`) | `price-chart/chartData.js` |

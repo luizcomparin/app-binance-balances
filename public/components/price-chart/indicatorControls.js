@@ -78,9 +78,16 @@ export function indicatorLabel(m) {
 const POP_TITLE = { ma: "Média móvel", vma: "Média móvel do volume", bb: "Bandas de Bollinger" };
 const MENU_LABEL = { ma: "Média móvel", bb: "Bandas de Bollinger", vma: "Média móvel" };
 
+// intervalos fixos que o ativo aberto tem (null = todos); os outros aparecem desativados (ex.: 3 dias no Yahoo)
+let fixedChoices = null;
+const fixedChoicesNote = () => (fixedChoices ? " (só Binance)" : ""); // hoje a lista só é limitada no Yahoo
+
 // intervalo fixo da média do preço e, com ele, suave ou escada (ver fixedIntervalMa.js)
 function fixedIntervalHtml(m) {
-  const options = FIXED_MA_INTERVALS.map((i) => `<option value="${i}"${m.interval === i ? " selected" : ""}>${FIXED_MA_INTERVAL_NAMES[i]}</option>`).join("");
+  const options = FIXED_MA_INTERVALS.map((i) => {
+    const off = fixedChoices && !fixedChoices.includes(i);
+    return `<option value="${i}"${m.interval === i ? " selected" : ""}${off ? " disabled" : ""}>${FIXED_MA_INTERVAL_NAMES[i]}${off ? fixedChoicesNote() : ""}</option>`;
+  }).join("");
   return `<label class="pcm-field" title="Calcular a média sempre nas velas deste intervalo: ela fica no mesmo lugar em qualquer tempo gráfico">
       <span>Intervalo</span>
       <select class="pcm-interval"><option value=""${m.interval ? "" : " selected"}>Do gráfico</option>${options}</select>
@@ -434,7 +441,7 @@ export function createIndicatorList(cfg) {
     });
   }
 
-  return { get, mount };
+  return { get, mount, rerender: render };
 }
 
 // lista do botão "Indicadores" do cabeçalho (preço). Lê a chave antiga de quando só havia médias móveis.
@@ -460,6 +467,17 @@ export const getIndicators = () => priceList.get();
 
 /** médias móveis do volume, inclusive as ocultas */
 export const getVolumeAverages = () => volumeList.get();
+
+/**
+ * Intervalos fixos que o ativo aberto tem (null = todos os de FIXED_MA_INTERVALS). Os outros ficam desativados no
+ * editor; uma média salva com um deles continua salva e, neste ativo, é desenhada no intervalo do gráfico.
+ */
+export function setFixedIntervalChoices(allowed) {
+  const next = allowed ? FIXED_MA_INTERVALS.filter((i) => allowed.includes(i)) : null;
+  if (JSON.stringify(next) === JSON.stringify(fixedChoices)) return;
+  fixedChoices = next;
+  priceList.rerender();
+}
 
 /** Liga a lista do botão "Indicadores" ao elemento. handlers.onChange() é chamado a cada mudança. */
 export function initIndicatorControls(container, handlers = {}) {

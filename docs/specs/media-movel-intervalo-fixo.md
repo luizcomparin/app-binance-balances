@@ -1,20 +1,21 @@
 ---
 titulo: Média móvel com intervalo fixo (ex.: EMA 50 do semanal em qualquer tempo gráfico)
 status: em andamento
-etapa-atual: E3
+etapa-atual: E4
 criada: 2026-12-25
 atualizada: 2026-12-25
 docs-relacionados: [docs/funcionalidades/grafico-de-preco/indicadores.md, docs/funcionalidades/grafico-de-preco/projetor-de-medias.md, docs/funcionalidades/grafico-de-preco/replay.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/referencia/cache.md]
-arquivos-previstos: [public/components/price-chart/chart/fixedIntervalMa.js, test/public/fixedIntervalMa.test.js, public/components/price-chart/chart/movingAverage.js, test/public/indicators.test.js, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/indicatorControls.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/legend.js]
+arquivos-previstos: [public/components/price-chart/chart/fixedIntervalMa.js, public/components/price-chart/fixedIntervalData.js, test/public/fixedIntervalMa.test.js, public/components/price-chart/chart/movingAverage.js, test/public/indicators.test.js, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/indicatorControls.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/legend.js]
 ---
 
 # Spec: média móvel com intervalo fixo
 
-> **Situação (25/12/2026):** **em andamento**. E1 e E2 feitas:
+> **Situação (25/12/2026):** **em andamento**. E1, E2 e E3 feitas:
 > - E1: as funções puras de alinhamento e cálculo, com testes (`chart/fixedIntervalMa.js`, `test/public/fixedIntervalMa.test.js`);
 > - E2: o item da média tem `interval` e `smooth`, e o editor tem "Intervalo" e "Suavizar". O nome vira "EMA 50 · S".
+> - E3: o painel carrega as velas do intervalo fixo e as passa em `chart.update({ fixedIntervals })`.
 >
-> **A linha ainda é a média das velas do gráfico**: só o nome e a configuração mudaram. **Próximo passo: E3**, que carrega as velas do intervalo fixo no painel. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
+> **A linha ainda é a média das velas do gráfico**: o `createChart` ainda não usa as velas do intervalo fixo. **Próximo passo: E4**, desenho e tempo real. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
 
 ## Objetivo
 
@@ -83,13 +84,14 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
 - [x] Testes em `test/public/indicators.test.js`: `maLabel` com sufixo, `normalizeFixedInterval`, `normalizeIndicator` (item antigo, fixo, inválido, volume e Bollinger sem o campo) e `indicatorLabel`.
 - Como verificar: o editor mostra os campos, a pílula muda de nome, recarregar mantém, e um layout salvo e reaberto mantém. A linha ainda é a média normal até a E3/E4.
 
-### E3 — Velas maiores no painel
+### E3 — Velas maiores no painel ✅
 
-- [ ] Carregar `getKlines(asset, intervalo)` para cada intervalo fixo em uso (ao abrir a moeda, trocar a vela e mudar os indicadores).
-- [ ] Se o gráfico voltar além do começo das velas maiores menos o período, carregar a página anterior delas.
-- [ ] `maxMaPeriod()` ignora as médias fixas.
-- [ ] Yahoo: o select mostra só os intervalos do Yahoo, e um intervalo fixo inválido para o ativo cai em "Do gráfico" na exibição, sem apagar o salvo.
-- [ ] Trocar de moeda no meio do carregamento não mistura dados (`requestId`).
+- [x] `fixedIntervalData.js` (`createFixedIntervalLoader`) carrega `getKlines(asset, intervalo)` para cada intervalo fixo em uso. A carga é preguiçosa: `sync()` roda a cada `render()`, então valem a troca de moeda, a troca de vela e a mudança nos indicadores. As velas vão para `chart.update({ fixedIntervals: { [intervalo]: velas } })`.
+- [x] Se a média ainda não tiver valor na primeira vela do gráfico (`htfNeedsOlder`), carrega a página anterior, uma por render, até o começo do histórico ou o teto de 10 páginas (`maxPages`; pensado para uma média 1h fixa num gráfico de anos).
+- [x] `maxMaPeriod()` ignora as médias fixas (`isFixedOnChart`).
+- [x] Yahoo: `setFixedIntervalChoices` desativa no editor o que o Yahoo não tem ("3 dias (só Binance)"). `chartIndicators()` passa ao gráfico o intervalo efetivo (`effectiveFixedInterval`), sem apagar o salvo.
+- [x] A troca de ativo no meio da carga descarta a resposta (o carregador compara ativo e entrada, sem `requestId`). Um erro espera 60 s para tentar de novo, e `refreshLayers` (o Atualizar) chama `reset()`.
+- [x] Testes: `effectiveFixedInterval`, `fixedIntervalNeeds`, `htfNeedsOlder` e o carregador (página única, páginas anteriores até o começo, teto, troca de ativo, nova tentativa).
 
 ### E4 — Desenho e tempo real
 
@@ -125,6 +127,7 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
 - **Velas maiores desatualizadas:** sem recarregar ao abrir uma vela maior nova, as velas do gráfico depois do fim da última vela maior ficam sem valor (`htfInterval`).
 - **Aquecimento:** a média fixa precisa de `period` velas **maiores**, não do gráfico. Não colocar em `maxMaPeriod()`.
 - **`movingAverage.js` não pode ter imports:** o server (`server/alerts/indicatorRule.js`) o importa. Por isso as constantes do intervalo fixo (`FIXED_MA_INTERVALS`, nomes, sufixos) ficam nele, e não em `fixedIntervalMa.js`, que importa `timeframe.js`, que puxa `chartData.js` e a API do front.
+- **Pedidos repetidos:** a página semanal e a diária mais recentes também são pedidas pelo painel de sinais (D e S), mas o `klinesCache` compartilha a promessa, então não duplica pedidos. Média fixa 1h num gráfico 4h de 1 ano: até 10 páginas de 1h em sequência (teto).
 - **Escada no replay:** usar o fechamento final da vela maior entregaria o futuro. As funções usam o fechamento da última vela do gráfico do grupo, e por isso as velas maiores do replay precisam ser cortadas e as do gráfico também.
 
 ## Riscos
@@ -142,3 +145,11 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
   - nenhum erro no console.
 
   Não verificado: um layout salvo e reaberto. Os layouts copiam a chave `priceChartIndicators` crua, então o campo vai junto. A linha ainda é a média das velas do gráfico (E3/E4). Próximo passo: E3.
+- **25/12/2026 — E3.** Criados `fixedIntervalData.js` (carregador) e, em `fixedIntervalMa.js`, `effectiveFixedInterval`, `fixedIntervalNeeds` e `htfNeedsOlder`. `PriceChartPanel` ganhou `chartIndicators`, `fixedIntervalsForChart` e `isFixedOnChart` e passa `fixedIntervals` ao gráfico. Em `indicatorControls.js`, `setFixedIntervalChoices`. São 6 testes novos. Verificado: `npm test` passa (875). Numa instância própria do server com o Chrome headless, conferindo os pedidos `/price-chart`:
+  - BTC D 1 ano com EMA 50 · S: pede `interval=1w` uma vez;
+  - BTC 4h 1 ano com EMA 200 · 1h: 10 páginas de 1h (o teto) e as 3 de 4h de sempre;
+  - BTC 1h 30 dias com EMA 500 · S: nenhuma página anterior de 1h (o aquecimento ignora a média fixa);
+  - MSTR (Yahoo) D com EMA 50 · 3D: nenhum pedido de `3d`, a opção aparece desativada e selecionada, a etiqueta no eixo é "EMA 50" e a pílula "EMA 50 · 3D";
+  - nenhum erro no console.
+
+  Não deu para separar, na primeira conferência, o pedido semanal do carregador do pedido dos sinais: o cache junta os dois. O caso 4h com 1h mostra que o carregador pede sozinho. Próximo passo: E4.

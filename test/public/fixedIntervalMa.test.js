@@ -1,8 +1,16 @@
-// Média móvel com intervalo fixo (public/components/price-chart/chart/fixedIntervalMa.js).
+// Média móvel com intervalo fixo (public/components/price-chart/chart/fixedIntervalMa.js) e a carga das velas
+// maiores (public/components/price-chart/fixedIntervalData.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alignToHigherTimeframe, fixedIntervalMovingAverage } from "../../public/components/price-chart/chart/fixedIntervalMa.js";
+import {
+  alignToHigherTimeframe,
+  effectiveFixedInterval,
+  fixedIntervalMovingAverage,
+  fixedIntervalNeeds,
+  htfNeedsOlder,
+} from "../../public/components/price-chart/chart/fixedIntervalMa.js";
 import { movingAverage } from "../../public/components/price-chart/chart/movingAverage.js";
+import { createFixedIntervalLoader } from "../../public/components/price-chart/fixedIntervalData.js";
 
 const H = 3600 * 1000;
 const D = 24 * H;
@@ -154,4 +162,115 @@ test("sem velas maiores suficientes, antes delas ou parâmetros inválidos: null
   const late = htf.slice(1);
   assert.deepEqual(alignToHigherTimeframe(pts, late, "1h", "4h"), [-1, -1, -1, -1, 0, 0, 0, 0]);
   assert.deepEqual(fixedIntervalMovingAverage([], htf, { period: 1 }), []);
+});
+
+test("effectiveFixedInterval: o salvo, salvo se o ativo não o tiver ou não for média do preço", () => {
+  assert.equal(effectiveFixedInterval({ kind: "ma", interval: "1w" }), "1w");
+  assert.equal(effectiveFixedInterval({ kind: "ma", interval: null }), null);
+  assert.equal(effectiveFixedInterval({ kind: "ma", interval: "3d" }, ["1h", "1d", "1w"]), null, "Yahoo sem 3 dias");
+  assert.equal(effectiveFixedInterval({ kind: "ma", interval: "1w" }, ["1h", "1d", "1w"]), "1w");
+  assert.equal(effectiveFixedInterval({ kind: "bb", interval: "1w" }), null);
+});
+
+test("fixedIntervalNeeds: maior período por intervalo, só médias visíveis de outro intervalo", () => {
+  const list = [
+    { kind: "ma", visible: true, interval: "1w", period: 50 },
+    { kind: "ma", visible: true, interval: "1w", period: 200 },
+    { kind: "ma", visible: false, interval: "1M", period: 20 },
+    { kind: "ma", visible: true, interval: "1d", period: 20 }, // = vela do gráfico: média normal
+    { kind: "ma", visible: true, interval: null, period: 20 },
+    { kind: "bb", visible: true, period: 20 },
+  ];
+  assert.deepEqual(fixedIntervalNeeds(list, "1d"), [{ interval: "1w", period: 200 }]);
+  assert.deepEqual(fixedIntervalNeeds([], "1d"), []);
+});
+
+test("htfNeedsOlder: precisa de period - 1 velas maiores antes da que contém a primeira vela do gráfico", () => {
+  const weeks = candles(10, 7 * D);
+  const pts = candles(30, D, 5 * 7 * D + D); // começa no 2º dia da 6ª semana (índice 5)
+  assert.equal(htfNeedsOlder(pts, weeks, 6), false, "5 antes: basta para 6");
+  assert.equal(htfNeedsOlder(pts, weeks, 7), true);
+  assert.equal(htfNeedsOlder(candles(3, D), weeks.slice(2), 1), true, "gráfico começa antes das velas maiores");
+  assert.equal(htfNeedsOlder([], weeks, 50), false);
+});
+
+// carga falsa: guarda os pedidos e responde quando o teste mandar
+function fakeLoad() {
+  const calls = [];
+  const load = (asset, interval, before) =>
+    new Promise((resolve, reject) => calls.push({ asset, interval, before, resolve, reject }));
+  return { calls, load };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test("loader: carrega a página mais recente uma vez e entrega no próximo sync", async () => {
+  const { calls, load } = fakeLoad();
+  let loaded = 0;
+  const loader = createFixedIntervalLoader({ load, pageSize: 3, onLoaded: () => loaded++ });
+  const needs = [{ interval: "1w", period: 2 }];
+  const pts = candles(5, D, 20 * D);
+  assert.deepEqual(loader.sync({ asset: "BTC", points: pts, needs }), {});
+  loader.sync({ asset: "BTC", points: pts, needs }); // já a caminho: não pede de novo
+  assert.equal(calls.length, 1);
+  assert.deepEqual([calls[0].asset, calls[0].interval, calls[0].before], ["BTC", "1w", null]);
+  const weeks = candles(3, 7 * D);
+  calls[0].resolve(weeks);
+  await tick();
+  assert.equal(loaded, 1);
+  assert.equal(loader.sync({ asset: "BTC", points: pts, needs })["1w"], weeks);
+  assert.equal(calls.length, 1, "cobertas: nada a pedir");
+});
+
+test("loader: volta páginas enquanto a média não alcança a primeira vela do gráfico, até o começo do histórico", async () => {
+  const { calls, load } = fakeLoad();
+  const loader = createFixedIntervalLoader({ load, pageSize: 2 });
+  const needs = [{ interval: "1w", period: 4 }];
+  const pts = candles(5, D, 3 * 7 * D); // começa na semana 3: precisa das semanas 0 a 3
+  const all = candles(6, 7 * D);
+  loader.sync({ asset: "BTC", points: pts, needs });
+  calls[0].resolve(all.slice(4)); // semanas 4 e 5
+  await tick();
+  loader.sync({ asset: "BTC", points: pts, needs });
+  assert.equal(calls[1].before, all[4].time);
+  calls[1].resolve(all.slice(2, 4));
+  await tick();
+  loader.sync({ asset: "BTC", points: pts, needs });
+  calls[2].resolve(all.slice(1, 2)); // menos que uma página: começo do histórico
+  await tick();
+  const got = loader.sync({ asset: "BTC", points: pts, needs })["1w"];
+  assert.deepEqual(got.map((p) => p.time), all.slice(1).map((p) => p.time));
+  assert.equal(calls.length, 3, "chegou ao começo: não pede mais");
+});
+
+test("loader: teto de páginas, troca de ativo no meio e nova tentativa só depois da espera", async () => {
+  const { calls, load } = fakeLoad();
+  let t = 0;
+  const loader = createFixedIntervalLoader({ load, pageSize: 1, maxPages: 2, retryMs: 1000, now: () => t });
+  const needs = [{ interval: "1w", period: 50 }];
+  const pts = candles(2, D, 100 * 7 * D);
+  loader.sync({ asset: "BTC", points: pts, needs });
+  calls[0].resolve([{ time: 99 * 7 * D, close: 1 }]);
+  await tick();
+  loader.sync({ asset: "BTC", points: pts, needs });
+  calls[1].resolve([{ time: 98 * 7 * D, close: 1 }]);
+  await tick();
+  loader.sync({ asset: "BTC", points: pts, needs });
+  assert.equal(calls.length, 2, "2 páginas: para, mesmo sem alcançar");
+
+  // trocou de ativo com a página a caminho: a resposta velha é descartada
+  loader.sync({ asset: "ETH", points: pts, needs });
+  loader.sync({ asset: "SOL", points: pts, needs });
+  calls[2].resolve([{ time: 0, close: 1 }]);
+  await tick();
+  assert.deepEqual(loader.sync({ asset: "SOL", points: pts, needs }), {});
+
+  // erro: espera retryMs para pedir de novo
+  calls[3].reject(new Error("falhou"));
+  await tick();
+  loader.sync({ asset: "SOL", points: pts, needs });
+  assert.equal(calls.length, 4);
+  t = 1000;
+  loader.sync({ asset: "SOL", points: pts, needs });
+  assert.equal(calls.length, 5);
+  loader.reset();
 });

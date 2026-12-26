@@ -25,11 +25,13 @@ import { initWatchlist } from "./watchlist.js";
 import { endSignalsReplay, initSignalsPanel, loadSignals, showSignalsAt } from "./signals/signalsPanel.js";
 import { buysOf, dcaComparison } from "./dca.js";
 import { chartAssetOf, executedTotalOnChart, pairLabel, quoteOf } from "./chartQuote.js";
-import { assetLabel, hasVolume, isYahooAsset, isYahooInterval, loadYahooMeta, nearestYahooInterval, rememberYahooMeta, yahooChange } from "./yahooAsset.js";
+import { assetLabel, hasVolume, isYahooAsset, isYahooInterval, loadYahooMeta, nearestYahooInterval, rememberYahooMeta, yahooChange, YAHOO_CHART_INTERVALS } from "./yahooAsset.js";
 import { binanceOnlyReason, binanceOnlyText, lockChip } from "./binanceOnly.js";
 import { breakevenPrice, holdingSummary, missingAvgStatus } from "./holding.js";
 import { initOpenOrdersTable, renderOpenOrdersTable } from "./openOrdersTable.js";
-import { getIndicators, getVolumeAverages, initIndicatorControls } from "./indicatorControls.js";
+import { getIndicators, getVolumeAverages, initIndicatorControls, setFixedIntervalChoices } from "./indicatorControls.js";
+import { effectiveFixedInterval, fixedIntervalNeeds } from "./chart/fixedIntervalMa.js";
+import { createFixedIntervalLoader } from "./fixedIntervalData.js";
 import { maColor } from "./chart/movingAverage.js";
 import {
   getCvdSettings,
@@ -333,6 +335,7 @@ function updateStaticAvailability() {
   lockChip(chipEls("price-chart-volume-pane"), noVolume(), "Volume: este ativo não tem volume", `${assetLabel(view.asset)} vem do Yahoo Finance sem volume (índices e câmbio não têm volume negociado).`);
   const unit = document.getElementById("price-chart-stats-unit");
   if (unit) unit.textContent = onYahoo() ? "pregões" : "dias";
+  setFixedIntervalChoices(fixedIntervalChoices()); // editor das médias: no Yahoo, sem os intervalos que ele não tem
 }
 
 // Todos os checkboxes que dependem da moeda aberta (na troca de moeda)
@@ -511,9 +514,35 @@ function isOpen() {
   return isTabActive(PANEL_TAB);
 }
 
+// ---------------------------------------------------------------------------
+// médias móveis com intervalo fixo (ex.: EMA 50 · S): velas do intervalo delas (fixedIntervalData.js)
+// ---------------------------------------------------------------------------
+
+// intervalos fixos que o ativo aberto tem: no Yahoo, só as velas dele (3 dias não existe)
+const fixedIntervalChoices = () => (onYahoo() ? YAHOO_CHART_INTERVALS : null);
+
+// indicadores do preço com o intervalo fixo que vale no ativo aberto (o salvo não muda)
+const chartIndicators = () =>
+  getIndicators().map((m) => (m.kind === "ma" ? { ...m, interval: effectiveFixedInterval(m, fixedIntervalChoices()) } : m));
+
+// média que usa velas de outro intervalo (não entra no aquecimento das velas do gráfico)
+const isFixedOnChart = (m) => !!m.interval && m.interval !== view.interval;
+
+const fixedIntervalLoader = createFixedIntervalLoader({
+  load: async (asset, interval, before) => (await getKlines(asset, interval, before)).points || [],
+  pageSize: KLINES_PAGE,
+  onLoaded: () => render(),
+});
+
+// velas maiores já carregadas, { [intervalo]: velas }; começa a carregar as que faltam
+function fixedIntervalsForChart(indicators) {
+  return fixedIntervalLoader.sync({ asset: view.asset, points: view.points, needs: fixedIntervalNeeds(indicators, view.interval) });
+}
+
 // extra = { window } ao carregar dados novos, { prepended } ao receber histórico antigo
 function render(extra = {}) {
   if (!chart || !view.points) return;
+  const indicators = chartIndicators();
   chart.update({
     asset: view.asset,
     points: view.points,
@@ -533,7 +562,8 @@ function render(extra = {}) {
     statBand: statBand(),
     fixedAvg: view.showDca ? view.dca?.yourAvg ?? null : null,
     dcaAvg: view.showDca ? view.dca?.dcaAvg ?? null : null,
-    indicators: getIndicators(),
+    indicators,
+    fixedIntervals: fixedIntervalsForChart(indicators),
     volume: view.showVolume && !noVolume(),
     volumeAverages: getVolumeAverages(),
     // ativo do Yahoo: sem compras/vendas a mercado (buyVolume), não há CVD
@@ -1382,14 +1412,15 @@ async function loadOlder() {
 // médias móveis: velas de "aquecimento" antes da janela visível
 // ---------------------------------------------------------------------------
 
-// maior período entre as médias visíveis, do preço e do volume (0 = nenhuma). O RSI pede 4× o período:
+// maior período entre as médias visíveis, do preço e do volume (0 = nenhuma; as de intervalo fixo usam as velas do
+// intervalo delas, carregadas à parte). O RSI pede 4× o período:
 // a suavização de Wilder demora para esquecer o começo, e assim o valor fica igual ao do TradingView.
 // O MACD pede 3× a média lenta + o sinal (as EMAs também demoram para esquecer o começo)
 function maxMaPeriod() {
   const volumeAvgs = view.showVolume ? getVolumeAverages() : [];
   const rsiWarmup = view.showRsi ? getRsiSettings().period * 4 : 0;
   const macdWarmup = view.showMacd ? getMacdSettings().slow * 3 + getMacdSettings().signal : 0;
-  return Math.max(rsiWarmup, macdWarmup, ...[...getIndicators(), ...volumeAvgs].filter((m) => m.visible).map((m) => m.period));
+  return Math.max(rsiWarmup, macdWarmup, ...[...chartIndicators().filter((m) => !isFixedOnChart(m)), ...volumeAvgs].filter((m) => m.visible).map((m) => m.period));
 }
 
 // Média nova/maior: se não há velas suficientes antes do que está na tela, busca a página anterior
@@ -2755,6 +2786,7 @@ export function refreshPriceChart() {
 function refreshLayers(asset) {
   const dropAsset = (cache) => cache.deleteWhere((key) => key.startsWith(`${asset}|`));
   liqCache.delete(asset);
+  fixedIntervalLoader.reset();
   dropAsset(futCache);
   dropAsset(liqRealCache);
   view.liqHourly = null;

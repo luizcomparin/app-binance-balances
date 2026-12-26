@@ -94,3 +94,38 @@ export function fixedIntervalMovingAverage(points, htfPoints, { period, type = "
   }
   return out;
 }
+
+/**
+ * Intervalo fixo que vale para a média no ativo aberto: o salvo (`m.interval`), ou null (o do gráfico) quando não
+ * há, quando não é uma média do preço ou quando o ativo não tem esse intervalo (`allowed`, ex.: as velas do Yahoo).
+ * O salvo não muda: voltando a um ativo que o tem, ele volta a valer.
+ */
+export function effectiveFixedInterval(m, allowed = null) {
+  if (m?.kind !== "ma" || !m.interval) return null;
+  return !allowed || allowed.includes(m.interval) ? m.interval : null;
+}
+
+/**
+ * Velas maiores que as médias visíveis precisam: [{ interval, period }] com o maior período por intervalo. As médias
+ * com o mesmo intervalo do gráfico ficam de fora (são a média normal). `indicators` já com o intervalo efetivo.
+ */
+export function fixedIntervalNeeds(indicators, chartInterval) {
+  const byInterval = new Map();
+  for (const m of indicators || []) {
+    if (!m.visible || m.kind !== "ma" || !m.interval || m.interval === chartInterval) continue;
+    byInterval.set(m.interval, Math.max(byInterval.get(m.interval) ?? 0, m.period));
+  }
+  return [...byInterval].map(([interval, period]) => ({ interval, period }));
+}
+
+/**
+ * As velas maiores começam tarde demais para a média de `period` já ter valor na primeira vela do gráfico? (a vela
+ * maior que contém a primeira vela do gráfico precisa de period - 1 velas maiores antes dela)
+ */
+export function htfNeedsOlder(points, htfPoints, period) {
+  if (!points?.length || !htfPoints?.length || period < 1) return false;
+  const t0 = points[0].time;
+  let j0 = -1;
+  while (j0 + 1 < htfPoints.length && htfPoints[j0 + 1].time <= t0) j0++;
+  return j0 < period - 1;
+}
