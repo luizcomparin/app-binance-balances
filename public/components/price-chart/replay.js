@@ -44,6 +44,20 @@ export function cutFutures(data, cutoff) {
   return { ...data, ...cut, mark: null, nextFunding: null };
 }
 
+/**
+ * Velas dos intervalos fixos das médias ({ [intervalo]: velas }) até o corte: só as que abrem antes dele. A vela maior
+ * em andamento no corte fica, mas o fechamento final dela não é usado (as médias fixas trocam o fechamento dela pelo
+ * da vela do gráfico, ver chart/fixedIntervalMa.js).
+ */
+export function cutFixedIntervals(byInterval, cutoff) {
+  const out = {};
+  for (const [interval, points] of Object.entries(byInterval || {})) {
+    const cut = points.filter((p) => p.time < cutoff);
+    if (cut.length) out[interval] = cut;
+  }
+  return out;
+}
+
 /** Dados com `rows` ({ rows: [{ t }] }) até o corte; null sem nada antes dele */
 export function cutData(data, cutoff) {
   if (!data) return null;

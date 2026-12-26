@@ -31,6 +31,8 @@ Quando a tela está encostada na última vela (ao carregar, trocar período ou l
 
 A caixa `#price-chart-maproj-box`, abaixo do gráfico, explica o cenário: ritmo usado, em quantas velas (e o tempo aproximado) e por volta de que data o preço encontra a média de foco, o preço do encontro (e a % em relação ao preço atual) e o valor de cada outra média no encontro (e hoje). Termina com um aviso de que **não é previsão**.
 
+As médias com **intervalo fixo** de outra vela (ex.: EMA 50 · S num gráfico diário, ver [indicadores](indicadores.md)) ficam de fora da projeção e da lista "Média de foco" (`visibleMas()` em `PriceChartPanel.js`), porque andam nas velas do intervalo delas. Com a vela do gráfico igual ao intervalo fixo, elas são uma média normal e entram. A lista de foco é refeita a cada carga do gráfico (`loadChart`), já que muda com a vela e com o ativo.
+
 Funciona em qualquer tamanho de vela: tudo é contado em velas do intervalo da tela. As datas futuras seguem o passo da vela; no mensal, é o dia 1 de cada mês (UTC).
 
 ## Configurações (engrenagem do checkbox)

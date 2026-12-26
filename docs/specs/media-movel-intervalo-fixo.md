@@ -1,7 +1,7 @@
 ---
 titulo: Média móvel com intervalo fixo (ex.: EMA 50 do semanal em qualquer tempo gráfico)
 status: em andamento
-etapa-atual: E5
+etapa-atual: E6
 criada: 2026-12-25
 atualizada: 2026-12-25
 docs-relacionados: [docs/funcionalidades/grafico-de-preco/indicadores.md, docs/funcionalidades/grafico-de-preco/projetor-de-medias.md, docs/funcionalidades/grafico-de-preco/replay.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/referencia/cache.md]
@@ -15,10 +15,9 @@ arquivos-previstos: [public/components/price-chart/chart/fixedIntervalMa.js, pub
 > - E2: o item da média tem `interval` e `smooth`, e o editor tem "Intervalo" e "Suavizar". O nome vira "EMA 50 · S".
 > - E3: o painel carrega as velas do intervalo fixo e as passa em `chart.update({ fixedIntervals })`.
 > - E4: o gráfico desenha as médias fixas com essas velas, suave ou em escada, também no tempo real. A conta do modo suave foi revista (ver "Achado da E4").
+> - E5: o replay corta as velas maiores no ponto do replay, e o projetor de médias ignora as médias fixas de outra vela.
 >
-> A funcionalidade já funciona de ponta a ponta. **Próximo passo: E5**:
-> - no replay, cortar as velas maiores no ponto do replay (hoje elas vão inteiras, e uma vela maior aberta poderia já ter o fechamento final);
-> - tirar as médias fixas do projetor de médias. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
+> **Próximo passo: E6**, a revisão final dos docs (`indicadores.md` já descreve tudo) e o fechamento da spec. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
 
 ## Objetivo
 
@@ -113,10 +112,10 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
 - [x] Conta do modo suave revista (ver o achado da E4), com testes novos: sem degrau com o preço longe da média, fração de tempo na vela maior aberta, vela virtual, `htfIsStale` e recarga da vela maior nova no carregador.
 - Como verificar: a EMA 50 S no 1h, no 4h e no D passa pelos mesmos valores no fechamento de cada semana. No S, é igual à EMA 50 normal.
 
-### E5 — Replay e o que fica de fora
+### E5 — Replay e o que fica de fora ✅
 
-- [ ] Replay: velas maiores cortadas no ponto do replay. A semana em andamento usa o último fechamento visível, o que as funções da E1 já fazem com os pontos cortados.
-- [ ] O projetor de médias ignora as médias fixas (`visibleMas()`), e o doc dele diz isso.
+- [x] Replay: `cutFixedIntervals` (em `replay.js`, testada) deixa só as velas maiores que abrem antes do corte. O `render()` aplica o corte em `fixedIntervals` quando `view.replay`. A semana em andamento usa o último fechamento visível: as funções da E1 já trocavam o fechamento da vela maior pelo do gráfico, então o corte é uma segunda proteção.
+- [x] O projetor de médias ignora as médias fixas de outra vela: `visibleMas()` usa `chartIndicators()` e `isFixedOnChart`. A lista "Média de foco" é refeita em cada `loadChart`, porque muda com a vela (no S, a EMA 50 · S volta a ser normal e entra) e com o ativo (no Yahoo, uma média 3D vira "Do gráfico"). Doc do projetor e do replay atualizados.
 
 ### E6 — Documentação e fechamento
 
@@ -172,3 +171,9 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
   - nenhum erro no console.
 
   Não verificado ao vivo: a virada de uma semana com o gráfico aberto (a vela virtual e a recarga). Está coberto pelos testes. Próximo passo: E5.
+- **26/12/2026 — E5.** Criada `cutFixedIntervals` (replay), com 1 teste. `visibleMas()` agora ignora as médias fixas, e a lista de foco é refeita no `loadChart`. Verificado: `npm test` passa (879). Numa instância própria do server com o Chrome headless:
+  - replay do BTC D em 12/03/2025 (uma quarta-feira) com EMA 50 · S: a última vela da escada vale 77.038,72, exatamente a EMA 50 semanal com o fechamento da semana de 10/03 trocado pelo fechamento diário de 12/03, calculada à parte com as velas do server. Fora do replay, a mesma vela mostra 76.995,36, o valor final daquela semana, que no replay seria o futuro;
+  - projetor de médias: no D, a lista "Média de foco" tem EMA 200 e EMA 20 · D (igual à vela do gráfico), sem a EMA 50 · S; no S, tem EMA 50 e EMA 200, sem a EMA 20 · D;
+  - nenhum erro no console.
+
+  Não verificado: avançar o replay vela a vela até a virada da semana. Ele usa o mesmo `render()`, e os testes cobrem a virada. Próximo passo: E6.

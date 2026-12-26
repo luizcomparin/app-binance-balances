@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cutData, cutFutures, cutRows, loadReplayAhead, loadReplayCandles, parseReplayDate, positionAt, randomReplayTime, replayCutoff, visibleCount,
+  cutData, cutFixedIntervals, cutFutures, cutRows, loadReplayAhead, loadReplayCandles, parseReplayDate, positionAt, randomReplayTime, replayCutoff, visibleCount,
 } from "../../public/components/price-chart/replay.js";
 import { DAY, INTERVAL_MS } from "../../public/components/price-chart/timeframe.js";
 
@@ -122,4 +122,12 @@ test("positionAt: o último trade antes do corte", () => {
   assert.equal(positionAt(steps, 25).qty, 3, "trades no mesmo instante: vale o último");
   assert.equal(positionAt(steps, 99).qty, 0);
   assert.equal(positionAt(undefined, 99), null);
+});
+
+test("cutFixedIntervals: velas dos intervalos fixos que abrem antes do corte; intervalo sem nenhuma sai", () => {
+  const w = (t) => ({ time: t, close: t });
+  const byInterval = { "1w": [w(0), w(10), w(20)], "1M": [w(30)] };
+  assert.deepEqual(cutFixedIntervals(byInterval, 15), { "1w": [w(0), w(10)] });
+  assert.deepEqual(cutFixedIntervals(byInterval, 31), { "1w": [w(0), w(10), w(20)], "1M": [w(30)] });
+  assert.deepEqual(cutFixedIntervals(undefined, 10), {});
 });

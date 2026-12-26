@@ -42,7 +42,7 @@ Durante o replay, uma barra amarela abaixo dos controles mostra a data da últim
 
 Tudo que usa a sua posição ou o preço de hoje: ordens abertas, médios projetados, comparação DCA, simulador de compra, mapa de liquidação, faixa estatística, saldo e P&L do topo. Essas camadas ficam apagadas na lista de Camadas, e a escolha salva não muda.
 
-As demais continuam, cortadas na data do replay: indicadores, volume, CVD, RSI, MACD, projetor de médias, ordens realizadas, liquidações reais, Fear & Greed, custo de mineração e futuros. Os painéis de futuros e de liquidações somem quando não há dado até a data (a Binance guarda 30 dias de futuros).
+As demais continuam, cortadas na data do replay: indicadores, volume, CVD, RSI, MACD, projetor de médias, ordens realizadas, liquidações reais, Fear & Greed, custo de mineração e futuros. Os painéis de futuros e de liquidações somem quando não há dado até a data (a Binance guarda 30 dias de futuros). As médias com intervalo fixo (ex.: EMA 50 · S) recebem só as velas maiores que abrem antes do corte (`cutFixedIntervals`). Na semana em andamento, o valor é o do último fechamento visível, e não o fechamento final da semana.
 
 ### Ao vivo e Negociação
 
@@ -55,7 +55,7 @@ Ao entrar, os dois são desligados, se estiverem ligados, e os botões do topo f
 
 ## Página
 
-- **`replay.js`** (funções puras, testadas): `visibleCount`, `replayCutoff`, `cutRows`/`cutData`/`cutFutures`, `positionAt`, `parseReplayDate`, `randomReplayTime`, `loadReplayCandles`, `loadReplayAhead`.
+- **`replay.js`** (funções puras, testadas): `visibleCount`, `replayCutoff`, `cutRows`/`cutData`/`cutFutures`/`cutFixedIntervals`, `positionAt`, `parseReplayDate`, `randomReplayTime`, `loadReplayCandles`, `loadReplayAhead`.
 - **`replayBar.js`**: menu (`#price-chart-replay-pop`), barra (`#price-chart-replay-bar`), aviso (`#price-chart-replay-msg`) e teclado.
 - **`PriceChartPanel.js`**, seção "replay": o estado e o desenho.
 

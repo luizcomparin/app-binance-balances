@@ -62,6 +62,7 @@ import {
   REPLAY_DEFAULT_SPEED,
   REPLAY_MIN_CANDLES,
   replayCutoff,
+  cutFixedIntervals,
   visibleCount,
 } from "./replay.js";
 import { initReplayBar } from "./replayBar.js";
@@ -546,6 +547,7 @@ function fixedIntervalsForChart(indicators) {
 function render(extra = {}) {
   if (!chart || !view.points) return;
   const indicators = chartIndicators();
+  const fixedIntervals = fixedIntervalsForChart(indicators);
   chart.update({
     asset: view.asset,
     points: view.points,
@@ -566,7 +568,8 @@ function render(extra = {}) {
     fixedAvg: view.showDca ? view.dca?.yourAvg ?? null : null,
     dcaAvg: view.showDca ? view.dca?.dcaAvg ?? null : null,
     indicators,
-    fixedIntervals: fixedIntervalsForChart(indicators),
+    // no replay, só as velas maiores que abrem antes do corte
+    fixedIntervals: view.replay ? cutFixedIntervals(fixedIntervals, replayCutoff(view.points, view.interval)) : fixedIntervals,
     volume: view.showVolume && !noVolume(),
     volumeAverages: getVolumeAverages(),
     // ativo do Yahoo: sem compras/vendas a mercado (buyVolume), não há CVD
@@ -597,8 +600,9 @@ function render(extra = {}) {
 // preço com as casas decimais do eixo do gráfico (2 no BTC, mais nas moedas baratas)
 const projPrice = (v) => formatAxisPrice(v, priceFormatFor(v).precision);
 
-// médias móveis visíveis do preço (o Bollinger fica de fora)
-const visibleMas = () => getIndicators().filter((m) => m.kind === "ma" && m.visible);
+// médias móveis visíveis do preço (o Bollinger fica de fora, e as de intervalo fixo também: o projetor anda nas
+// velas do gráfico, e elas andam nas do intervalo delas)
+const visibleMas = () => chartIndicators().filter((m) => m.kind === "ma" && m.visible && !isFixedOnChart(m));
 
 // botão "Indicadores": uma bolinha com a cor de cada indicador (esmaecida se oculto) e a quantidade
 function renderIndicatorsButton() {
@@ -3143,6 +3147,8 @@ function rememberYahooAsset(asset, data) {
  */
 async function loadChart({ keepWindow = false, position = null } = {}) {
   fitIntervalToAsset();
+  // médias do projetor: as de intervalo fixo dependem da vela e do ativo (ver visibleMas)
+  refreshMaProjectionFocus(visibleMas());
   if (view.replay) return loadReplay({ keepWindow });
   // o tempo real passa a mandar a vela deste par + vela; ativo do Yahoo não tem stream (null = nenhum gráfico)
   setLiveChart(isYahooAsset(view.asset) ? null : view.asset, view.interval);
