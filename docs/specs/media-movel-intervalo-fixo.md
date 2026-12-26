@@ -165,7 +165,7 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
   - nenhum erro no console.
 
   Não deu para separar, na primeira conferência, o pedido semanal do carregador do pedido dos sinais: o cache junta os dois. O caso 4h com 1h mostra que o carregador pede sozinho. Próximo passo: E4.
-- **25/12/2026 — E4.** O desenho (`createChart`: `isFixedMa`, `maValues`, `key` e `ind.htf`, `tick`), a vela maior virtual, `htfIsStale` e a recarga sem cache no carregador. A conta do modo suave foi revista depois da medição com dados reais (ver "Achado da E4"). Verificado: `npm test` passa (880). Numa instância própria do server com o Chrome headless, lendo os dados das séries do Lightweight Charts:
+- **25/12/2026 — E4.** O desenho (`createChart`: `isFixedMa`, `maValues`, `key` e `ind.htf`, `tick`), a vela maior virtual, `htfIsStale` e a recarga sem cache no carregador. A conta do modo suave foi revista depois da medição com dados reais (ver "Achado da E4"). Verificado: `npm test` passa (878). Numa instância própria do server com o Chrome headless, lendo os dados das séries do Lightweight Charts:
   - a EMA 50 · S (suave) no D, 4h e 1h é **idêntica** (diferença 0) à EMA 50 do gráfico semanal no fechamento de cada semana, em 142, 71 e 18 semanas;
   - o maior salto entre velas vizinhas no modo suave é 0,29% (4h) e 0,098% (1h), contra 1,57% da escada; a escada tem 25 degraus em 1000 velas de 4h (uma por semana);
   - no 1h com "Ao vivo" ligado, o último ponto das duas linhas muda com o preço em 12 s;
