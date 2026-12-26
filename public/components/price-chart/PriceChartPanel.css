@@ -788,6 +788,26 @@
   background: #11172e;
 }
 
+/* com intervalo fixo: suavizar (sem degraus) ou escada */
+.price-chart-mas .pcm-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.price-chart-mas .pcm-check[hidden] {
+  display: none;
+}
+
+.price-chart-mas .pcm-check input {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .price-chart-mas .pcm-opacity-row {
   display: flex;
   align-items: center;

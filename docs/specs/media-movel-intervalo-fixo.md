@@ -1,16 +1,20 @@
 ---
 titulo: Média móvel com intervalo fixo (ex.: EMA 50 do semanal em qualquer tempo gráfico)
 status: em andamento
-etapa-atual: E2
+etapa-atual: E3
 criada: 2026-12-25
 atualizada: 2026-12-25
 docs-relacionados: [docs/funcionalidades/grafico-de-preco/indicadores.md, docs/funcionalidades/grafico-de-preco/projetor-de-medias.md, docs/funcionalidades/grafico-de-preco/replay.md, docs/funcionalidades/grafico-de-preco/templates.md, docs/referencia/cache.md]
-arquivos-previstos: [public/components/price-chart/chart/fixedIntervalMa.js, test/public/fixedIntervalMa.test.js, public/components/price-chart/indicatorControls.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/legend.js, public/components/price-chart/indicatorControls.css]
+arquivos-previstos: [public/components/price-chart/chart/fixedIntervalMa.js, test/public/fixedIntervalMa.test.js, public/components/price-chart/chart/movingAverage.js, test/public/indicators.test.js, public/components/price-chart/PriceChartPanel.css, public/components/price-chart/indicatorControls.js, public/components/price-chart/PriceChartPanel.js, public/components/price-chart/chart/createChart.js, public/components/price-chart/chart/legend.js]
 ---
 
 # Spec: média móvel com intervalo fixo
 
-> **Situação (25/12/2026):** **em andamento**. A E1 está feita: as funções puras de alinhamento e cálculo, com testes (`chart/fixedIntervalMa.js`, `test/public/fixedIntervalMa.test.js`). Elas ainda não estão ligadas a nada: a interface não mudou. **Próximo passo: E2**, que acrescenta ao item da média os campos `interval` e `smooth` e coloca no editor os controles "Intervalo" e "Suavizar". Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
+> **Situação (25/12/2026):** **em andamento**. E1 e E2 feitas:
+> - E1: as funções puras de alinhamento e cálculo, com testes (`chart/fixedIntervalMa.js`, `test/public/fixedIntervalMa.test.js`);
+> - E2: o item da média tem `interval` e `smooth`, e o editor tem "Intervalo" e "Suavizar". O nome vira "EMA 50 · S".
+>
+> **A linha ainda é a média das velas do gráfico**: só o nome e a configuração mudaram. **Próximo passo: E3**, que carrega as velas do intervalo fixo no painel. Quem executa é sempre um agente: a cada progresso, atualize esta spec (checklist, histórico, "Situação", `status`/`etapa-atual`) e a memória do projeto.
 
 ## Objetivo
 
@@ -71,12 +75,12 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
 - [x] Testes em `test/public/fixedIntervalMa.test.js`: intervalos iguais, alinhamento 1h→4h, suave no fim e no meio da vela maior, continuidade da EMA 50, escada com a vela maior aberta, escada no replay, gráfico maior que o intervalo fixo, buraco do fim de semana, mês irregular, vela maior faltando e falta de histórico.
 - [x] Arquivo no `arquivos:` de `indicadores.md` (cobertura).
 
-### E2 — Modelo e editor
+### E2 — Modelo e editor ✅
 
-- [ ] `normalize()` mantém `interval` (lista fechada, senão `null`) e `smooth` (padrão `true`). Itens antigos continuam iguais.
-- [ ] No editor da média (`ma`): select **Intervalo** ("Do gráfico", 1h, 4h, D, 3D, S, M) e caixa **Suavizar**, só com intervalo fixo.
-- [ ] Rótulo da pílula, da linha e da legenda: "EMA 50 · S" (usar os rótulos curtos de `INTERVAL_LABELS`).
-- [ ] Testes do `normalize`/rótulo, se forem expostos como funções puras.
+- [x] `normalizeIndicator()` (antes `normalize()`, agora exportado) mantém `interval` (lista fechada `FIXED_MA_INTERVALS`, senão `null`) e `smooth` (padrão `true`), só nas médias `ma`. Itens antigos ganham `interval: null`, `smooth: true`, sem mudança de comportamento.
+- [x] No editor da média (`ma`): select **Intervalo** (`.pcm-interval`: "Do gráfico", 1 hora, 4 horas, Diário, 3 dias, Semanal, Mensal) e caixa **Suavizar (sem degraus)** (`.pcm-smooth`, classe `.pcm-check`), que só aparece com intervalo fixo.
+- [x] Rótulo da pílula (`indicatorLabel`) e da linha (`maLabel`, título da série no eixo): "EMA 50 · S", com sufixos próprios 1h, 4h, D, 3D, S, M (`fixedIntervalSuffix`). A legenda do gráfico não lista as médias, então não precisou mudar.
+- [x] Testes em `test/public/indicators.test.js`: `maLabel` com sufixo, `normalizeFixedInterval`, `normalizeIndicator` (item antigo, fixo, inválido, volume e Bollinger sem o campo) e `indicatorLabel`.
 - Como verificar: o editor mostra os campos, a pílula muda de nome, recarregar mantém, e um layout salvo e reaberto mantém. A linha ainda é a média normal até a E3/E4.
 
 ### E3 — Velas maiores no painel
@@ -120,6 +124,7 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
 - **Fuso:** o alinhamento usa os `time` em ms crus (UTC), nunca o `toChartTime` (que desloca as velas intradiárias para a hora local).
 - **Velas maiores desatualizadas:** sem recarregar ao abrir uma vela maior nova, as velas do gráfico depois do fim da última vela maior ficam sem valor (`htfInterval`).
 - **Aquecimento:** a média fixa precisa de `period` velas **maiores**, não do gráfico. Não colocar em `maxMaPeriod()`.
+- **`movingAverage.js` não pode ter imports:** o server (`server/alerts/indicatorRule.js`) o importa. Por isso as constantes do intervalo fixo (`FIXED_MA_INTERVALS`, nomes, sufixos) ficam nele, e não em `fixedIntervalMa.js`, que importa `timeframe.js`, que puxa `chartData.js` e a API do front.
 - **Escada no replay:** usar o fechamento final da vela maior entregaria o futuro. As funções usam o fechamento da última vela do gráfico do grupo, e por isso as velas maiores do replay precisam ser cortadas e as do gráfico também.
 
 ## Riscos
@@ -130,3 +135,10 @@ Nenhuma. A pessoa aprovou o plano, inclusive o modo suave como padrão (25/12/20
 ## Histórico de progresso
 
 - **25/12/2026 — plano e E1.** A investigação e o plano foram aprovados pela pessoa, com o modo suave como padrão. Criados `public/components/price-chart/chart/fixedIntervalMa.js` (`alignToHigherTimeframe`, `fixedIntervalMovingAverage`) e `test/public/fixedIntervalMa.test.js` (11 testes). Verificado: `npm test` passa. Não verificado na interface: as funções ainda não estão ligadas a nada (E2 a E4). Próximo passo: E2.
+- **25/12/2026 — E2.** Modelo (`normalizeIndicator`, `interval`/`smooth`), editor (Intervalo e Suavizar), rótulo "EMA 50 · S" (`maLabel`, `indicatorLabel`, `fixedIntervalSuffix`) e CSS `.pcm-check`, com 3 testes novos. Verificado: `npm test` passa (869). O server continua importando `movingAverage.js`. Na interface, numa instância própria do server em outra porta com o Chrome headless:
+  - o editor mostra Intervalo e, com Semanal, a caixa Suavizar;
+  - a pílula e o título no eixo viram "EMA 20 · S" e o item salvo tem `interval: "1w"` e `smooth: false`;
+  - depois de recarregar, tudo se mantém; voltar a "Do gráfico" esconde a caixa e tira o sufixo;
+  - nenhum erro no console.
+
+  Não verificado: um layout salvo e reaberto. Os layouts copiam a chave `priceChartIndicators` crua, então o campo vai junto. A linha ainda é a média das velas do gráfico (E3/E4). Próximo passo: E3.

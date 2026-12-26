@@ -5,10 +5,11 @@
 //     um (sem alterá-la);
 //   - a das configurações do painel de Volume (engrenagem no título do painel): médias móveis do volume.
 // Nas duas, as pílulas podem ser reordenadas arrastando com o mouse (a ordem fica salva).
-//   média móvel:  { kind: "ma", period, type: "SMA"|"EMA", color, opacity, visible }
+//   média móvel:  { kind: "ma", period, type: "SMA"|"EMA", interval (intervalo fixo, ex.: "1w"; null = o do gráfico),
+//                   smooth (com intervalo fixo: true = suave, false = escada), color, opacity, visible }
 //   média do volume (desenhada no painel de volume): { kind: "vma", period, type, color, opacity, visible }
 //   Bollinger:    { kind: "bb", period, mult (desvios padrão), color, opacity, visible }
-import { maColor } from "./chart/movingAverage.js";
+import { FIXED_MA_INTERVAL_NAMES, FIXED_MA_INTERVALS, maColor, maLabel, normalizeFixedInterval } from "./chart/movingAverage.js";
 
 const STORAGE_KEY = "priceChartIndicators";
 const LEGACY_MA_KEY = "priceChartMovingAverages"; // antes só havia médias móveis
@@ -41,7 +42,8 @@ export function clampOpacity(v) {
   return Number.isFinite(n) ? Math.min(1, Math.max(0.05, n)) : 1;
 }
 
-function normalize(m) {
+/** item salvo → item válido (parâmetros nos limites, campos que faltam com o padrão) */
+export function normalizeIndicator(m) {
   const base = {
     id: m.id,
     kind: ["bb", "vma"].includes(m.kind) ? m.kind : "ma",
@@ -50,7 +52,10 @@ function normalize(m) {
     opacity: clampOpacity(m.opacity ?? 1),
     visible: m.visible !== false,
   };
-  return base.kind === "bb" ? { ...base, mult: clampMult(m.mult) } : { ...base, type: m.type === "EMA" ? "EMA" : "SMA" };
+  if (base.kind === "bb") return { ...base, mult: clampMult(m.mult) };
+  const ma = { ...base, type: m.type === "EMA" ? "EMA" : "SMA" };
+  // intervalo fixo: só nas médias do preço (ver fixedIntervalMa.js)
+  return base.kind === "ma" ? { ...ma, interval: normalizeFixedInterval(m.interval), smooth: m.smooth !== false } : ma;
 }
 
 function readJson(key) {
@@ -64,14 +69,26 @@ function readJson(key) {
 
 const newId = (kind) => `${kind}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-// "SMA 20" / "EMA 50" / "BB 20 · 2σ" / "Vol SMA 20"
-function labelOf(m) {
+// "SMA 20" / "EMA 50" / "EMA 50 · S" (intervalo fixo semanal) / "BB 20 · 2σ" / "Vol SMA 20"
+export function indicatorLabel(m) {
   if (m.kind === "bb") return `BB ${m.period} · ${String(m.mult).replace(".", ",")}σ`;
-  return `${m.kind === "vma" ? "Vol " : ""}${m.type} ${m.period}`;
+  return `${m.kind === "vma" ? "Vol " : ""}${maLabel(m)}`;
 }
 
 const POP_TITLE = { ma: "Média móvel", vma: "Média móvel do volume", bb: "Bandas de Bollinger" };
 const MENU_LABEL = { ma: "Média móvel", bb: "Bandas de Bollinger", vma: "Média móvel" };
+
+// intervalo fixo da média do preço e, com ele, suave ou escada (ver fixedIntervalMa.js)
+function fixedIntervalHtml(m) {
+  const options = FIXED_MA_INTERVALS.map((i) => `<option value="${i}"${m.interval === i ? " selected" : ""}>${FIXED_MA_INTERVAL_NAMES[i]}</option>`).join("");
+  return `<label class="pcm-field" title="Calcular a média sempre nas velas deste intervalo: ela fica no mesmo lugar em qualquer tempo gráfico">
+      <span>Intervalo</span>
+      <select class="pcm-interval"><option value=""${m.interval ? "" : " selected"}>Do gráfico</option>${options}</select>
+    </label>
+    <label class="pcm-check"${m.interval ? "" : " hidden"} title="Ligado: sem degraus, com o valor que a média tinha a cada vela. Desligado: um degrau por vela do intervalo fixo">
+      <input type="checkbox" class="pcm-smooth"${m.smooth ? " checked" : ""} /><span>Suavizar (sem degraus)</span>
+    </label>`;
+}
 
 // painel de edição (abre ao clicar no nome): parâmetros, opacidade e cor
 function editorHtml(m) {
@@ -82,7 +99,7 @@ function editorHtml(m) {
       : `<label class="pcm-field"><span>Tipo</span><select class="pcm-type" title="Simples (SMA) ou exponencial (EMA)">
           <option value="SMA"${m.type === "SMA" ? " selected" : ""}>SMA (simples)</option>
           <option value="EMA"${m.type === "EMA" ? " selected" : ""}>EMA (exponencial)</option>
-        </select></label>${period}`;
+        </select></label>${period}${m.kind === "ma" ? fixedIntervalHtml(m) : ""}`;
   return `<div class="pcm-pop" hidden>
       <span class="pcm-pop-title">${POP_TITLE[m.kind]}</span>
       ${params}
@@ -159,7 +176,7 @@ export function createIndicatorList(cfg) {
   function readList() {
     const own = readJson(cfg.storageKey);
     const raw = own ?? cfg.legacy?.() ?? [];
-    const out = raw.filter((m) => m && typeof m.id === "string" && kinds.includes(m.kind ?? "ma")).map(normalize);
+    const out = raw.filter((m) => m && typeof m.id === "string" && kinds.includes(m.kind ?? "ma")).map(normalizeIndicator);
     if (!own && out.length) {
       try {
         localStorage.setItem(cfg.storageKey, JSON.stringify(out));
@@ -202,7 +219,7 @@ export function createIndicatorList(cfg) {
       .map(
         (m) => `<div class="pcm-item${m.visible ? "" : " off"}" data-id="${m.id}">
         <span class="pcm-grip" title="Arraste para reordenar" aria-hidden="true">${GRIP}</span>
-        <button type="button" class="pcm-edit" title="Editar"><i class="pcm-dot" style="background:${maColor(m)}"></i><b class="pcm-name">${labelOf(m)}</b></button>
+        <button type="button" class="pcm-edit" title="Editar"><i class="pcm-dot" style="background:${maColor(m)}"></i><b class="pcm-name">${indicatorLabel(m)}</b></button>
         ${editorHtml(m)}
         <button type="button" class="pcm-btn pcm-eye" title="${m.visible ? "Ocultar" : "Exibir"}">${m.visible ? EYE : EYE_OFF}</button>
         <button type="button" class="pcm-btn pcm-remove" title="Remover">×</button>
@@ -395,6 +412,12 @@ export function createIndicatorList(cfg) {
       const id = item?.dataset.id;
       if (!id) return;
       if (e.target.classList.contains("pcm-type")) update(id, { type: e.target.value });
+      if (e.target.classList.contains("pcm-interval")) {
+        const interval = normalizeFixedInterval(e.target.value);
+        update(id, { interval });
+        item.querySelector(".pcm-check")?.toggleAttribute("hidden", !interval);
+      }
+      if (e.target.classList.contains("pcm-smooth")) update(id, { smooth: e.target.checked });
       if (e.target.classList.contains("pcm-period")) {
         const period = clampPeriod(e.target.value);
         e.target.value = period;
@@ -405,9 +428,9 @@ export function createIndicatorList(cfg) {
         e.target.value = mult;
         update(id, { mult });
       }
-      // o nome da pílula acompanha tipo/período/desvios
+      // o nome da pílula acompanha tipo/período/desvios/intervalo fixo
       const m = list.find((x) => x.id === id);
-      if (m) item.querySelector(".pcm-name").textContent = labelOf(m);
+      if (m) item.querySelector(".pcm-name").textContent = indicatorLabel(m);
     });
   }
 
