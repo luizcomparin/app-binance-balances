@@ -601,6 +601,8 @@ export function createPriceChart(els, handlers = {}) {
     s.precision = base.precision;
     s.priceFormat = priceFormat;
     s.series.applyOptions({ priceFormat });
+    // a escala usa o formato da série mais ao fundo, que é a das datas futuras: sem isto o eixo inteiro sai com 2 casas
+    futureSeries.applyOptions({ priceFormat });
     s.series.setData(data);
     setFuture();
 
