@@ -38,7 +38,7 @@ test("isYahooAsset / yahooSymbol / assetLabel: só ids Y:<símbolo> válidos, co
 });
 
 test("isYahooInterval: só as 9 velas que o Yahoo dá prontas", () => {
-  assert.deepEqual(YAHOO_CHART_INTERVALS, ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M"]);
+  assert.deepEqual(YAHOO_CHART_INTERVALS, ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "2w", "3w", "1M", "2M", "3M", "6M", "12M"]);
   for (const i of ["1s", "3m", "2h", "6h", "8h", "12h", "3d"]) assert.equal(isYahooInterval(i), false, i);
 });
 

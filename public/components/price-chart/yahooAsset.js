@@ -14,13 +14,14 @@ export const DEFAULT_YAHOO_CURRENCY = "USD";
 // no máximo tantos ativos no registro (os mais antigos saem primeiro)
 export const YAHOO_META_LIMIT = 200;
 
-// Tamanhos de vela que o Yahoo dá prontos (os outros dão 400 na rota /price-chart)
-export const YAHOO_CHART_INTERVALS = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M"];
+// Tamanhos de vela que o Yahoo dá prontos e os montados a partir deles (os outros dão 400 na rota /price-chart)
+export const YAHOO_CHART_INTERVALS = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "2w", "3w", "1M", "2M", "3M", "6M", "12M"];
 
 // duração de cada vela da Binance em minutos (mês ≈ 30 dias), só para achar a vela do Yahoo mais próxima
 const INTERVAL_MINUTES = {
   "1s": 1 / 60, "1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "2h": 120, "4h": 240, "6h": 360,
-  "8h": 480, "12h": 720, "1d": 1440, "3d": 4320, "1w": 10080, "1M": 43200,
+  "8h": 480, "12h": 720, "1d": 1440, "3d": 4320, "1w": 10080, "2w": 20160, "3w": 30240,
+  "1M": 43200, "2M": 86400, "3M": 129600, "6M": 259200, "12M": 525600,
 };
 
 /** É um id de ativo do Yahoo ("Y:<símbolo>")? */
@@ -140,12 +141,15 @@ export const yahooCurrency = (id) => currencyIn(loadYahooMeta(), id);
 // ---------------------------------------------------------------------------
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LONG_CANDLES = { "1d": "no dia", "1w": "na semana", "1M": "no mês" };
+const LONG_CANDLES = {
+  "1d": "no dia", "1w": "na semana", "2w": "em 2 semanas", "3w": "em 3 semanas", "1M": "no mês", "2M": "em 2 meses",
+  "3M": "no trimestre", "6M": "no semestre", "12M": "no ano",
+};
 
 /**
- * Variação do último fechamento sobre a referência anterior: no diário, semanal e mensal, a vela anterior; nas velas
+ * Variação do último fechamento sobre a referência anterior: do diário para cima, a vela anterior; nas velas
  * intraday, a última vela de um dia (UTC) anterior ao da última vela (o fechamento do pregão anterior).
- * Devolve { pct, label: "no dia" | "na semana" | "no mês", ref } ou null sem referência.
+ * Devolve { pct, label: "no dia" | "na semana" | "no mês"… (LONG_CANDLES), ref } ou null sem referência.
  */
 export function yahooChange(points, interval) {
   if (!points?.length) return null;

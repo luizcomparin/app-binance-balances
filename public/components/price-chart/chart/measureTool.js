@@ -6,6 +6,7 @@
 // a régua do Shift usa sempre o Padrão.
 import { formatPrice } from "../../../core/format.js";
 import { formatUsdShort } from "../../../core/format.js";
+import { monthsOf } from "../candleGrid.js";
 import { INTERVAL_MS } from "../timeframe.js";
 
 /** Estilo Padrão da medição (o visual de antes das configurações, igual ao da régua do Shift) */
@@ -52,7 +53,8 @@ const DAY = 24 * HOUR;
 
 // "19d" / "4d 12h" / "8h" / "45min" / "30s" / "3 meses"
 function formatSpan(bars, interval) {
-  if (interval === "1M") return `${bars} ${bars === 1 ? "mês" : "meses"}`;
+  const months = bars * monthsOf(interval);
+  if (months) return `${months} ${months === 1 ? "mês" : "meses"}`;
   const ms = bars * (INTERVAL_MS[interval] || DAY);
   if (ms < 60 * 1000) return `${Math.round(ms / 1000)}s`;
   if (ms < HOUR) return `${Math.round(ms / 60000)}min`;

@@ -8,7 +8,7 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
-// Tamanhos de vela: todos os que a Binance oferece (lista fechada, sem velas montadas pelo app).
+// Tamanhos de vela: todos os que a Binance oferece e os montados pelo app (2w, 3w, 2M, 3M, 6M, 12M; ver candleGrid.js).
 // Duração aproximada de cada vela (mês ≈ 30 dias) — só para estimar quantidade de velas
 export const INTERVAL_MS = {
   "1s": SECOND,
@@ -26,7 +26,13 @@ export const INTERVAL_MS = {
   "1d": DAY,
   "3d": 3 * DAY,
   "1w": 7 * DAY,
+  "2w": 14 * DAY,
+  "3w": 21 * DAY,
   "1M": 30 * DAY,
+  "2M": 61 * DAY,
+  "3M": 91 * DAY,
+  "6M": 182 * DAY,
+  "12M": 365 * DAY,
 };
 // Velas favoritas do menu Intervalo: valor salvo (JSON) → lista válida, da menor vela para a maior
 export function parseFavoriteIntervals(raw) {

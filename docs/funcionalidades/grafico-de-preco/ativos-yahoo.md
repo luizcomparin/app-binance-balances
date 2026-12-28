@@ -16,7 +16,7 @@ Este doc é a porta de entrada da funcionalidade. Os detalhes ficam nos docs de 
 - Na lista de moedas ao lado do gráfico, a aba **Yahoo** (ao lado da **Binance Spot**) guarda ações dos EUA e do Brasil, ETFs, índices, futuros de commodities e câmbio. O "+" busca no Yahoo por ticker ou nome ("MSTR", "petrobras", "gold", "ibovespa"); a lista tem pesquisa, ×, cor de indicação, arrastar para ordenar, preço e variação do pregão (atualizados a cada 60 s).
 - Clicar num ativo (ou escolhê-lo no seletor do título, que mostra os grupos **Binance Spot** e **Yahoo Finance**) abre o gráfico "MSTR / USD", na **moeda nativa** do ativo (PETR4.SA em BRL).
 - **Histórico longo:** a MSTR no diário vai até 11/06/1998, o ^GSPC até 1927. Splits já vêm ajustados.
-- **Velas:** só as que o Yahoo dá prontas: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w e 1M. As outras somem do menu, e uma vela salva que não existe vira a mais próxima.
+- **Velas:** só as que o Yahoo dá prontas: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w e 1M, e as [montadas pelo app](velas-e-timeframe.md#velas-montadas-pelo-app) (2 e 3 semanas; 2, 3, 6 e 12 meses). As outras somem do menu, e uma vela salva que não existe vira a mais próxima.
 - Funcionam como nas criptos: médias móveis, Bollinger, média do volume, RSI, MACD, volume (em dinheiro, na moeda do ativo), desenhos, régua, replay, layouts, faixa estatística (em pregões) e projetor de médias.
 - **Desligado com o motivo** ("só para moedas da Binance"): preço médio, ordens, DCA, simulador, médios projetados, mapa de liquidação, OI, long/short, funding, CVD, liquidações reais, Fear & Greed, abas de ordens e boleta. O custo de mineração continua "só no BTC".
 - **Alertas de preço** (sobe até, cai até, cruza), com linha no gráfico, som e notificação do Windows, como nas criptos: o server lê as velas de 1 min do Yahoo a cada minuto, só com o pregão aberto. Alertas de indicador e de ordem executada ficam só para moedas da Binance ([alertas](alertas.md#ativo-do-yahoo-finance)).
@@ -62,7 +62,7 @@ Parâmetros e respostas: [api.md](../../referencia/api.md). Endpoints, limites c
 - **Velas diárias, semanais e mensais às 00:00 UTC da data da bolsa** (o Yahoo marca a abertura do pregão); a semana e o mês correntes saem das velas diárias.
 - **Volume em dinheiro** = ações × fechamento; sem `buyVolume` (sem CVD). Ativo sem volume (câmbio) → painel de volume indisponível.
 - **Faixa estatística:** 252 pregões por ano (`TRADING_DAYS_PER_YEAR`), contada em pregões.
-- **Variação do topo** (`yahooChange`): pelas próprias velas (a anterior no 1d/1w/1M; a última de um dia anterior no intraday). Na lista, a variação vem de `regularMarketChangePercent`.
+- **Variação do topo** (`yahooChange`): pelas próprias velas (a anterior do 1d para cima; a última de um dia anterior no intraday). Na lista, a variação vem de `regularMarketChangePercent`.
 - **Recarga da última vela:** pregão aberto → a cada 60 s; encerrado → uma vez 1 min depois do fim e, nos dias seguintes, uma conferência a cada 15 min no horário do pregão (o Yahoo mantém o pregão antigo até o novo começar). O porquê de cada escolha está nas decisões da spec e em [decisoes.md](../../decisoes.md).
 
 ## Cache e estado persistido
@@ -93,7 +93,7 @@ Parâmetros e respostas: [api.md](../../referencia/api.md). Endpoints, limites c
 ## Como verificar
 
 1. `npm test` e `node docs/verificar-cobertura.mjs`.
-2. `npm run dev`, aba Gráfico de preço, lista de moedas → aba **Yahoo** → "+" → "MSTR" → adicionar e clicar: título "MSTR / USD", menu de velas só com as 9 do Yahoo.
+2. `npm run dev`, aba Gráfico de preço, lista de moedas → aba **Yahoo** → "+" → "MSTR" → adicionar e clicar: título "MSTR / USD", menu de velas só com as 9 do Yahoo e as 6 montadas.
 3. No 1d, arrastar para o passado até 1998 (julho de 2024 perto de 136: split ajustado).
 4. Com todas as camadas ligadas, no DevTools → Rede: nenhum pedido com `Y%3A` fora de `/price-chart` e `/yahoo/`; as camadas de conta e de cripto dizem "só para moedas da Binance".
 5. Adicionar PETR4.SA (BRL), ^GSPC, GC=F e USDBRL=X ("este ativo não tem volume"); cor, arrastar, pesquisar, recarregar a página (tudo fica).

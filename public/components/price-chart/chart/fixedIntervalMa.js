@@ -13,13 +13,15 @@
 //     na virada a base da média anda de uma vez (a EMA "fecha" a semana) e fica um degrau do tamanho do da escada.
 //     Também não usa preço futuro: f vem do tempo. Nas velas maiores já fechadas, f é a posição da vela no grupo
 //     (no Yahoo, a última vela da semana é a de sexta, não a de domingo); na aberta, a fração de tempo dela.
+import { monthsOf } from "../candleGrid.js";
 import { INTERVAL_MS } from "../timeframe.js";
 
 // fim (exclusivo) de uma vela que abre em `openMs`: o mês é de calendário (UTC), as outras pela duração
 function candleEndMs(openMs, interval) {
-  if (interval === "1M") {
+  const months = monthsOf(interval);
+  if (months) {
     const d = new Date(openMs);
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes());
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes());
   }
   return openMs + (INTERVAL_MS[interval] ?? 0);
 }

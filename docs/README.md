@@ -114,6 +114,7 @@ As seções aparecem sempre nesta ordem; quando uma não se aplica, ela é omiti
 
 **Specs (tarefas grandes)**
 - [specs/README.md](specs/README.md): o padrão (quando criar, cabeçalho, modelo) e a lista de specs.
+- [specs/velas-montadas.md](specs/velas-montadas.md): velas de 2 e 3 semanas e de 2, 3, 6 e 12 meses, montadas pelo app (concluída).
 - [specs/media-movel-intervalo-fixo.md](specs/media-movel-intervalo-fixo.md): média móvel presa a um intervalo, como a EMA 50 do semanal em qualquer tempo gráfico, suave ou em escada (concluída).
 - [specs/acoes-yahoo-finance.md](specs/acoes-yahoo-finance.md): ações, ETFs, índices, commodities e câmbio no gráfico de preço via Yahoo Finance (concluída, com a E6: alertas de preço).
 

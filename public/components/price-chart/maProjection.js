@@ -8,6 +8,7 @@
 // O caminho é em log (ritmo e aceleração em %): o preço nunca fica negativo, e o ritmo constante vale
 // igual para moedas de qualquer preço. NÃO é previsão: é "se o preço fizer isso, as médias fariam aquilo".
 import { movingAverage } from "./chart/movingAverage.js";
+import { monthsOf } from "./candleGrid.js";
 import { INTERVAL_MS } from "./timeframe.js";
 
 export const MAP_DEFAULT = { focus: "EMA|200", mode: "deadline", horizon: 20, lookback: 20, curve: false };
@@ -220,11 +221,12 @@ export function projectMovingAverages(points, mas, settings) {
 
 const HOUR = 3600 * 1000;
 
-/** abertura (ms) das próximas n velas depois da vela que abriu em lastMs; no mensal, dia 1 de cada mês (UTC) */
+/** abertura (ms) das próximas n velas depois da vela que abriu em lastMs; nas de meses, dia 1 (UTC) */
 export function futureTimes(lastMs, interval, n) {
-  if (interval === "1M") {
+  const months = monthsOf(interval);
+  if (months) {
     const d = new Date(lastMs);
-    return Array.from({ length: n }, (_, i) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + i + 1, 1));
+    return Array.from({ length: n }, (_, i) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months * (i + 1), 1));
   }
   const step = INTERVAL_MS[interval] ?? 24 * HOUR;
   return Array.from({ length: n }, (_, i) => lastMs + step * (i + 1));
@@ -237,8 +239,9 @@ export function durationText(bars, interval) {
   const candles = plural(bars, "vela", "velas");
   const hours = (bars * (INTERVAL_MS[interval] ?? 30 * 24 * HOUR)) / HOUR;
   const days = hours / 24;
+  const months = bars * monthsOf(interval);
   let time;
-  if (interval === "1M") time = bars >= 24 ? plural(Math.round(bars / 12), "ano", "anos") : plural(bars, "mês", "meses");
+  if (months) time = months >= 24 ? plural(Math.round(months / 12), "ano", "anos") : plural(months, "mês", "meses");
   else if (hours * 60 < 1) time = plural(Math.round(hours * 3600), "segundo", "segundos");
   else if (hours < 1) time = plural(Math.round(hours * 60), "minuto", "minutos");
   else if (hours < 48) time = plural(Math.round(hours), "hora", "horas");

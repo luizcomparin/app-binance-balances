@@ -6,6 +6,7 @@ import { buildPositionHistory } from "./services/positionHistory.js";
 import { buildOpenOrders, groupOrdersByAsset } from "./services/openOrders.js";
 import { buildExecutedOrders } from "./services/executedOrders.js";
 import { buildPriceChart, CHART_INTERVALS } from "./services/priceChart.js";
+import { baseInterval } from "../public/components/price-chart/candleGrid.js";
 import { isYahooInterval } from "./services/yahooChart.js";
 import { isYahooId, parseSearchTerm, parseYahooIds, MAX_QUOTE_IDS, SEARCH_TERM_MAX } from "./lib/yahoo.js";
 import { searchYahoo, yahooQuotes } from "./services/yahooMarket.js";
@@ -287,7 +288,7 @@ export function registerRoutes(app) {
 	});
 
 	// Tempo real (Server-Sent Events): preços da carteira, P&L e a vela em andamento do gráfico
-	//   ?chart=MOEDA&interval=<CHART_INTERVALS: 1s…1M> → também a vela do gráfico aberto
+	//   ?chart=MOEDA&interval=<CHART_INTERVALS: 1s…12M> → também a vela do gráfico aberto
 	//   ?watch=SOL,LTC → também preço e 24h dessas moedas (lista de moedas do gráfico, fora da carteira)
 	app.get("/live", (req, res) => {
 		const asset = req.query.chart ? String(req.query.chart).toUpperCase() : null;
@@ -307,15 +308,15 @@ export function registerRoutes(app) {
 	app.get("/executed-orders", handle(() => buildExecutedOrders()));
 
 	// Série de preços de uma moeda em USDT.
-	//   ?interval=<CHART_INTERVALS: 1s…1M> [&limit=1..1000] [&before=ms]  → velas desse tamanho (usado pelo gráfico)
+	//   ?interval=<CHART_INTERVALS: 1s…12M> [&limit=1..1000] [&before=ms]  → velas desse tamanho (usado pelo gráfico)
 	//   ?range=7d|30d|90d|1y|all ou <n>d|<n>m|<n>y [&before=ms] → tamanho escolhido pelo período (compat.)
-	//   :asset = moeda da Binance ou ativo do Yahoo "Y:<símbolo>" (só 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w, 1M; moeda nativa)
+	//   :asset = moeda da Binance ou ativo do Yahoo "Y:<símbolo>" (só 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w, 1M e as montadas; moeda nativa)
 	app.get("/price-chart/:asset", validChartAsset, (req, res, next) => {
 		const interval = req.query.interval ? String(req.query.interval) : null;
 		if (interval && !CHART_INTERVALS.has(interval)) {
 			return res.status(400).json({ error: "Intervalo inválido" });
 		}
-		if (interval && isYahooId(req.asset) && !isYahooInterval(interval)) {
+		if (interval && isYahooId(req.asset) && !isYahooInterval(baseInterval(interval))) {
 			return res.status(400).json({ error: "Tamanho de vela indisponível para este ativo" });
 		}
 		const before = req.query.before ? Number(req.query.before) : NaN;

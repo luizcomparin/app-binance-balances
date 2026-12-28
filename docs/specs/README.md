@@ -61,5 +61,6 @@ As seções aparecem nesta ordem; quando uma não se aplica, ela é omitida.
 
 | Spec | Status | Resumo |
 |---|---|---|
+| [velas-montadas.md](velas-montadas.md) | concluída | Velas de 2 e 3 semanas e de 2, 3, 6 e 12 meses, montadas das semanais e mensais |
 | [media-movel-intervalo-fixo.md](media-movel-intervalo-fixo.md) | concluída | Média móvel presa a um intervalo (ex.: EMA 50 do semanal em qualquer tempo gráfico), suave ou em escada |
 | [acoes-yahoo-finance.md](acoes-yahoo-finance.md) | concluída | Ações, ETFs, índices, commodities e câmbio no gráfico de preço, com velas do Yahoo Finance (ex.: MSTR) e alertas de preço |

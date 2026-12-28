@@ -29,7 +29,7 @@ O padrão de nomes é **inconsistente**: há chaves em `camelCase` (`priceChartX
 | `priceChartScale` | `"linear"`/`"log"` | `linear` | `PriceChartPanel.js` | Escala do eixo de preço (linear ou logarítmica) |
 | `priceChartInvert` | `"1"`/`"0"` | `"0"` (normal) | `PriceChartPanel.js` | Eixo de preço invertido (quedas para cima; também CVD, RSI e MACD) |
 | `priceChartRange` | `7d·30d·90d·6m·1y·2y·all·<n>[dmy]` | `1y` | `PriceChartPanel.js` | Período |
-| `priceChartInterval` | `1s·1m·3m·5m·15m·30m·1h·2h·4h·6h·8h·12h·1d·3d·1w·1M` | `1d` | `PriceChartPanel.js` | Tamanho da vela |
+| `priceChartInterval` | `1s·1m·3m·5m·15m·30m·1h·2h·4h·6h·8h·12h·1d·3d·1w·2w·3w·1M·2M·3M·6M·12M` | `1d` | `PriceChartPanel.js` | Tamanho da vela |
 | `priceChartIntervalFavorites` | JSON `["15m", "4h", …]` | ausente (nenhum) | `PriceChartPanel.js` | Velas favoritas, no topo do menu Intervalo. Sem favoritos, a chave é apagada |
 | `priceChartPosition` | JSON `{ asset, interval, range, bars, right, endMs, price: { top, bottom, last } \| null }` | janela do período, escala automática | `PriceChartPanel.js` (`chartPosition.js`) | Posição do gráfico na tela (volta no F5; nos layouts, vai no campo `position`) |
 | `priceChartDynamicAvg` | `"1"`/`"0"` | on | `PriceChartPanel.js` | Camada "Preço médio dinâmico" (linhas do médio de compra e de venda) |

@@ -82,7 +82,7 @@ test("clampWindow: encurta o início para caber em MAX_CANDLES da vela escolhida
 
 test("tamanhos de vela: os da Binance, iguais aos aceitos pelo server", () => {
   const all = Object.keys(INTERVAL_MS);
-  assert.deepEqual(all, ["1s", "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M"]);
+  assert.deepEqual(all, ["1s", "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "2w", "3w", "1M", "2M", "3M", "6M", "12M"]);
   assert.deepEqual([...CHART_INTERVALS].sort(), [...all].sort());
 });
 

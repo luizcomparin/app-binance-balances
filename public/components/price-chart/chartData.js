@@ -4,6 +4,7 @@ import { state } from "../../core/state.js";
 import { executedTotalOnChart } from "./chartQuote.js";
 import { placedOpenOrder, splitOpenOrders, withOpenOrder, withoutOpenOrder } from "./openOrdersOnChart.js";
 import { createClientCache } from "../../core/clientCache.js";
+import { gridEnd } from "./candleGrid.js";
 
 const CLIENT_CACHE_MS = 60 * 1000;
 // páginas antigas não mudam mais: podem ficar mais tempo em cache
@@ -135,7 +136,7 @@ export function executedOrdersOnChart(asset) {
  * gráfico), order }; totals = valores em USDT de todas as ordens da moeda, inclusive as fora do período
  * carregado (referência do tamanho das bolinhas, ver markerSizeScale). until (ms): só ordens antes desse instante (replay).
  */
-export function ordersOnChart(points, asset, until = Infinity) {
+export function ordersOnChart(points, asset, interval, until = Infinity) {
   const list = myOrdersList();
   if (!list || !points.length) return { buys: [], sells: [], totals: [] };
   const buys = [];
@@ -143,7 +144,8 @@ export function ordersOnChart(points, asset, until = Infinity) {
   const totals = [];
   const first = points[0].time;
   const step = points.length > 1 ? points[1].time - points[0].time : 0;
-  const last = points.at(-1).time + step;
+  // velas de semanas e meses: o fim de calendário (a duração da primeira pode ser menor que a da última)
+  const last = gridEnd(points.at(-1).time, interval) ?? points.at(-1).time + step;
 
   for (const o of list) {
     if (o.baseAsset !== asset || !o.qty) continue;

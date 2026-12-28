@@ -104,7 +104,7 @@ const INTERVAL_STORAGE_KEY = "priceChartInterval";
 const INTERVAL_FAVS_STORAGE_KEY = "priceChartIntervalFavorites"; // velas favoritas, no topo do menu Intervalo (entra no layout)
 const DEFAULT_RANGE = "1y";
 const DEFAULT_INTERVAL = "1d";
-const VALID_INTERVALS = Object.keys(INTERVAL_MS); // todos os tamanhos de vela da Binance
+const VALID_INTERVALS = Object.keys(INTERVAL_MS); // todos os tamanhos de vela (Binance e montados pelo app)
 const VALID_RANGE = /^(7d|30d|90d|6m|1y|2y|all|\d{1,4}[dmy])$/;
 const AVG_STORAGE_KEY = "priceChartDynamicAvg"; // linhas do médio dinâmico de compra e venda (ligado por padrão)
 const OPEN_ORDERS_STORAGE_KEY = "priceChartOpenOrders"; // linhas das compras/vendas abertas (ligado por padrão)
@@ -491,7 +491,13 @@ const INTERVAL_LABELS = {
   "1d": "Diário",
   "3d": "3 dias",
   "1w": "Semanal",
+  "2w": "2 semanas",
+  "3w": "3 semanas",
   "1M": "Mensal",
+  "2M": "2 meses",
+  "3M": "Trimestral",
+  "6M": "Semestral",
+  "12M": "Anual",
 };
 const RANGE_LABELS = { "7d": "7 dias", "30d": "30 dias", "90d": "90 dias", "6m": "6 meses", "1y": "1 ano", "2y": "2 anos", all: "Tudo" };
 
@@ -559,7 +565,7 @@ function render(extra = {}) {
     avgSell: view.showAvg ? state.positions?.[view.asset]?.avgSellPriceUSDT ?? null : null,
     // preço de empate do ciclo: junto com as linhas do médio dinâmico (mesmo checkbox)
     breakeven: view.showAvg ? breakevenLine(state.positions?.[view.asset]) : null,
-    orders: view.showMyOrders ? ordersOnChart(view.points, view.asset) : { buys: [], sells: [], totals: [] },
+    orders: view.showMyOrders ? ordersOnChart(view.points, view.asset, view.interval) : { buys: [], sells: [], totals: [] },
     openOrders: view.showOpenOrders ? view.openOrders : null,
     orderLineSettings: getOrderLineSettings(),
     projectedAvg: projectedAvg(),
@@ -2320,7 +2326,7 @@ function replayOptions() {
     fixedAvg: null,
     dcaAvg: null,
     liquidation: null,
-    orders: view.showMyOrders ? ordersOnChart(view.points, view.asset, cutoff) : { buys: [], sells: [], totals: [] },
+    orders: view.showMyOrders ? ordersOnChart(view.points, view.asset, view.interval, cutoff) : { buys: [], sells: [], totals: [] },
     futures: until(futuresForChart(), cutFutures),
     liquidations: until(liquidationsForChart(), cutData),
     fearGreed: until(fearGreedForChart(), cutData),

@@ -7,6 +7,7 @@ import { liveCandle } from "../stream/marketStore.js";
 import { klineRowToPoint, mergeLivePoint } from "../lib/klines.js";
 import { isYahooId } from "../lib/yahoo.js";
 import { buildYahooChart } from "./yahooChart.js";
+import { baseInterval, composeCandles, COMPOSED_INTERVALS, isComposed } from "../../public/components/price-chart/candleGrid.js";
 
 const CHART_RANGES = {
 	"7d": { interval: "1h", limit: 168 },
@@ -42,9 +43,9 @@ function parseCustomRange(range) {
 	};
 }
 
-// Tamanhos de vela aceitos explicitamente: todos os que a Binance oferece (mesma lista de INTERVAL_MS em
-// public/components/price-chart/timeframe.js)
-export const CHART_INTERVALS = new Set(["1s", "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M"]);
+// Tamanhos de vela aceitos explicitamente: todos os que a Binance oferece e os montados aqui (mesma lista de
+// INTERVAL_MS em public/components/price-chart/timeframe.js)
+export const CHART_INTERVALS = new Set(["1s", "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M", ...Object.keys(COMPOSED_INTERVALS)]);
 
 // Par do gráfico do USDT: visto em reais, como na Binance
 const USDT_CHART_SYMBOL = "USDTBRL";
@@ -52,8 +53,32 @@ const USDT_CHART_SYMBOL = "USDTBRL";
 // Página de velas anteriores (histórico carregado ao arrastar o gráfico para o passado)
 const OLDER_PAGE_LIMIT = 500;
 
+const PAGE_LIMIT = 1000;
+
+/**
+ * Página de velas montadas (2w, 3w, 2M…): junta o histórico inteiro da vela base (1w ou 1M: uma página cobre 19 anos)
+ * e corta como a Binance pagina, as `limit` mais recentes que abrem antes de `before`. A vela base em andamento já vem
+ * com o tempo real por cima. loadBase(before) → resposta de buildPriceChart na vela base.
+ */
+export async function buildComposedChart(loadBase, interval, { limit = PAGE_LIMIT, before = null } = {}) {
+	const latest = await loadBase(null);
+	let base = latest.points;
+	let page = base;
+	while (page.length >= PAGE_LIMIT) {
+		const first = base[0].time;
+		page = (await loadBase(first)).points.filter((p) => p.time < first);
+		base = [...page, ...base];
+	}
+	const points = composeCandles(base, interval).filter((p) => before === null || p.time < before);
+	return { ...latest, interval, points: points.slice(-limit) };
+}
+
 // interval: tamanho da vela explícito (senão vem do range); before (ms): velas que terminam antes desse instante
 export async function buildPriceChart(asset, { range = "30d", interval = null, limit = null, before = null } = {}) {
+	if (isComposed(interval)) {
+		const loadBase = (b) => buildPriceChart(asset, { interval: baseInterval(interval), limit: PAGE_LIMIT, before: b });
+		return buildComposedChart(loadBase, interval, { limit: limit || PAGE_LIMIT, before });
+	}
 	const base = CHART_RANGES[range] || parseCustomRange(range) || CHART_RANGES["30d"];
 	const config = interval
 		? { interval, limit: limit || 1000 }

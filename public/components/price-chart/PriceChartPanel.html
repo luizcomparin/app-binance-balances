@@ -49,7 +49,7 @@
         </div>
         <div class="pc-group">
           <span class="pc-label">Intervalo</span>
-          <!-- todos os tamanhos de vela da Binance (INTERVAL_MS em timeframe.js) num menu; o botão mostra o escolhido -->
+          <!-- todos os tamanhos de vela, os da Binance e os montados pelo app (INTERVAL_MS em timeframe.js), num menu; o botão mostra o escolhido -->
           <div class="pc-custom" id="price-chart-interval-wrap">
             <button type="button" class="pc-btn pc-interval-btn" id="price-chart-interval-btn" title="Tamanho da vela" aria-haspopup="true" aria-expanded="false" aria-controls="price-chart-interval-pop">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
@@ -85,7 +85,13 @@
                 <button type="button" data-interval="1d">1 dia (diário)</button>
                 <button type="button" data-interval="3d">3 dias</button>
                 <button type="button" data-interval="1w">1 semana (semanal)</button>
+                <button type="button" data-interval="2w">2 semanas</button>
+                <button type="button" data-interval="3w">3 semanas</button>
                 <button type="button" data-interval="1M">1 mês (mensal)</button>
+                <button type="button" data-interval="2M">2 meses</button>
+                <button type="button" data-interval="3M">3 meses (trimestral)</button>
+                <button type="button" data-interval="6M">6 meses (semestral)</button>
+                <button type="button" data-interval="12M">12 meses (anual)</button>
               </div>
             </div>
           </div>

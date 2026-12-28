@@ -48,7 +48,8 @@ import {
 } from "./wallet.js";
 import { livePositions } from "./positions.js";
 import { alerts, onAlertsChange } from "./alerts.js";
-import { resolveChartSymbol } from "./priceChart.js";
+import { buildPriceChart, resolveChartSymbol } from "./priceChart.js";
+import { baseInterval, gridEnd, isComposed } from "../../public/components/price-chart/candleGrid.js";
 import { klineRowToPoint } from "../lib/klines.js";
 import { quotesFor, watchSymbol } from "../lib/marketAssets.js";
 
@@ -69,6 +70,7 @@ const ACCOUNT_POLL_ON_CONNECT_MS = 10 * 1000;
 const ACCOUNT_POLL_MIN_GAP_MS = 15 * 1000;
 
 // watch = moedas da lista do gráfico (?watch=)
+// chart.interval = a vela do gráfico; o stream é o da vela base dela (candleKey)
 // { res, account, watch: [], chart: { asset, interval, symbol, inverted, usdtQuoted } | null, futures: { symbol, multiplier } | null }
 const clients = new Set();
 const walletSymbols = new Map(); // conta -> pares que dão preço às moedas da carteira dela
@@ -152,7 +154,7 @@ function wantedStreams() {
 	const symbols = connectedAccounts().flatMap((a) => walletSymbols.get(a) || []);
 	const streams = new Set(symbols.map((s) => `${s.toLowerCase()}@miniTicker`));
 	for (const c of clients) for (const a of c.watch) streams.add(`${watchSymbol(a).toLowerCase()}@miniTicker`);
-	for (const c of clients) if (c.chart) streams.add(`${c.chart.symbol.toLowerCase()}@kline_${c.chart.interval}`);
+	for (const c of clients) if (c.chart) streams.add(`${c.chart.symbol.toLowerCase()}@kline_${baseInterval(c.chart.interval)}`);
 	return [...streams];
 }
 
@@ -202,15 +204,33 @@ function broadcastTo(account, event, data) {
 	for (const c of clients) if (c.account === account) send(c, event, data);
 }
 
-function candlePayload(chart) {
-	const live = liveCandle(chart.symbol, chart.interval);
+const candleKey = (chart) => `${chart.symbol}|${baseInterval(chart.interval)}`;
+
+// Vela em andamento do gráfico, ou null. Vela montada (2w, 3M…): a última de buildPriceChart, que junta as velas base
+// (cache de 60 s) com a do stream por cima
+async function candlePayload(chart) {
+	const live = liveCandle(chart.symbol, baseInterval(chart.interval));
 	if (!live) return null;
+	if (isComposed(chart.interval)) {
+		const point = (await buildPriceChart(chart.asset, { interval: chart.interval, limit: 1 })).points.at(-1);
+		if (!point) return null;
+		const closed = live.closed && gridEnd(live.row[0], baseInterval(chart.interval)) === gridEnd(point.time, chart.interval);
+		return { asset: chart.asset, interval: chart.interval, point, closed };
+	}
 	return {
 		asset: chart.asset,
 		interval: chart.interval,
 		point: klineRowToPoint(live.row, chart),
 		closed: live.closed,
 	};
+}
+
+// falha ao montar a vela (REST fora): fica sem este envio, o próximo segundo tenta de novo
+function sendCandle(client) {
+	const { chart } = client;
+	return candlePayload(chart)
+		.then((payload) => payload && clients.has(client) && send(client, "candle", payload))
+		.catch((err) => console.warn(`[live] vela ${chart.interval} de ${chart.asset} falhou: ${err.message}`));
 }
 
 function flush() {
@@ -224,9 +244,7 @@ function flush() {
 	}
 	if (dirtyCandles.size) {
 		for (const c of clients) {
-			if (!c.chart || !dirtyCandles.has(`${c.chart.symbol}|${c.chart.interval}`)) continue;
-			const payload = candlePayload(c.chart);
-			if (payload) send(c, "candle", payload);
+			if (c.chart && dirtyCandles.has(candleKey(c.chart))) sendCandle(c);
 		}
 		dirtyCandles.clear();
 	}
@@ -395,8 +413,7 @@ export async function openLiveStream(res, chart, account, watch = []) {
 		if (!clients.has(client)) return; // a página fechou enquanto resolvia
 		client.chart = { ...chart, ...resolved };
 		sync();
-		const payload = candlePayload(client.chart);
-		if (payload) send(client, "candle", payload);
+		sendCandle(client);
 	} catch {
 		return; // moeda sem par: segue só com os preços
 	}
